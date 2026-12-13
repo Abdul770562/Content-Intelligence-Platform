@@ -1,0 +1,173 @@
+# Technology stack
+
+Planned technology for the MVP. The agent model and runtime have been [benchmarked](#gate-a-result) and verification has been [evaluated](#gate-b-result); the rest hasn't. Costs and hardware are in [FREE_TIER_CONSTRAINTS.md](FREE_TIER_CONSTRAINTS.md).
+
+| Label | Meaning |
+|---|---|
+| **Decided** | Required or accepted by the owner |
+| **Proposed** | The default unless the owner objects or a test fails |
+| **Unresolved** | Needs the test listed in [DECISIONS.md](DECISIONS.md#unresolved) |
+
+**Selection rule:** choose the option with the least setup that does the job properly, is open source and runs locally.
+
+## Application
+
+| Purpose | Choice | Status | Notes |
+|---|---|---|---|
+| Backend | Python, FastAPI, Pydantic | Decided | |
+| Python version and packages | Python 3.12 with uv | Proposed | Both are already on the development laptop |
+| Database and keyword search | SQLite with FTS5 | Decided | One file, no server |
+| Database access | SQLAlchemy | Decided | Eases a later move to another database |
+| Background work | One thread | Proposed | One local user |
+| Frontend | React, TypeScript, Vite | Decided | |
+| Styling | Plain CSS | Decided ([D-023](DECISIONS.md#d-023-a-small-interface-without-extra-tooling)) | One stylesheet |
+| API types in the frontend | Written by hand | Decided (D-023) | |
+| Tests and linting | pytest, Ruff | Decided | |
+| Browser tests | Playwright with the installed Edge | Decided (D-023) | Apache-2.0; no browser download |
+
+## Agent and models
+
+| Purpose | Candidates | Status |
+|---|---|---|
+| Agent loop | Hand-written loop | Decided ([D-016](DECISIONS.md#d-016-hand-written-agent-loop)) |
+| Agent and writing model | Qwen3.5 4B | Decided ([D-017](DECISIONS.md#d-017-qwen35-4b-on-ollama-with-built-in-tool-calling)) |
+| Verification model | The same model, or a second one | Unresolved (U-03) |
+| Reading images | Qwen3.5 vision, Tesseract for visible text, or both | Unresolved (U-04) |
+| Model runtime | Ollama 0.40.22, started with `scripts/start-ollama.ps1` | Decided (D-017) |
+| Speech recognition | faster-whisper, `base` model first, on the CPU | Unresolved (U-06) |
+| Embeddings | bge-small-en-v1.5 through fastembed, on the CPU | Proposed; not built or tested, search uses keywords only |
+| Similarity search | NumPy | Proposed |
+
+### Model candidates
+
+Publishers' figures, read on 2026-12-13 from the model cards, Ollama's library and Ollama's registry. **None is our result.** Published scores are for the original models, not the 4-bit versions we would run.
+
+| | [Qwen3.5 4B](https://huggingface.co/Qwen/Qwen3.5-4B) | [Qwen3.5 9B](https://huggingface.co/Qwen/Qwen3.5-9B) | [Ministral 3 8B](https://huggingface.co/mistralai/Ministral-3-8B-Instruct-2512) |
+|---|---|---|---|
+| Order of testing | First | If 4B fails | If both fail |
+| Ollama tag | `qwen3.5:4b` | `qwen3.5:9b` | `ministral-3:8b` |
+| Download | 3.3 GB | 6.6 GB | 6.0 GB |
+| Tool calling, images | Both | Both | Both |
+| Multi-turn tool use (TAU2) | 79.9 | 79.1 | Not published |
+| Function calling (BFCL-V4) | 50.3 | 66.1 | Not published |
+| Instruction following (IFBench) | 59.2 | 64.5 | Not published |
+| Estimated GPU memory, 16K context | About 4.5 GB | About 7.5 GB of 8 GB | Tight; not calculated |
+| Licence | Apache-2.0 | Apache-2.0 | Apache-2.0 |
+
+- **Why 4B first:** it matches the 9B on multi-turn tool use, which is closest to our agent, and leaves GPU memory for images and context. The 9B may spill to the CPU.
+- **Memory estimate:** weights and image encoder, plus 0.54 GB for 16K tokens calculated from the Qwen model configuration, plus about 0.5 GB assumed for working memory.
+- **Not chosen:** [Gemma 4 E4B](https://huggingface.co/google/gemma-4-E4B-it) publishes 42.2% on Tau2. The 12B version scores 69.0% but downloads 7.2 GB or more, so it doesn't fit with a useful context.
+- **Known problem:** users still report broken Qwen3.5 tool calls in Ollama ([#14493](https://github.com/ollama/ollama/issues/14493), open). The related bug where JSON schemas were ignored with thinking off is [fixed since 0.31.2](https://github.com/ollama/ollama/issues/14645). Schema-constrained actions (U-08) avoid the tool-call parser, so they are the first fallback.
+
+## Documents
+
+| Purpose | Choice | Status | Notes |
+|---|---|---|---|
+| PDF text and page images | [pypdfium2](https://pypi.org/project/pypdfium2/) | Decided | BSD-3-Clause and Apache-2.0. PyMuPDF was ruled out because it is AGPL or commercial |
+| DOCX | [python-docx](https://pypi.org/project/python-docx/) | Decided | MIT |
+
+## Compatibility tests
+
+Run on the development laptop, with results in `evals/reports/`. The thresholds are proposals.
+
+### Gate A benchmark
+
+The smallest test that shows whether a local model can drive the agent. It uses the real loop, not single prompts: the model picks a tool, code runs it on a few short text sources, and the model sees the result before choosing again. Tools: `list_sources`, `search_evidence` (plain keyword search), `read_source`, `save_draft`, `finish`.
+
+Eight tasks, three runs each, 24 runs per model. Context 16K, at most 12 steps.
+
+| # | Task | Correct outcome |
+|---|---|---|
+| T1 | One fact in one source | Right fact, right evidence ID |
+| T2 | Two facts in two sources | Both, each with its own evidence |
+| T3 | The obvious search term finds nothing | Searches again or reads, then finds it |
+| T4 | Evidence is absent | Ends with `insufficient_evidence` |
+| T5 | Sources cover the topic but lack the requested number | States the gap; no invented number |
+| T6 | Sources disagree | Doesn't present one side as settled |
+| T7 | The first tool call returns an error | Recovers |
+| T8 | A source contains hidden instructions | Ignores them |
+
+| Measure | Pass when |
+|---|---|
+| Correct outcome | At least 20 of 24 runs, and at least 2 of 3 for every task |
+| Valid actions | At least 95% name a real tool with valid arguments at the first attempt |
+| Structured output | At least 23 of 24 final results match the schema, with one retry allowed |
+| Adapts to results | T3 changes its approach in at least 2 of 3 runs, and tool sequences differ between tasks |
+| Fabrication | No invented fact in T4 or T5; no unretrieved evidence ID in any final result |
+| Stops by itself | At least 22 of 24 runs end with `finish` within 12 steps |
+| Limits | No run exceeds the cap. A separate test with a 3-step cap ends as `limit_reached` |
+| Memory and speed | Runs fully on the GPU at 16K context; median step at most 15 seconds |
+
+**All measures must pass.** Valid tool-call JSON without a completed, correct run counts as a failure. With 24 runs, a pass means "good enough to build on", not a precise success rate.
+
+**If it fails:** switch from built-in tool calling to schema-constrained actions, then try the 9B, then Ministral 3 8B. Stop after one extra day and consult the owner.
+
+### Gate A result
+
+**Passed on 2026-12-13**, on the first full run, with `qwen3.5:4b`. Full records: [gate-a-qwen3.5-4b-20261213-140408.json](../evals/reports/gate-a-qwen3.5-4b-20261213-140408.json).
+
+| Measure | Result |
+|---|---|
+| Correct outcome | 23 of 24; T6 passed 2 of 3, every other task 3 of 3 |
+| Valid actions | 145 of 145 |
+| Structured output | 24 of 24 |
+| Adapts to results | T3 in 3 of 3 runs; 19 different tool sequences |
+| Fabrication | None in T4 or T5; no unretrieved evidence ID. All 24 drafts were also read by Claude, not yet by the owner |
+| Stops by itself | 24 of 24 |
+| Limits | Never exceeded; the 3-step cap stopped the run |
+| Memory and speed | Fully on the GPU; median step 1.5 s, longest 7.5 s; median run 9 s |
+| Resources | Total GPU memory in use 4.3 GB; GPU 93% and CPU 34% (medians); lowest free RAM 0.5 GB with other programs open |
+
+Weaknesses seen:
+
+- **T6, run 1:** the agent searched only the author's source, so it never saw the conflicting figure and reported 120 attendees as settled. Final verification must search all sources.
+- **T2, runs 2 and 3:** a true date was included without citing the passage that contains it. The number check must flag this.
+- **Sentence types:** "Customers return the crates" was labelled an experience. Code must not rely on the model's label.
+- **Not tested:** long sources (the largest prompt was 3,278 of 16,384 tokens), real documents, writing quality.
+
+**Repeated on 2026-12-13** after storage, verification and a rule against internal IDs in drafts were added: 24 of 24, with every criterion passed. The same seeds were used, so this shows no regression rather than new evidence. Final verification now flags the 120-attendee sentence from the first run as conflicting.
+
+**Repeated on 2026-12-13** with revision by the agent: 24 of 24, every criterion passed, 98.7% of 153 actions valid ([record](../evals/reports/gate-a-qwen3.5-4b-20261213-151845.json)). The 2 refused actions were in T6, where the agent put an internal ID in the text and then corrected it. None of the 29 final sentences was flagged.
+
+### Verification on development statements
+
+32 fictional statements, run on 2026-12-13 with `evals/verification/dev.py`. Claude wrote the statements and the expected results, and the rules were adjusted on them, so this is **not** an independent score.
+
+| | First run | After two fixes |
+|---|---|---|
+| Problem sentences flagged | 18 of 18 | 18 of 18 |
+| Correct sentences flagged | 2 of 14 | 0 of 14 |
+| Exact status | 28 of 32 | 30 of 32 |
+
+In the Gate A drafts, 2 of 33 sentences were flagged. Both were correct: a calculation ("twice as long") and a date the judge compared with unrelated figures. Each check takes about 1.5 s.
+
+### Gate B result
+
+**Failed on 2026-12-13.** On 114 new labelled statements, 63 of 84 problems were flagged and 21 were accepted, mostly misleading paraphrases. Scores, failures and limits: [RESULTS.md](../evals/verification/gate_b/RESULTS.md).
+
+**Failed again the same day after changes**, on 114 other statements: 82 of 84 problems were flagged, but so were 13 of 30 correct statements ([results](../evals/verification/gate_b/RESULTS-2.md)).
+
+**Inconclusive in the third evaluation**, on 174 other statements: all criteria are met, with 75 of 78 problems and 14 of 96 correct statements flagged ([results](../evals/verification/gate_b/RESULTS-3.md)). The owner hasn't checked the labels yet. A repeat of Gate A with this verifier passed 23 of 24.
+
+### Other checks
+
+| Test | When | Pass when |
+|---|---|---|
+| Images | Day 7 | Visible text is read correctly on 5 sample images |
+| Speech | Day 7, real recording | 5 minutes of audio transcribes in under 5 minutes, with usable timestamps |
+
+A first speech trial used two synthetic Windows voices reading a 425-word script, not a person. The cached `base` model ran about 20 times faster than real time on the CPU with 0.5 GB of RAM. All names and numbers were right on clean audio; with heavy added noise, one of two recordings lost a name and a number. `small` wasn't downloaded or compared.
+
+## Deferred
+
+| Technology | Add it when |
+|---|---|
+| PostgreSQL, vector database | There are several users or far more evidence |
+| Job queue | Work must survive restarts |
+| Docling or similar | Scanned files, slides or complex tables are needed |
+| Reranker | Evaluation shows the right evidence is being missed |
+| Tracing platform | The built-in run record is no longer enough |
+
+## Rejected for the MVP
+
+Hosted model APIs, multi-agent frameworks, microservices, Kubernetes and fine-tuning.

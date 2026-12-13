@@ -1,0 +1,170 @@
+# Decisions
+
+Don't rewrite an accepted decision; add a new one that replaces it. Library comparisons are in [TECH_STACK.md](TECH_STACK.md).
+
+## Summary
+
+**Accepted** means required or approved by the owner. **Proposed** is the working default until the owner reviews it.
+
+| ID | Decision | Status |
+|---|---|---|
+| D-001 | Evidence-grounded content from the author's own sources | Accepted |
+| D-002 | A genuine autonomous agent is mandatory in the MVP | Accepted |
+| D-003 | One agent | Accepted |
+| D-004 | Python and FastAPI backend | Accepted |
+| D-005 | React, TypeScript and Vite frontend | Accepted |
+| D-006 | Local models only; no paid services | Accepted |
+| D-007 | MVP in at most 12 calendar days | Accepted |
+| D-008 | Text, documents, images and audio; no video | Accepted |
+| D-009 | New code base with clean history | Accepted |
+| D-010 | MIT licence | Accepted |
+| D-011 | SQLite and one process | Accepted |
+| D-012 | Verify whole sentences | Accepted |
+| D-013 | Final verification in code, outside the agent's control | Accepted |
+| D-014 | No login; local access only | Accepted |
+| D-015 | LinkedIn post as the first output format; generation stays platform-independent | Accepted |
+| D-016 | Hand-written agent loop, no framework | Accepted |
+| D-017 | Qwen3.5 4B on Ollama, with built-in tool calling | Accepted (Gate A) |
+| D-018 | Same model as judge, checked by code; conflicts get their own status | Accepted |
+| D-019 | Checks happen on every save; the author saves whole drafts | Accepted |
+| D-020 | Author decisions are kept apart from checks; length limits belong to the run | Accepted |
+| D-021 | The judge compares first and gives one verdict | Accepted for the MVP; extended by D-022 |
+| D-022 | A second look before a flag | Accepted for the MVP with its known limits; Gate B stays inconclusive until the labels are checked |
+| D-023 | A small interface without extra tooling | Accepted |
+
+## Accepted on 2026-12-13
+
+**D-001 Product direction.** General AI writers are common. Protecting authors from invented facts and first-person claims is a specific problem that needs real engineering. The trade-off is a narrower product, without scheduling, analytics or engagement prediction.
+
+**D-002 Autonomous agent.** The agent must choose tools, inspect results, decide whether it needs more evidence, generate, verify and revise. A fixed sequence with an agent label is not acceptable. The trade-off is slower, less predictable runs and dependence on a capable local model, so limits, observability and early testing are part of the decision.
+
+**D-003 One agent.** No current requirement needs a second agent. Reconsider only if evaluation shows a specific failure that separate agents would fix.
+
+**D-004, D-005 Python and React.** Python has the AI and document libraries the project needs. Vite suits a local app with a separate API.
+
+**D-006 Local and free.** Guarantees zero cost and keeps source material private. The trade-off is weaker models, slower runs and no hosted fallback. Excluding the free tiers of hosted providers is this project's strict reading of the rule.
+
+**D-007 Twelve days.** A working, demonstrable product comes before extra features. The trade-off is one output format and a small evaluation.
+
+**D-008 Input types.** A shared evidence format keeps each type small. All four are required, so under time pressure their limits shrink before any type is dropped.
+
+**D-009 Clean code base.** Keeps ownership, licensing and history clear.
+
+**D-010 MIT.** Simple and permissive. Dependencies must have compatible licences.
+
+## Accepted on 2026-12-13, after review
+
+### D-011: SQLite and one process
+
+**Decision:** SQLite for data and keyword search, NumPy for similarity, one background thread.
+**Alternatives:** PostgreSQL with a vector extension; a job queue.
+**Why:** No extra services, and enough for one local user with hundreds of evidence units.
+**Trade-off:** Work doesn't survive a restart, and the design isn't for many users.
+
+### D-012: Verify whole sentences
+
+**Decision:** Give each sentence one status instead of splitting it into smaller claims.
+**Alternatives:** Split sentences into single facts first.
+**Why:** Sentences are what the author edits, and splitting adds model calls. The [MiniCheck paper](https://arxiv.org/abs/2404.10774) reports that splitting wasn't needed for accuracy in its tests; we haven't tested this ourselves.
+**Trade-off:** A sentence with several facts gets one status.
+
+### D-013: Final verification in code
+
+**Decision:** The agent can verify at any time, but code always checks the final draft as well.
+**Alternatives:** Trust the agent to verify; run verification only once at the end.
+**Why:** The agent needs verification results to decide what to revise, and the author needs a guarantee that checks weren't skipped.
+**Trade-off:** Some extra model calls. Results for unchanged sentences can be reused.
+
+### D-014: No login, local access only
+
+**Decision:** The server listens on `127.0.0.1` and has no accounts.
+**Why:** Login adds nothing to a local tool with one user.
+**Trade-off:** The app must not be deployed until login exists.
+
+### D-015: LinkedIn post first
+
+**Decision:** The MVP produces one format, a LinkedIn post. Agent, drafts and verification know nothing about LinkedIn: length and style rules live in one format definition. A second format is a should-have.
+**Alternatives:** Several formats; a general text output.
+**Why:** It suits professionals and creators, and one format keeps the evaluation meaningful.
+**Trade-off:** Influencers who mainly use other platforms are served less well at first.
+
+### D-016: Hand-written agent loop
+
+**Decision:** Write the loop in plain Python with Pydantic-validated tools. This drops the Day 2 exercise of building the same task twice.
+**Alternatives:** LangGraph 1.x; Pydantic AI.
+**Why:** The hard parts are ours in any framework: rebuilding a compact context at each step, refusing unretrieved evidence IDs, the five limits, the trace and the final check. LangGraph's main benefits are saved state, resuming and branching graphs. We already save every step in SQLite, runs don't resume after a restart (D-011), and the graph would be one model node and one tool node. It also adds `langchain-core` and three companion packages. This is a judgement from the documentation, not a measured comparison.
+**Trade-off:** We write and test about 200 to 300 lines ourselves. Pausing to ask the author, a should-have, would need a small addition.
+**Reconsider if:** Runs must resume after a restart, or the loop needs real branching.
+
+### D-017: Qwen3.5 4B on Ollama, with built-in tool calling
+
+**Decision:** The agent uses `qwen3.5:4b` (Q4_K_M) with thinking on, a 16K context and Ollama 0.40.22. Settles U-01, U-05 and U-08.
+**Alternatives:** Qwen3.5 9B, Ministral 3 8B, llama.cpp, schema-constrained actions. None was needed or tested.
+**Why:** It passed every [Gate A](TECH_STACK.md#gate-a-result) criterion on its first full run.
+**Trade-off:** The test used short, invented sources in English. Long sources, writing quality and verification are unproven.
+**Reconsider if:** Gate B or the development evaluation fails because of the model.
+
+### D-018: How the final check judges a sentence
+
+**Decision:** Qwen3.5 4B, with thinking off, compares each sentence with passages that code found again in every source. Code then checks its quotes, the numbers and the ownership. A "conflicting" status is added for sources that disagree.
+**Alternatives:** Trust the agent's citations; let the judge's labels decide what is personal; thinking on.
+**Why:** In Gate A the agent missed a conflict and mislabelled sentences. On the [development statements](TECH_STACK.md#verification-on-development-statements), the judge also mislabelled some, so no model label decides alone. With thinking on, the same statements hadn't finished after 9 minutes; with it off they took about 45 seconds.
+**Trade-off:** Strict rules cause some false flags.
+
+### D-019: Checks happen on every save
+
+**Decision:** `save_draft` and `revise_sentence` check the text and return the result, instead of a separate `verify_draft` tool. Findings about a text last for the whole run. The author's edits arrive as one whole draft (`PUT`), not as changes to single sentences.
+**Alternatives:** A `verify_draft` tool; asking the judge afresh each time; one endpoint per sentence.
+**Why:** The agent can't forget to check, and saves steps. In a live run, citing other passages for the same text got a second opinion that cleared a conflict, so answers must last. Saving the whole draft covers editing, adding, removing and reordering in one request.
+**Trade-off:** A false flag can't be cleared by asking again: the sentence must be reworded, given new evidence, or left for the author.
+
+### D-020: Author decisions are kept apart from checks
+
+**Decision:** A confirmation or rejection is its own record and never a verification status. Only personal claims can be confirmed, and a confirmation doesn't settle a claim that a source contradicts. Word limits belong to the run; the default for LinkedIn posts, 50 to 400 words, is the only format-specific value.
+**Alternatives:** A "confirmed" verification status; refusing to record a confirmation of a contradicted claim.
+**Why:** If a confirmation replaced the status, what the sources say would be lost. Recording it for a contradicted claim keeps both sides visible. The maximum stays under LinkedIn's limit of 3,000 characters; the minimum is a judgement and hasn't been tested.
+**Trade-off:** A true claim that one of the author's sources contradicts can't become ready: the author must reword it or report the disagreement.
+
+### D-021: The judge compares first and gives one verdict
+
+**Decision:** The judge writes its comparison, then lists passages, then gives one verdict for the whole sentence. Code accepts a sentence only if the verdict is "fully stated". Passages beside every search hit are shown too. Code also compares what each number counts and notices when a word of doubt, such as "may", is lost.
+**Alternatives:** Reading only the lists of passages, as before; a separate list of missing parts, which the model filled with things the sentence had merely left out.
+**Why:** In the first Gate B run, the judge's own words named the problem in most of the wrongly accepted cases, but nothing used them.
+**Trade-off:** [Measured](../evals/verification/gate_b/RESULTS-2.md): missed problems fell from 20 to 2 of 84, while false flags rose from 7 to 13 of 30. False flags can make the agent drop true sentences.
+
+### D-022: A second look before a flag
+
+**Decision:** When the judge says that a sentence goes beyond its support, the model is asked what kind of difference it is, once with only the quoted passages and once with their neighbours. The flag is dropped only if both answers are "same". The same questions are asked when the judge accepts a sentence although the source has a condition or caveat that the sentence lacks. Contradictions never get a second look. Code refuses to clear a sentence that adds words such as "all", "most" or "because", or loses a limit such as "if" or "seems". All later checks still apply. If the search finds nothing and the other passages fit into one question, the judge reads those too.
+**Alternatives:** One question instead of two, which cleared more than twice as many real problems; showing the judge's objection, which the model then simply repeated; asking the author, which moves the work to them.
+**Why:** Most false flags were harmless rewording.
+**Trade-off:** [Measured](../evals/verification/gate_b/RESULTS-3.md): on the same new statements, false flags fell from 27 to 14 of 96, but accepted problems rose from 0 to 3 of 78. It's still true that code never upgrades a result: the model gives the second answer, and code can only refuse it.
+
+### D-023: A small interface without extra tooling
+
+**Decision:** React with plain CSS, API types written by hand, the address bar for navigation and no state or component library. Playwright runs the whole workflow in the installed Edge against the real API, agent rules and checks, with scripted model replies.
+**Alternatives:** Tailwind and types generated from the API schema, both proposed earlier.
+**Why:** There are two screens and about a dozen types. The workflow has many states, so browser tests cost less than repeating it by hand.
+**Trade-off:** A change to the API's fields must be copied to `frontend/src/types.ts`; only the browser tests would notice a miss.
+
+## Unresolved
+
+None of these may be settled by preference alone.
+
+| ID | Question | Candidates | Settled by | When |
+|---|---|---|---|---|
+| U-03 | Separate verification model? | Same model; a second local model | Development recall and precision, and the time cost of switching models | Day 5 |
+| U-04 | Reading images | Vision model, Tesseract, or both | Accuracy on sample images | Days 2 and 7 |
+| U-06 | Speech model size | faster-whisper `base`, already on the laptop; `small` only if needed | Names, numbers and timestamps on a real recording | Day 7 |
+| U-07 | Agent limits and context size | Starting values in [ARCHITECTURE.md](ARCHITECTURE.md#limits) | Development tasks | Days 6 and 10 |
+| U-09 | How evidence search combines keyword and similarity results | Keyword only, or merged ranking | Whether the right evidence is found on development data | Days 3-5 |
+| U-10 | Input limits | Values in [PRODUCT_SPEC.md](PRODUCT_SPEC.md#input-limits) | Processing time and quality | Day 7 |
+
+## Template
+
+```text
+### D-NNN: Title
+**Decision:**
+**Alternatives:**
+**Why:**
+**Trade-off:**
+```

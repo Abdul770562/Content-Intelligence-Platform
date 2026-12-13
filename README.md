@@ -1,0 +1,89 @@
+# Groundwork
+
+Turn your own notes, documents, images and recordings into publishable content, without invented facts or made-up personal experiences.
+
+> **Status: early development.** The agent reads text, PDF and DOCX files, drafts a post, has each sentence checked and revises what fails. You can edit the result and confirm personal claims. This works in the browser on your own computer, and the agent passed its first [benchmark](docs/TECH_STACK.md#gate-a-result). Images and audio aren't supported yet. **Checking still makes mistakes:** in the latest [evaluation](evals/verification/gate_b/RESULTS-3.md) it caught 75 of 78 problem statements and wrongly flagged 14 of 96 correct ones. Those labels haven't been independently checked yet. A flag means "please review", not "this is false", and a sentence without a flag can still be wrong. The next two sections describe the intended product. Current state: [progress.md](progress.md).
+
+## The problem
+
+AI writing tools are fast, but they can publish invented facts and invented experiences ("Last week a client told me...") under your name. Checking every line by hand removes the time they save.
+
+Groundwork is for creators, influencers and professionals who publish under their own name and already have source material.
+
+## How it is intended to work
+
+1. Add sources, and mark each as yours or someone else's.
+2. Say what the content should be about.
+3. An agent investigates your sources, drafts the content, verifies each claim and revises what fails. You can watch each step.
+4. Click a sentence to open the page, image or moment in a recording that supports it.
+5. Edit, confirm or delete anything flagged, then copy the result.
+
+"I" and "we" statements get extra care: they must come from your own material or be confirmed by you. When your sources don't support something, Groundwork should say so instead of filling the gap.
+
+## Planned MVP
+
+| Area | Plan |
+|---|---|
+| Input | Text, PDF, DOCX, images and audio |
+| Output | LinkedIn post |
+| Agent | One autonomous agent that chooses its tools, with limits on steps, time and permissions |
+| Trust | Source links, claim verification, first-person protection |
+| Transparency | A record of every agent action, tool call, piece of evidence and verification result |
+| Quality | Automated tests and a published evaluation, including failures |
+
+Not in the MVP: video, publishing to social networks, scheduling, analytics, accounts and web research. The full scope is in the [product specification](docs/PRODUCT_SPEC.md#scope).
+
+## Planned technology
+
+Python and FastAPI, with React, TypeScript and Vite for the interface. Open-source models run on your own computer, with no paid services. The agent is a small hand-written loop using Qwen3.5 4B through Ollama. Other models will be chosen after tests.
+
+## Run it
+
+Needs Windows, [uv](https://docs.astral.sh/uv/), Node.js, and an NVIDIA GPU with Ollama and `qwen3.5:4b`. `start-ollama.ps1` expects the Ollama standalone zip extracted to `%LOCALAPPDATA%\Groundwork\ollama`.
+
+```powershell
+cd frontend
+npm install
+npm run build
+cd ..
+powershell -ExecutionPolicy Bypass -File scripts/start-ollama.ps1   # in a second terminal, keep it open
+uv run --project backend python -m groundwork
+```
+
+Then open http://127.0.0.1:8000. Add your notes, say what the post should be about and start a draft; it takes a few minutes. Click any sentence to see the evidence behind its result.
+
+## Development
+
+The tests need no model or GPU. The browser tests use the installed Microsoft Edge, with scripted model replies.
+
+```powershell
+cd backend
+uv sync
+uv run pytest                      # offline, no model needed
+uv run pytest ../evals/gate_a      # checks the benchmark's graders
+cd ../frontend
+npm test                           # builds the interface, then browser tests
+npm run dev                        # live reload; needs the app running too
+cd ..
+uv run --project backend python evals/gate_a/run.py           # needs Ollama
+uv run --project backend python evals/verification/dev.py     # needs Ollama
+```
+
+The API is described at http://127.0.0.1:8000/docs while the app runs.
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [Progress](progress.md) | Current state, blockers and next steps |
+| [Product specification](docs/PRODUCT_SPEC.md) | Users, workflow and scope |
+| [Architecture](docs/ARCHITECTURE.md) | Agent, verification and data design |
+| [Technology stack](docs/TECH_STACK.md) | Choices and candidates |
+| [Free-tier constraints](docs/FREE_TIER_CONSTRAINTS.md) | Zero-cost rules and hardware limits |
+| [Roadmap](docs/ROADMAP.md) | 12-day plan, evaluation and risks |
+| [Decisions](docs/DECISIONS.md) | Decisions and open questions |
+| [Claude Code setup](docs/CLAUDE_CODE_SETUP.md) | Development tool record |
+
+## Licence
+
+[MIT](LICENSE)
