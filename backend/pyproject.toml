@@ -1,0 +1,37 @@
+[project]
+name = "groundwork"
+version = "0.1.0"
+description = "Evidence-grounded content generation with a local autonomous agent"
+requires-python = ">=3.12,<3.13"
+license = "MIT"
+dependencies = [
+    "fastapi",
+    "faster-whisper>=1.2.1",
+    "httpx",
+    "pydantic",
+    "pypdfium2>=5.15.2",
+    "python-docx>=1.2.0",
+    "sqlalchemy",
+    "uvicorn",
+]
+
+[dependency-groups]
+dev = ["pytest", "ruff"]
+
+[build-system]
+requires = ["uv_build>=0.8"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+ignore = [
+    "RUF001",  # curly quotes are handled on purpose
+    "SIM905",  # a split string is easier to read for word lists
+]

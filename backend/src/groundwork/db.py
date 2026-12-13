@@ -1,0 +1,637 @@
+"""SQLite storage: sources, evidence, runs, steps, drafts and their verification."""
+
+import re
+from collections.abc import Iterable
+from datetime import UTC, datetime
+from pathlib import Path
+from threading import Lock
+from typing import Annotated, Any, Literal
+
+from pydantic import BaseModel, StringConstraints
+from sqlalchemy import (
+    DDL,
+    JSON,
+    CheckConstraint,
+    Column,
+    ForeignKey,
+    Table,
+    UniqueConstraint,
+    create_engine,
+    event,
+    select,
+    text,
+    update,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship
+from sqlalchemy.pool import StaticPool
+
+from groundwork.agent.records import (
+    AuthorDecision,
+    Revision,
+    RunRecord,
+    Sentence,
+    SentenceCheck,
+    Step,
+    StoredSentence,
+    outcome,
+)
+from groundwork.ingest import Extracted, IngestError, extract, extract_text, sha256
+from groundwork.sources import EvidenceUnit, Ownership, Source
+
+SCHEMA_VERSION = 2  # 2: word limits and author decisions
+
+_STOPWORDS = frozenset(
+    "a an and are as at be been but by did do does for from had has have how i if in into is it "
+    "its many much my no not of on or our so than that the their them then there these they this "
+    "to was we were what when where which who why will with you your".split()
+)
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class SourceRow(Base):
+    __tablename__ = "source"
+    __table_args__ = (
+        CheckConstraint("ownership IN ('mine', 'someone_else')"),
+        {"sqlite_autoincrement": True},  # an ID is never used again, so evidence IDs stay unique
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str]
+    kind: Mapped[str]
+    ownership: Mapped[str]
+    file_name: Mapped[str | None]
+    sha256: Mapped[str] = mapped_column(unique=True)
+    text: Mapped[str]
+    details: Mapped[dict[str, Any]] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(default=lambda: datetime.now(UTC))
+
+
+class EvidenceRow(Base):
+    __tablename__ = "evidence"
+    __table_args__ = (UniqueConstraint("source_id", "position"),)
+    id: Mapped[str] = mapped_column(primary_key=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("source.id"))
+    position: Mapped[int]
+    text: Mapped[str]
+    kind: Mapped[str]
+    page: Mapped[int | None]
+    paragraph: Mapped[int | None]
+    char_start: Mapped[int | None]
+    char_end: Mapped[int | None]
+    start_seconds: Mapped[float | None]
+    end_seconds: Mapped[float | None]
+
+
+for _statement in (
+    "CREATE VIRTUAL TABLE evidence_fts USING fts5(id UNINDEXED, text, tokenize='porter unicode61')",
+    "CREATE TRIGGER evidence_added AFTER INSERT ON evidence BEGIN "
+    "INSERT INTO evidence_fts VALUES (new.id, new.text); END",
+):
+    event.listen(EvidenceRow.__table__, "after_create", DDL(_statement))
+
+run_source = Table(
+    "run_source",
+    Base.metadata,
+    Column("run_id", ForeignKey("run.id"), primary_key=True),
+    Column("source_id", ForeignKey("source.id"), primary_key=True),
+)
+
+sentence_evidence = Table(
+    "sentence_evidence",
+    Base.metadata,
+    Column("sentence_id", ForeignKey("sentence.id"), primary_key=True),
+    Column("evidence_id", ForeignKey("evidence.id"), primary_key=True),
+)
+
+
+class RunRow(Base):
+    __tablename__ = "run"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    objective: Mapped[str]
+    limits: Mapped[dict[str, Any]] = mapped_column(JSON)
+    word_limits: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    model: Mapped[dict[str, Any]] = mapped_column(JSON)
+    started_at: Mapped[datetime]
+    seconds: Mapped[float] = mapped_column(default=0)
+    stop_reason: Mapped[str | None]
+    limit_hit: Mapped[str | None]
+    error: Mapped[str | None]
+    summary: Mapped[str] = mapped_column(default="")
+    open_issues: Mapped[list[str]] = mapped_column(JSON, default=list)
+    verification: Mapped[str] = mapped_column(default="not_run")
+    sources: Mapped[list[SourceRow]] = relationship(secondary=run_source, order_by=SourceRow.id)
+    steps: Mapped[list["StepRow"]] = relationship(order_by="StepRow.number")
+    sentences: Mapped[list["SentenceRow"]] = relationship(order_by="SentenceRow.position")
+    revisions: Mapped[list["RevisionRow"]] = relationship(order_by="RevisionRow.id")
+    decisions: Mapped[list["DecisionRow"]] = relationship(order_by="DecisionRow.id")
+
+
+class StepRow(Base):
+    __tablename__ = "step"
+    run_id: Mapped[int] = mapped_column(ForeignKey("run.id"), primary_key=True)
+    number: Mapped[int] = mapped_column(primary_key=True)
+    tool: Mapped[str | None]
+    arguments: Mapped[Any] = mapped_column(JSON, nullable=True)
+    status: Mapped[str]
+    result: Mapped[dict[str, Any]] = mapped_column(JSON)
+    evidence_ids: Mapped[list[str]] = mapped_column(JSON)
+    stated_reason: Mapped[str]
+    ignored_calls: Mapped[int]
+    prompt_tokens: Mapped[int]
+    output_tokens: Mapped[int]
+    model_seconds: Mapped[float]
+    tool_seconds: Mapped[float]
+
+
+class SentenceRow(Base):
+    __tablename__ = "sentence"
+    __table_args__ = (UniqueConstraint("run_id", "position"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("run.id"))
+    position: Mapped[int]
+    text: Mapped[str]
+    kind: Mapped[str]
+    evidence: Mapped[list[EvidenceRow]] = relationship(
+        secondary=sentence_evidence, order_by=[EvidenceRow.source_id, EvidenceRow.position]
+    )
+    check: Mapped["VerificationRow | None"] = relationship(cascade="all, delete-orphan")
+    decision: Mapped["DecisionRow | None"] = relationship(
+        primaryjoin="and_(SentenceRow.id == foreign(DecisionRow.sentence_id), "
+        "SentenceRow.text == DecisionRow.sentence_text, DecisionRow.applies)",
+        viewonly=True,
+    )
+
+
+class VerificationRow(Base):
+    """The result for one sentence. `sentence_text` is the exact wording that was checked."""
+
+    __tablename__ = "verification"
+    sentence_id: Mapped[int] = mapped_column(ForeignKey("sentence.id"), primary_key=True)
+    sentence_text: Mapped[str]
+    status: Mapped[str]
+    result: Mapped[dict[str, Any]] = mapped_column(JSON)
+
+
+class RevisionRow(Base):
+    """One change to a sentence. `step_number` is empty when the author made it."""
+
+    __tablename__ = "revision"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("run.id"))
+    step_number: Mapped[int | None]
+    editor: Mapped[str]
+    sentence_number: Mapped[int]
+    old_text: Mapped[str | None]
+    new_text: Mapped[str | None]
+    old_status: Mapped[str | None]
+    check: Mapped[Any] = mapped_column("result", JSON(none_as_null=True), nullable=True)
+    applied: Mapped[bool]
+
+
+class DecisionRow(Base):
+    """One decision by the author. Rows are only added, and outlive the sentence."""
+
+    __tablename__ = "author_decision"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("run.id"))
+    sentence_id: Mapped[int]
+    sentence_text: Mapped[str]
+    decision: Mapped[str]
+    status: Mapped[str]
+    decided_at: Mapped[datetime]
+    applies: Mapped[bool]
+
+
+class Conflict(Exception):
+    """The request doesn't fit the current state. The message is written for the author."""
+
+
+class DraftEdit(BaseModel):
+    """One sentence of the author's version. Without an ID it is new."""
+
+    id: int | None = None
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1_000)]
+    kind: Literal["fact", "experience", "opinion", "other"] | None = None
+
+
+class Database:
+    """`folder` holds the database and the original files. None keeps everything in memory."""
+
+    def __init__(self, folder: Path | None = None):
+        self.files = folder / "files" if folder else None
+        self._adding = Lock()  # PDFium isn't thread-safe, and the same file may arrive twice
+        options: dict[str, Any] = {"connect_args": {"check_same_thread": False}}
+        if folder and self.files:
+            self.files.mkdir(parents=True, exist_ok=True)
+            url = f"sqlite:///{folder / 'groundwork.db'}"
+        else:
+            url, options["poolclass"] = "sqlite://", StaticPool
+        self.engine = create_engine(url, **options)
+        event.listen(self.engine, "connect", _configure_connection)
+        with self.engine.begin() as connection:
+            version = connection.scalar(text("PRAGMA user_version"))
+            if version == 1:
+                connection.execute(text("ALTER TABLE run ADD COLUMN word_limits JSON"))
+            elif version not in (0, SCHEMA_VERSION):
+                raise RuntimeError(f"The database has version {version}, not {SCHEMA_VERSION}.")
+            Base.metadata.create_all(connection)
+            connection.execute(text(f"PRAGMA user_version = {SCHEMA_VERSION}"))
+
+    def close(self) -> None:
+        self.engine.dispose()
+
+    # --- sources
+
+    def add_file(
+        self, data: bytes, file_name: str, ownership: Ownership, title: str | None = None
+    ) -> Source:
+        """Read a file and store it with its passages. Raises IngestError, storing nothing."""
+        name = re.split(r"[\\/]", file_name)[-1]
+        with self._adding:
+            extracted = extract(data, name)
+            source = self._add(extracted, sha256(data), ownership, title or Path(name).stem, name)
+            if path := self.file_path(source):
+                path.write_bytes(data)
+        return source
+
+    def add_text(self, title: str, content: str, ownership: Ownership) -> Source:
+        digest = sha256(content.encode("utf-8", errors="replace"))
+        with self._adding:
+            return self._add(extract_text(content), digest, ownership, title, None)
+
+    def file_path(self, source: Source) -> Path | None:
+        """Where the original is kept. The name is generated, never taken from the upload."""
+        if not self.files or not source.file_name:
+            return None
+        return self.files / f"{source.sha256}{Path(source.file_name).suffix.lower()}"
+
+    def _add(
+        self,
+        extracted: Extracted,
+        digest: str,
+        ownership: Ownership,
+        title: str,
+        file_name: str | None,
+    ) -> Source:
+        """Adding the same content again returns the source that already exists."""
+        with Session(self.engine) as session, session.begin():
+            if old := session.scalar(select(SourceRow).where(SourceRow.sha256 == digest)):
+                if old.ownership != ownership:
+                    raise IngestError(f"Already added as {old.title!r} with other ownership.")
+                return _source(old)
+            row = SourceRow(
+                title=title,
+                kind=extracted.kind,
+                ownership=ownership,
+                file_name=file_name,
+                sha256=digest,
+                text=extracted.text,
+                details=extracted.details,
+            )
+            session.add(row)
+            session.flush()
+            session.add_all(
+                EvidenceRow(
+                    id=f"S{row.id}-{position}",
+                    source_id=row.id,
+                    position=position,
+                    text=p.text,
+                    kind="text",
+                    page=p.page,
+                    paragraph=p.paragraph,
+                    char_start=p.start,
+                    char_end=p.end,
+                )
+                for position, p in enumerate(extracted.passages, start=1)
+            )
+            return _source(row)
+
+    def sources(self, ids: Iterable[str] | None = None) -> list[Source]:
+        query = select(SourceRow).order_by(SourceRow.id)
+        if ids is not None:
+            query = query.where(SourceRow.id.in_([_number(i) for i in ids]))
+        with Session(self.engine) as session:
+            return [_source(row) for row in session.scalars(query)]
+
+    def source_text(self, source_id: str) -> str:
+        with Session(self.engine) as session:
+            return session.get_one(SourceRow, _number(source_id)).text
+
+    def evidence(self, source_ids: Iterable[str]) -> list[EvidenceUnit]:
+        query = (
+            select(EvidenceRow)
+            .where(EvidenceRow.source_id.in_([_number(i) for i in source_ids]))
+            .order_by(EvidenceRow.source_id, EvidenceRow.position)
+        )
+        with Session(self.engine) as session:
+            return [_unit(row) for row in session.scalars(query)]
+
+    def search(self, query: str, source_ids: Iterable[str], limit: int) -> list[str]:
+        """IDs of the passages that best match the words of the query."""
+        words = [w for w in re.findall(r"\w+", query.lower()) if w not in _STOPWORDS]
+        numbers = [_number(i) for i in source_ids]
+        if not words or not numbers:
+            return []
+        # Quoting each word keeps FTS5 operators in the query from being interpreted.
+        match = " OR ".join(f'"{w}"' for w in dict.fromkeys(words))
+        statement = text(
+            "SELECT evidence.id FROM evidence_fts JOIN evidence ON evidence.id = evidence_fts.id "
+            f"WHERE evidence_fts MATCH :match AND source_id IN ({','.join(map(str, numbers))}) "
+            "ORDER BY evidence_fts.rank, evidence_fts.rowid LIMIT :limit"
+        )
+        with self.engine.connect() as connection:
+            return list(connection.scalars(statement, {"match": match, "limit": limit}))
+
+    # --- runs
+
+    def start_run(self, record: RunRecord) -> int:
+        with Session(self.engine) as session, session.begin():
+            row = RunRow(
+                objective=record.objective,
+                limits=record.limits.model_dump(),
+                word_limits=record.word_limits.model_dump(),
+                model=record.model,
+                started_at=record.started_at,
+                sources=[session.get_one(SourceRow, _number(i)) for i in record.source_ids],
+            )
+            session.add(row)
+            session.flush()
+            return row.id
+
+    def add_step(self, run_id: int, step: Step) -> None:
+        """Store a step, and the revision it made, as soon as it happens."""
+        with Session(self.engine) as session, session.begin():
+            values = step.model_dump(mode="json", exclude={"revision"})
+            session.add(StepRow(run_id=run_id, **values))
+            if step.revision:
+                values = step.revision.model_dump(mode="json")
+                session.add(RevisionRow(run_id=run_id, step_number=step.number, **values))
+
+    def finish_run(self, run_id: int, record: RunRecord) -> None:
+        """Store the outcome, the draft and its checks together."""
+        with Session(self.engine) as session, session.begin():
+            row = session.get_one(RunRow, run_id)
+            for name in ("model", "started_at", "seconds", "stop_reason", "limit_hit", "error"):
+                setattr(row, name, getattr(record, name))
+            row.summary, row.open_issues = record.summary, record.open_issues
+            row.verification = record.verification
+            for index, sentence in enumerate(record.draft):
+                cited = dict.fromkeys(sentence.evidence_ids)
+                stored = SentenceRow(
+                    position=index + 1,
+                    text=sentence.text,
+                    kind=sentence.kind,
+                    evidence=[session.get_one(EvidenceRow, i) for i in cited],
+                )
+                if record.checks:
+                    stored.check = _check_row(sentence.text, record.checks[index])
+                row.sentences.append(stored)
+
+    # --- drafts
+
+    def draft(self, run_id: int) -> list[StoredSentence]:
+        with Session(self.engine) as session:
+            return [_sentence(s) for s in session.get_one(RunRow, run_id).sentences]
+
+    def sentence(self, sentence_id: int) -> tuple[int, StoredSentence]:
+        """The sentence, and the run it belongs to."""
+        with Session(self.engine) as session:
+            row = session.get_one(SentenceRow, sentence_id)
+            return row.run_id, _sentence(row)
+
+    def revisions(self, run_id: int) -> list[Revision]:
+        """Every change by the agent and the author, oldest first."""
+        with Session(self.engine) as session:
+            rows = session.get_one(RunRow, run_id).revisions
+            return [Revision(**{f: getattr(r, f) for f in Revision.model_fields}) for r in rows]
+
+    def replace_draft(self, run_id: int, edits: list[DraftEdit]) -> bool:
+        """Save the author's version. Return True if any sentence now needs a check.
+
+        Unchanged sentences keep their checks and the author's decision, unless the check itself
+        had failed. Sentences left out are removed.
+        """
+        with Session(self.engine) as session, session.begin():
+            row = session.get_one(RunRow, run_id)
+            if row.stop_reason is None:
+                raise Conflict("The run hasn't finished.")
+            old = {s.id: s for s in row.sentences}
+            wanted = [e.id for e in edits if e.id is not None]
+            if len(wanted) != len(set(wanted)) or not set(wanted) <= old.keys():
+                raise Conflict("The draft has changed. Load it again before saving.")
+            changes = []
+            undecided = []  # decisions about these sentences no longer apply
+            for s in old.values():
+                s.position = -s.position  # frees the positions, which must stay unique
+                if s.id not in wanted:
+                    changes.append((s.position, s.text, None, s.check))
+                    undecided.append(s.id)
+                    session.delete(s)
+            session.flush()
+            for position, edit in enumerate(edits, start=1):
+                s = old.get(edit.id) if edit.id is not None else None
+                if s is None:
+                    s = SentenceRow(run_id=run_id, text=edit.text, kind="fact", position=position)
+                    session.add(s)
+                    changes.append((position, None, edit.text, None))
+                elif s.text != edit.text:
+                    changes.append((position, s.text, edit.text, s.check))
+                    s.text, s.check = edit.text, None
+                    undecided.append(s.id)
+                elif s.check and not s.check.result["checked"]:
+                    s.check = None
+                    undecided.append(s.id)
+                s.kind = edit.kind or s.kind
+                s.position = position
+            _withdraw(session, undecided)
+            for number, before, after, check in changes:
+                row.revisions.append(
+                    RevisionRow(
+                        editor="author",
+                        sentence_number=abs(number),
+                        old_text=before,
+                        new_text=after,
+                        old_status=check and check.status,
+                        applied=True,
+                    )
+                )
+            session.flush()
+            session.expire(row, ["sentences"])
+            pending = any(s.check is None for s in row.sentences)
+            if pending:
+                row.verification = "pending"
+            else:
+                _settle(row)
+            return pending
+
+    def decide(
+        self, sentence_id: int, decision: Literal["confirmed", "rejected"], text: str
+    ) -> StoredSentence:
+        """Record what the author says about a flagged sentence. The check itself never changes.
+
+        `text` is the wording the author saw. Raises Conflict if it has changed since.
+        """
+        with Session(self.engine) as session, session.begin():
+            row = session.get_one(SentenceRow, sentence_id)
+            current = _sentence(row)
+            if row.text != text:
+                raise Conflict("The sentence has changed. Load the draft again.")
+            if not current.check:
+                raise Conflict("The sentence is still waiting for its check.")
+            if not current.check.flagged:
+                raise Conflict("The sentence isn't flagged, so there is nothing to decide.")
+            if decision == "confirmed" and not current.check.checked:
+                raise Conflict("The sentence couldn't be checked. Save the draft to try again.")
+            if decision == "confirmed" and not current.confirmable:
+                raise Conflict(
+                    "Only a personal claim can be confirmed. Edit or delete this sentence, or "
+                    "add a source that supports it."
+                )
+            if current.decision and current.decision.decision == decision:
+                return current
+            _withdraw(session, [sentence_id])
+            session.add(
+                DecisionRow(
+                    run_id=row.run_id,
+                    sentence_id=sentence_id,
+                    sentence_text=text,
+                    decision=decision,
+                    status=current.check.status,
+                    decided_at=datetime.now(UTC),
+                    applies=True,
+                )
+            )
+            session.flush()
+            session.expire_all()
+            run = session.get_one(RunRow, row.run_id)
+            if all(s.check for s in run.sentences):
+                _settle(run)
+            return _sentence(row)
+
+    def decisions(self, run_id: int) -> list[AuthorDecision]:
+        """Every decision by the author, oldest first, including those that no longer apply."""
+        with Session(self.engine) as session:
+            return [_decision(r) for r in session.get_one(RunRow, run_id).decisions]
+
+    def save_check(self, sentence_id: int, text: str, check: SentenceCheck) -> None:
+        """Store a check of an edited sentence, unless it was edited again in the meantime."""
+        with Session(self.engine) as session, session.begin():
+            row = session.get(SentenceRow, sentence_id)
+            if row is None or row.text != text:
+                return
+            row.check = _check_row(text, check)
+            # After an edit, the evidence is what verification found, not what the agent cited.
+            ids = [q.evidence_id for q in check.supporting]
+            row.evidence = [session.get_one(EvidenceRow, i) for i in ids]
+            revision = session.scalar(
+                select(RevisionRow)
+                .where(RevisionRow.run_id == row.run_id, RevisionRow.new_text == text)
+                .where(RevisionRow.editor == "author")
+                .order_by(RevisionRow.id.desc())
+                .limit(1)
+            )
+            if revision:
+                revision.check = check.model_dump(mode="json")
+
+    def settle(self, run_id: int) -> None:
+        """Update the run's outcome once no sentence is waiting for a check."""
+        with Session(self.engine) as session, session.begin():
+            row = session.get_one(RunRow, run_id)
+            if all(s.check for s in row.sentences):
+                _settle(row)
+
+    def pending_runs(self) -> list[int]:
+        with Session(self.engine) as session:
+            return list(session.scalars(select(RunRow.id).where(RunRow.verification == "pending")))
+
+    def fail_unfinished_runs(self) -> int:
+        """Call at start-up: a run without a stop reason was cut off by a crash or restart."""
+        with Session(self.engine) as session, session.begin():
+            rows = list(session.scalars(select(RunRow).where(RunRow.stop_reason.is_(None))))
+            for row in rows:
+                row.stop_reason, row.error = "failed", "The application stopped during the run."
+            return len(rows)
+
+    def run(self, run_id: int) -> RunRecord:
+        with Session(self.engine) as session:
+            row = session.get_one(RunRow, run_id)
+            same = ("objective", "limits", "model", "seconds", "stop_reason", "limit_hit")
+            same += ("error", "summary", "open_issues", "verification")
+            return RunRecord(
+                **{name: getattr(row, name) for name in same},
+                word_limits=row.word_limits or {},
+                started_at=row.started_at.replace(tzinfo=UTC),
+                source_ids=[f"S{s.id}" for s in row.sources],
+                steps=_steps(row),
+                draft=[
+                    Sentence(text=s.text, kind=s.kind, evidence_ids=[e.id for e in s.evidence])
+                    for s in row.sentences
+                ],
+                checks=[SentenceCheck(**s.check.result) for s in row.sentences if s.check],
+            )
+
+
+def _configure_connection(connection: Any, _: Any) -> None:
+    connection.execute("PRAGMA foreign_keys = ON")
+    connection.execute("PRAGMA journal_mode = WAL")  # the interface reads while a run writes
+
+
+def _number(source_id: str) -> int:
+    if not re.fullmatch(r"S[1-9]\d{0,17}", source_id):
+        raise ValueError(f"not a source ID: {source_id!r}")
+    return int(source_id[1:])
+
+
+def _source(row: SourceRow) -> Source:
+    fields = ("title", "kind", "ownership", "file_name", "sha256", "details")
+    return Source(id=f"S{row.id}", **{f: getattr(row, f) for f in fields})
+
+
+def _check_row(text: str, check: SentenceCheck) -> VerificationRow:
+    result = check.model_dump(mode="json")
+    return VerificationRow(sentence_text=text, status=check.status, result=result)
+
+
+def _settle(row: RunRow) -> None:
+    checks = [SentenceCheck(**s.check.result) for s in row.sentences if s.check]
+    flagged = any(_sentence(s).unresolved for s in row.sentences)
+    row.verification, row.stop_reason = outcome(checks, flagged, row.stop_reason)
+
+
+def _withdraw(session: Session, sentence_ids: list[int]) -> None:
+    applied = DecisionRow.sentence_id.in_(sentence_ids) & DecisionRow.applies
+    session.execute(update(DecisionRow).where(applied).values(applies=False))
+
+
+def _decision(row: DecisionRow) -> AuthorDecision:
+    values = {f: getattr(row, f) for f in AuthorDecision.model_fields}
+    return AuthorDecision(**values | {"decided_at": row.decided_at.replace(tzinfo=UTC)})
+
+
+def _sentence(row: SentenceRow) -> StoredSentence:
+    return StoredSentence(
+        id=row.id,
+        text=row.text,
+        kind=row.kind,
+        evidence_ids=[e.id for e in row.evidence],
+        check=SentenceCheck(**row.check.result) if row.check else None,
+        decision=_decision(row.decision) if row.decision else None,
+    )
+
+
+def _steps(row: RunRow) -> list[Step]:
+    revisions = {r.step_number: r for r in row.revisions if r.step_number}
+    steps = []
+    for s in row.steps:
+        step = Step(**{f: getattr(s, f) for f in Step.model_fields if f != "revision"})
+        if r := revisions.get(s.number):
+            step.revision = Revision(**{f: getattr(r, f) for f in Revision.model_fields})
+        steps.append(step)
+    return steps
+
+
+def _unit(row: EvidenceRow) -> EvidenceUnit:
+    fields = [f for f in EvidenceUnit.model_fields if f != "source_id"]
+    return EvidenceUnit(source_id=f"S{row.source_id}", **{f: getattr(row, f) for f in fields})

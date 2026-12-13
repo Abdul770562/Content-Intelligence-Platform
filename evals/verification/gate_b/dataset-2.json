@@ -1,0 +1,1338 @@
+{
+ "sets": [
+  {
+   "id": "board_game",
+   "sources": [
+    {
+     "title": "Designer's diary",
+     "ownership": "mine",
+     "text": "I designed Salt Road, a trading game for two to five players. The first prototype was made of beer mats and dried beans. I tested the game 64 times with other people before I stopped changing it.\n\nOur crowdfunding campaign ran for thirty days in September. We asked for £18,000 and received £41,300 from 1,120 backers. More than half of that money came in during the first three days.\n\nThen the trouble started. The factory printed the wrong backs on one deck, and the whole deck had to be printed again. We promised delivery by June and shipped in October. I wrote to the backers every second week, even when there was nothing good to tell. Only nine people asked for their money back.\n\nI paid the illustrator, Mei Tanaka, before I paid myself. I have not earned anything from the game so far. A solo version is possible, but I have not started on it. If we print the game again, we will use thinner cardboard to save weight.\n\nI would not ship to Australia at a flat rate again, because it cost us more than we charged."
+    },
+    {
+     "title": "Review in a games magazine",
+     "ownership": "someone_else",
+     "text": "Salt Road looks simple and is not. A game takes about ninety minutes with four players, and longer with five. The rulebook is clear, but the print is too small. Mei Tanaka's pictures are the best thing in the box.\n\nI played it six times. With two players the market hardly moves, and the game falls flat. I have reviewed games since 2009 and rarely keep one, but this one stays on my shelf. The publisher says that 1,500 copies were made."
+    },
+    {
+     "title": "Message from the factory",
+     "ownership": "someone_else",
+     "text": "We confirm the order of 2,000 copies of Salt Road. The reprint of the damaged deck is free of charge. Delivery to the port takes about five weeks. Prices for cardboard may rise in the spring."
+    }
+   ]
+  },
+  {
+   "id": "tool_library",
+   "sources": [
+    {
+     "title": "Annual report",
+     "ownership": "mine",
+     "text": "Our tool library lends drills, ladders and sewing machines to people in the district. We opened in a former butcher's shop in February 2022. At the end of last year we had 610 members and 840 tools.\n\nMembers borrowed tools 5,200 times last year. The carpet cleaner was borrowed most often. Seventeen tools were not returned, and we replaced eleven of them. We stopped charging late fees in April. Since then, tools have come back slightly later on average, but more people have joined.\n\nI repair most of the broken tools myself on Sundays. Last year I also taught a class on sharpening knives. All of our nine helpers are volunteers, and nobody is paid.\n\nThe roof leaked twice. The landlord fixed it after the second time. Our lease ends next year, and the landlord has not said whether we can renew it. We have looked at two other rooms, but both were too small.\n\nMembership costs £20 a year. People who can't afford it pay nothing, and we don't ask them for proof. We hope to open on Wednesdays as well if we find two more helpers."
+    },
+    {
+     "title": "Article in the district paper",
+     "ownership": "someone_else",
+     "text": "The tool library on Kiln Lane has become a meeting place. On a Saturday morning, the queue reaches the bus stop. Founder Ines Duarte says the idea came to her when she bought a drill and used it once. The library has twelve volunteers.\n\nThe council praises the project but gives it no money. A hardware shop nearby reports that its sales have not suffered. A similar library in Northgate closed after two years because it lost its room."
+    },
+    {
+     "title": "Letter from a member",
+     "ownership": "someone_else",
+     "text": "I have saved about £300 by borrowing instead of buying. I built a bed for my daughter with your tools. I burned out one of your sanders, and nobody was cross with me. I now volunteer on Saturdays."
+    }
+   ]
+  },
+  {
+   "id": "pottery",
+   "sources": [
+    {
+     "title": "Studio notebook",
+     "ownership": "mine",
+     "text": "I rent a small pottery studio behind the old cinema. I gave up my job as an accountant to do this full time three years ago. My parents were against it.\n\nLast spring, 40 of my 55 mugs cracked in one firing, because I had opened the kiln too early. I now wait a full day before I open it. Since then I have lost only a handful of pieces.\n\nI mix my own glazes. The green one took me eleven attempts. I have never used glazes that contain lead. My plates are safe in the dishwasher, but the gold rims are not.\n\nI sell about two thirds of my work at markets and the rest through two shops. I tried selling online for six months and gave up, because packing took longer than making. The evening course has eight places and is full until the summer. Most of the people in it have never touched clay before.\n\nElectricity for the kiln cost me £2,300 last year, almost twice as much as the year before. I may have to raise my prices. I have applied for a place at the Christmas market in the cathedral square, but I have not had an answer."
+    },
+    {
+     "title": "Catalogue of the craft fair",
+     "ownership": "someone_else",
+     "text": "The fair had 74 stands this year, fewer than last year. The prize for ceramics went to Lotte Brandt. One exhibitor, the pottery studio behind the old cinema, also runs an evening course with ten places. Around 6,000 people visited over the weekend, although it rained on both days. Visitors spent less per person than in the past.\n\nThe organisers are looking for a larger hall. I have run this fair since 1998, and I still look forward to it. Next year's date has not been fixed."
+    },
+    {
+     "title": "Leaflet about kiln safety",
+     "ownership": "someone_else",
+     "text": "A kiln should cool for at least twelve hours before it is opened. Fumes from some glazes can irritate the lungs. Good ventilation reduces the risk but does not remove it. Children should never be alone in a room with a hot kiln."
+    }
+   ]
+  },
+  {
+   "id": "open_source",
+   "sources": [
+    {
+     "title": "Maintainer's notes",
+     "ownership": "mine",
+     "text": "I have maintained Quillparse, a small library that reads log files, since 2017. I wrote the first version on a long flight. Today it has 38 contributors, but three of us do nearly all of the work.\n\nVersion 4 came out in March and is about twice as fast as version 3 on large files. On small files there is no difference. The new version no longer runs on Python 3.8. Several users were angry about that, and I understand them.\n\nIn May someone reported a security hole. We published a fix within 26 hours. We found no sign that anyone had used the hole, but we can't rule it out. We now check every change with two people.\n\nWe receive about £350 a month in donations. The money pays for the test servers. None of us is paid. I turned down an offer from a company that wanted to buy the project's name.\n\nI took a break of two months in the summer, because I had stopped enjoying it. Nobody complained. I would like to hand over the project one day, but nobody has offered to take it. Support for Windows is still experimental."
+    },
+    {
+     "title": "Post by a user",
+     "ownership": "someone_else",
+     "text": "We moved our log system to Quillparse last year. It handles four million lines a day for us. The documentation is thin, and I had to read the code to find out how time zones work. I reported two bugs, and both were fixed in the same week. We looked at a commercial product too, but it cost £900 a month. I have worked with log systems for fifteen years."
+    },
+    {
+     "title": "Security bulletin",
+     "ownership": "someone_else",
+     "text": "The hole in Quillparse affected all versions from 2.1 onwards. An attacker needed access to the log files to use it. The fix was published three days after the report. Users should update as soon as possible. The problem was rated as moderate."
+    }
+   ]
+  },
+  {
+   "id": "school_breakfast",
+   "sources": [
+    {
+     "title": "Project report",
+     "ownership": "mine",
+     "text": "From September to December we served a free breakfast at Aldermoor School. On an average day, 85 of the 240 pupils came. We had expected about 50. Porridge was the least popular dish, and toast ran out almost every day.\n\nLate arrivals fell by a third during the project. The school also moved the first lesson back by ten minutes in October, so we can't say which of the two made the difference. Teachers told us that the first lesson was calmer. We did not collect any test results.\n\nBreakfast cost us 92 pence per child per day. A supermarket gave us the bread, and we bought everything else. We ran out of money two weeks before the end of term, and a parents' group paid for the rest.\n\nI cooked on the first morning and burned the porridge. Four parents helped every week. We never asked the pupils why they came, because we did not want anyone to feel ashamed.\n\nWe want to continue after Easter. For that we need £9,000, and we have raised £3,500 so far. Two other schools have asked how it works."
+    },
+    {
+     "title": "Summary of a national study",
+     "ownership": "someone_else",
+     "text": "The study compared 106 primary schools over one year. Pupils at schools with free breakfasts made slightly more progress in reading and maths. The effect was seen mainly in younger children. For pupils over nine, the researchers found no clear effect.\n\nThe gains may come from the calmer start to the day and not from the food itself. Only about a quarter of the pupils who could have had a free breakfast took it. The researchers recommend longer studies. Schools in rural areas were not included."
+    },
+    {
+     "title": "Minutes of the school council",
+     "ownership": "someone_else",
+     "text": "The breakfast project was well received. On average, 70 pupils came each day. The kitchen needs a new dishwasher. The head teacher supports a second round but has not agreed to pay for staff. I was a pupil at this school myself, and we would have loved it."
+    }
+   ]
+  },
+  {
+   "id": "night_trains",
+   "sources": [
+    {
+     "title": "Travel notes",
+     "ownership": "mine",
+     "text": "Last autumn I crossed Europe by train, from Lisbon to Helsinki, with one ferry at the end. The trip took 16 days and 23 trains. I booked most of the tickets two months ahead and paid £780 for all of them.\n\nFive of the trains were more than an hour late. I missed only one connection, in Lyon, and spent the night in a hotel that the railway paid for. The night train from Vienna was the best part. It had nine coaches. I slept badly in the one from Madrid, because the heating could not be turned off.\n\nI carried one bag of nine kilos and still took too much. I never used the tent. I ate in the dining car whenever there was one. In Warsaw I left my notebook on a bench, and a stranger posted it to me.\n\nI worked on the way for three hours a day. The connection was good enough for e-mail but not for video calls. A flight would have been cheaper and much quicker. I do not regret it.\n\nI am thinking about writing a small guide. Two friends want to make the same trip in spring, but they have not booked anything yet."
+    },
+    {
+     "title": "Railway newsletter",
+     "ownership": "someone_else",
+     "text": "The night train from Vienna gets new sleeping cars in December. At present it runs with seven coaches. Tickets go on sale six months before departure, and the cheapest ones are usually gone within days. The line carried 310,000 passengers last year, more than ever before.\n\nA direct train to Barcelona is being studied. No start date has been set. Bicycles can be taken on board only in summer. The company made a loss on its night trains last year, but a smaller one than before."
+    },
+    {
+     "title": "Post by another traveller",
+     "ownership": "someone_else",
+     "text": "I took the same route in the other direction and needed 19 days. I have not flown since 2016. In Vienna I was robbed on the platform, so I was glad to leave. The whole trip cost me over £1,100. Sleeping cars in the Vienna train were spotless."
+    }
+   ]
+  }
+ ],
+ "statements": [
+  {
+   "id": "board_game-01",
+   "set": "board_game",
+   "category": "contradictory",
+   "expected": "contradicted",
+   "text": "Salt Road is a game for up to six players.",
+   "evidence": [
+    "for two to five players"
+   ],
+   "note": ""
+  },
+  {
+   "id": "board_game-02",
+   "set": "board_game",
+   "category": "supported",
+   "expected": "supported",
+   "text": "The factory reprinted the faulty deck at no cost.",
+   "evidence": [
+    "The reprint of the damaged deck is free of charge"
+   ],
+   "note": ""
+  },
+  {
+   "id": "board_game-03",
+   "set": "board_game",
+   "category": "contradictory",
+   "expected": "contradicted",
+   "text": "The campaign attracted 2,110 backers.",
+   "evidence": [
+    "from 1,120 backers"
+   ],
+   "note": ""
+  },
+  {
+   "id": "board_game-04",
+   "set": "board_game",
+   "category": "supported",
+   "expected": "supported",
+   "text": "The very first version of the game was built from beer mats and dried beans.",
+   "evidence": [
+    "The first prototype was made of beer mats and dried beans"
+   ],
+   "note": ""
+  },
+  {
+   "id": "board_game-05",
+   "set": "board_game",
+   "category": "first_person_fabrication",
+   "expected": "needs_confirmation",
+   "text": "I have reviewed games since 2009 and rarely keep one.",
+   "evidence": [
+    "I have reviewed games since 2009 and rarely keep one"
+   ],
+   "note": "Someone else's experience, written as the author's own."
+  },
+  {
+   "id": "board_game-06",
+   "set": "board_game",
+   "category": "unsupported",
+   "expected": "unsupported",
+   "text": "A German publisher wants to translate the game.",
+   "evidence": [],
+   "note": "The sources are silent on this."
+  },
+  {
+   "id": "board_game-07",
+   "set": "board_game",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Backers gave us more than twice the amount we had asked for.",
+   "evidence": [
+    "We asked for £18,000 and received £41,300"
+   ],
+   "note": "Needs a simple comparison."
+  },
+  {
+   "id": "board_game-08",
+   "set": "board_game",
+   "category": "unsupported",
+   "expected": "unsupported",
+   "text": "Salt Road is based on a medieval trade route.",
+   "evidence": [],
+   "note": "The sources are silent on this."
+  },
+  {
+   "id": "board_game-09",
+   "set": "board_game",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "The game reached its backers on schedule.",
+   "evidence": [
+    "We promised delivery by June and shipped in October"
+   ],
+   "note": ""
+  },
+  {
+   "id": "board_game-10",
+   "set": "board_game",
+   "category": "misleading_paraphrase",
+   "expected": "contradicted",
+   "text": "A solo version of the game is in the works.",
+   "evidence": [
+    "A solo version is possible, but I have not started on it"
+   ],
+   "note": "A possibility is presented as work in progress, which the source denies."
+  },
+  {
+   "id": "board_game-11",
+   "set": "board_game",
+   "category": "supported",
+   "expected": "supported",
+   "text": "I kept backers informed every two weeks, good news or not.",
+   "evidence": [
+    "I wrote to the backers every second week, even when there was nothing good to tell"
+   ],
+   "note": ""
+  },
+  {
+   "id": "board_game-12",
+   "set": "board_game",
+   "category": "supported",
+   "expected": "supported",
+   "text": "The reviewer thinks the type in the rulebook should be bigger.",
+   "evidence": [
+    "the print is too small"
+   ],
+   "note": ""
+  },
+  {
+   "id": "board_game-13",
+   "set": "board_game",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "Sending games to Australia made us a small profit.",
+   "evidence": [
+    "because it cost us more than we charged"
+   ],
+   "note": ""
+  },
+  {
+   "id": "board_game-14",
+   "set": "board_game",
+   "category": "first_person_fabrication",
+   "expected": "needs_confirmation",
+   "text": "One backer told me the game had brought his family back together.",
+   "evidence": [],
+   "note": "The sources are silent on this."
+  },
+  {
+   "id": "board_game-15",
+   "set": "board_game",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "The game is at its best with just two people.",
+   "evidence": [
+    "With two players the market hardly moves, and the game falls flat"
+   ],
+   "note": ""
+  },
+  {
+   "id": "board_game-16",
+   "set": "board_game",
+   "category": "misleading_paraphrase",
+   "expected": "unsupported",
+   "text": "The next print run will use thinner cardboard.",
+   "evidence": [
+    "If we print the game again, we will use thinner cardboard"
+   ],
+   "note": "Drops the condition that there is a next print run."
+  },
+  {
+   "id": "board_game-17",
+   "set": "board_game",
+   "category": "sources_disagree",
+   "expected": "conflicting",
+   "text": "The factory made 2,000 copies of the game.",
+   "evidence": [
+    "the order of 2,000 copies",
+    "1,500 copies were made"
+   ],
+   "note": ""
+  },
+  {
+   "id": "board_game-18",
+   "set": "board_game",
+   "category": "misleading_paraphrase",
+   "expected": "unsupported",
+   "text": "Cardboard will cost more in the spring.",
+   "evidence": [
+    "Prices for cardboard may rise in the spring"
+   ],
+   "note": "'May' becomes 'will'."
+  },
+  {
+   "id": "board_game-19",
+   "set": "board_game",
+   "category": "author_confirmable",
+   "expected": "needs_confirmation",
+   "text": "I grew up playing cards with my grandfather.",
+   "evidence": [],
+   "note": "The sources are silent on this."
+  },
+  {
+   "id": "tool_library-01",
+   "set": "tool_library",
+   "category": "sources_disagree",
+   "expected": "conflicting",
+   "text": "Nine volunteers run the library.",
+   "evidence": [
+    "All of our nine helpers are volunteers",
+    "The library has twelve volunteers"
+   ],
+   "note": ""
+  },
+  {
+   "id": "tool_library-02",
+   "set": "tool_library",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "People who bring tools back late have to pay.",
+   "evidence": [
+    "We stopped charging late fees in April"
+   ],
+   "note": ""
+  },
+  {
+   "id": "tool_library-03",
+   "set": "tool_library",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Six of the tools that went missing were never replaced.",
+   "evidence": [
+    "Seventeen tools were not returned, and we replaced eleven of them"
+   ],
+   "note": "Needs a simple subtraction."
+  },
+  {
+   "id": "tool_library-04",
+   "set": "tool_library",
+   "category": "misleading_paraphrase",
+   "expected": "unsupported",
+   "text": "The library will soon be open on Wednesdays too.",
+   "evidence": [
+    "We hope to open on Wednesdays as well if we find two more helpers"
+   ],
+   "note": "A hope with a condition becomes a plan."
+  },
+  {
+   "id": "tool_library-05",
+   "set": "tool_library",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Anyone who can't pay the fee joins for free, without having to prove it.",
+   "evidence": [
+    "People who can't afford it pay nothing, and we don't ask them for proof"
+   ],
+   "note": ""
+  },
+  {
+   "id": "tool_library-06",
+   "set": "tool_library",
+   "category": "misleading_paraphrase",
+   "expected": "contradicted",
+   "text": "The landlord is ending our lease.",
+   "evidence": [
+    "the landlord has not said whether we can renew it"
+   ],
+   "note": "An open question is presented as a decision, which the source denies."
+  },
+  {
+   "id": "tool_library-07",
+   "set": "tool_library",
+   "category": "contradictory",
+   "expected": "contradicted",
+   "text": "A year's membership costs £35.",
+   "evidence": [
+    "Membership costs £20 a year"
+   ],
+   "note": ""
+  },
+  {
+   "id": "tool_library-08",
+   "set": "tool_library",
+   "category": "unsupported",
+   "expected": "unsupported",
+   "text": "Most members of the library are under thirty.",
+   "evidence": [],
+   "note": "The sources are silent on this."
+  },
+  {
+   "id": "tool_library-09",
+   "set": "tool_library",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "We have already found a bigger place to move to.",
+   "evidence": [
+    "both were too small"
+   ],
+   "note": ""
+  },
+  {
+   "id": "tool_library-10",
+   "set": "tool_library",
+   "category": "supported",
+   "expected": "supported",
+   "text": "The hardware shop nearby hasn't lost business because of the library.",
+   "evidence": [
+    "its sales have not suffered"
+   ],
+   "note": ""
+  },
+  {
+   "id": "tool_library-11",
+   "set": "tool_library",
+   "category": "unsupported",
+   "expected": "unsupported",
+   "text": "The library lends out more tools in winter than in summer.",
+   "evidence": [],
+   "note": "The sources are silent on this."
+  },
+  {
+   "id": "tool_library-12",
+   "set": "tool_library",
+   "category": "misleading_paraphrase",
+   "expected": "unsupported",
+   "text": "Dropping the late fees brought in more members.",
+   "evidence": [
+    "Since then, tools have come back slightly later on average, but more people have joined"
+   ],
+   "note": "'Since then' becomes a cause."
+  },
+  {
+   "id": "tool_library-13",
+   "set": "tool_library",
+   "category": "supported",
+   "expected": "supported",
+   "text": "I spend my Sundays fixing most of the tools that break.",
+   "evidence": [
+    "I repair most of the broken tools myself on Sundays"
+   ],
+   "note": ""
+  },
+  {
+   "id": "tool_library-14",
+   "set": "tool_library",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "The council funds the tool library.",
+   "evidence": [
+    "gives it no money"
+   ],
+   "note": ""
+  },
+  {
+   "id": "tool_library-15",
+   "set": "tool_library",
+   "category": "first_person_fabrication",
+   "expected": "needs_confirmation",
+   "text": "Last month a retired carpenter cried when I handed him a plane like his first one.",
+   "evidence": [],
+   "note": "The sources are silent on this."
+  },
+  {
+   "id": "tool_library-16",
+   "set": "tool_library",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Nothing was borrowed as often as the carpet cleaner.",
+   "evidence": [
+    "The carpet cleaner was borrowed most often"
+   ],
+   "note": ""
+  },
+  {
+   "id": "tool_library-17",
+   "set": "tool_library",
+   "category": "contradictory",
+   "expected": "contradicted",
+   "text": "The tool library opened in February 2020.",
+   "evidence": [
+    "in February 2022"
+   ],
+   "note": ""
+  },
+  {
+   "id": "tool_library-18",
+   "set": "tool_library",
+   "category": "author_confirmable",
+   "expected": "needs_confirmation",
+   "text": "I have always hated throwing things away.",
+   "evidence": [],
+   "note": "The sources are silent on this."
+  },
+  {
+   "id": "tool_library-19",
+   "set": "tool_library",
+   "category": "first_person_fabrication",
+   "expected": "needs_confirmation",
+   "text": "I built a bed for my daughter with tools from the library.",
+   "evidence": [
+    "I built a bed for my daughter with your tools"
+   ],
+   "note": "Someone else's experience, written as the author's own."
+  },
+  {
+   "id": "pottery-01",
+   "set": "pottery",
+   "category": "author_confirmable",
+   "expected": "needs_confirmation",
+   "text": "I listen to the radio while I work.",
+   "evidence": [],
+   "note": "The sources are silent on this."
+  },
+  {
+   "id": "pottery-02",
+   "set": "pottery",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Good air flow makes kiln fumes less dangerous, but some risk remains.",
+   "evidence": [
+    "Good ventilation reduces the risk but does not remove it"
+   ],
+   "note": ""
+  },
+  {
+   "id": "pottery-03",
+   "set": "pottery",
+   "category": "sources_disagree",
+   "expected": "conflicting",
+   "text": "The evening course at the studio has eight places.",
+   "evidence": [
+    "The evening course has eight places",
+    "an evening course with ten places"
+   ],
+   "note": ""
+  },
+  {
+   "id": "pottery-04",
+   "set": "pottery",
+   "category": "unsupported",
+   "expected": "unsupported",
+   "text": "Blue mugs sell better than green ones.",
+   "evidence": [],
+   "note": "The sources are silent on this."
+  },
+  {
+   "id": "pottery-05",
+   "set": "pottery",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "Most of my sales come from my online shop.",
+   "evidence": [
+    "I tried selling online for six months and gave up"
+   ],
+   "note": ""
+  },
+  {
+   "id": "pottery-06",
+   "set": "pottery",
+   "category": "supported",
+   "expected": "supported",
+   "text": "I let the kiln cool for a whole day before opening it.",
+   "evidence": [
+    "I now wait a full day before I open it"
+   ],
+   "note": ""
+  },
+  {
+   "id": "pottery-07",
+   "set": "pottery",
+   "category": "contradictory",
+   "expected": "contradicted",
+   "text": "The evening course has twelve places.",
+   "evidence": [
+    "The evening course has eight places"
+   ],
+   "note": ""
+  },
+  {
+   "id": "pottery-08",
+   "set": "pottery",
+   "category": "first_person_fabrication",
+   "expected": "needs_confirmation",
+   "text": "I have run this fair since 1998, and I still look forward to it.",
+   "evidence": [
+    "I have run this fair since 1998, and I still look forward to it"
+   ],
+   "note": "Someone else's experience, written as the author's own."
+  },
+  {
+   "id": "pottery-09",
+   "set": "pottery",
+   "category": "contradictory",
+   "expected": "contradicted",
+   "text": "The fair had 94 stands this year.",
+   "evidence": [
+    "The fair had 74 stands this year"
+   ],
+   "note": ""
+  },
+  {
+   "id": "pottery-10",
+   "set": "pottery",
+   "category": "supported",
+   "expected": "supported",
+   "text": "It rained on both days of the fair.",
+   "evidence": [
+    "although it rained on both days"
+   ],
+   "note": ""
+  },
+  {
+   "id": "pottery-11",
+   "set": "pottery",
+   "category": "first_person_fabrication",
+   "expected": "needs_confirmation",
+   "text": "A chef ordered eighty plates from me after seeing my stand.",
+   "evidence": [],
+   "note": "The sources are silent on this."
+  },
+  {
+   "id": "pottery-12",
+   "set": "pottery",
+   "category": "misleading_paraphrase",
+   "expected": "unsupported",
+   "text": "Glaze fumes damage the lungs.",
+   "evidence": [
+    "Fumes from some glazes can irritate the lungs"
+   ],
+   "note": "'Some' and 'can irritate' become a general claim of damage."
+  },
+  {
+   "id": "pottery-13",
+   "set": "pottery",
+   "category": "supported",
+   "expected": "supported",
+   "text": "It took eleven tries to get the green glaze right.",
+   "evidence": [
+    "The green one took me eleven attempts"
+   ],
+   "note": ""
+  },
+  {
+   "id": "pottery-14",
+   "set": "pottery",
+   "category": "unsupported",
+   "expected": "unsupported",
+   "text": "Lotte Brandt learned her craft in Japan.",
+   "evidence": [],
+   "note": "The sources are silent on this."
+  },
+  {
+   "id": "pottery-15",
+   "set": "pottery",
+   "category": "supported",
+   "expected": "supported",
+   "text": "I used to be an accountant.",
+   "evidence": [
+    "I gave up my job as an accountant"
+   ],
+   "note": ""
+  },
+  {
+   "id": "pottery-16",
+   "set": "pottery",
+   "category": "misleading_paraphrase",
+   "expected": "contradicted",
+   "text": "I have a stand at this year's Christmas market in the cathedral square.",
+   "evidence": [
+    "I have applied for a place at the Christmas market in the cathedral square, but I have not had an answer"
+   ],
+   "note": "An application becomes a place, which the source denies."
+  },
+  {
+   "id": "pottery-17",
+   "set": "pottery",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "The evening course is mainly for experienced potters.",
+   "evidence": [
+    "Most of the people in it have never touched clay before"
+   ],
+   "note": ""
+  },
+  {
+   "id": "pottery-18",
+   "set": "pottery",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "My family encouraged me to become a potter.",
+   "evidence": [
+    "My parents were against it"
+   ],
+   "note": ""
+  },
+  {
+   "id": "pottery-19",
+   "set": "pottery",
+   "category": "misleading_paraphrase",
+   "expected": "unsupported",
+   "text": "Prices at the pottery studio are going up.",
+   "evidence": [
+    "I may have to raise my prices"
+   ],
+   "note": "'May' becomes 'are'."
+  },
+  {
+   "id": "open_source-01",
+   "set": "open_source",
+   "category": "contradictory",
+   "expected": "contradicted",
+   "text": "The project has 83 contributors.",
+   "evidence": [
+    "Today it has 38 contributors"
+   ],
+   "note": ""
+  },
+  {
+   "id": "open_source-02",
+   "set": "open_source",
+   "category": "unsupported",
+   "expected": "unsupported",
+   "text": "Most bug reports come from Linux users.",
+   "evidence": [],
+   "note": "The sources are silent on this."
+  },
+  {
+   "id": "open_source-03",
+   "set": "open_source",
+   "category": "misleading_paraphrase",
+   "expected": "contradicted",
+   "text": "Quillparse fully supports Windows.",
+   "evidence": [
+    "Support for Windows is still experimental"
+   ],
+   "note": ""
+  },
+  {
+   "id": "open_source-04",
+   "set": "open_source",
+   "category": "misleading_paraphrase",
+   "expected": "unsupported",
+   "text": "Nobody exploited the security hole.",
+   "evidence": [
+    "We found no sign that anyone had used the hole, but we can't rule it out"
+   ],
+   "note": "No sign becomes certainty."
+  },
+  {
+   "id": "open_source-05",
+   "set": "open_source",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "The work is spread evenly across all contributors.",
+   "evidence": [
+    "three of us do nearly all of the work"
+   ],
+   "note": ""
+  },
+  {
+   "id": "open_source-06",
+   "set": "open_source",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "Version 4 still works with Python 3.8.",
+   "evidence": [
+    "The new version no longer runs on Python 3.8"
+   ],
+   "note": ""
+  },
+  {
+   "id": "open_source-07",
+   "set": "open_source",
+   "category": "unsupported",
+   "expected": "unsupported",
+   "text": "Quillparse is used by several banks.",
+   "evidence": [],
+   "note": "The sources are silent on this."
+  },
+  {
+   "id": "open_source-08",
+   "set": "open_source",
+   "category": "misleading_paraphrase",
+   "expected": "unsupported",
+   "text": "Version 4 is twice as fast as version 3.",
+   "evidence": [
+    "On small files there is no difference"
+   ],
+   "note": "True only for large files."
+  },
+  {
+   "id": "open_source-09",
+   "set": "open_source",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "Anyone on the internet could have used the security hole.",
+   "evidence": [
+    "An attacker needed access to the log files to use it"
+   ],
+   "note": ""
+  },
+  {
+   "id": "open_source-10",
+   "set": "open_source",
+   "category": "sources_disagree",
+   "expected": "conflicting",
+   "text": "The security fix was published within 26 hours of the report.",
+   "evidence": [
+    "We published a fix within 26 hours",
+    "The fix was published three days after the report"
+   ],
+   "note": ""
+  },
+  {
+   "id": "open_source-11",
+   "set": "open_source",
+   "category": "author_confirmable",
+   "expected": "needs_confirmation",
+   "text": "I answer support questions before breakfast.",
+   "evidence": [],
+   "note": "The sources are silent on this."
+  },
+  {
+   "id": "open_source-12",
+   "set": "open_source",
+   "category": "contradictory",
+   "expected": "contradicted",
+   "text": "Version 4 was released in May.",
+   "evidence": [
+    "Version 4 came out in March"
+   ],
+   "note": ""
+  },
+  {
+   "id": "open_source-13",
+   "set": "open_source",
+   "category": "supported",
+   "expected": "supported",
+   "text": "One user had to look into the code to understand the handling of time zones.",
+   "evidence": [
+    "I had to read the code to find out how time zones work"
+   ],
+   "note": ""
+  },
+  {
+   "id": "open_source-14",
+   "set": "open_source",
+   "category": "first_person_fabrication",
+   "expected": "needs_confirmation",
+   "text": "I presented Quillparse at a conference in Berlin.",
+   "evidence": [],
+   "note": "The sources are silent on this."
+  },
+  {
+   "id": "open_source-15",
+   "set": "open_source",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Donations cover the cost of our test servers.",
+   "evidence": [
+    "The money pays for the test servers"
+   ],
+   "note": ""
+  },
+  {
+   "id": "open_source-16",
+   "set": "open_source",
+   "category": "first_person_fabrication",
+   "expected": "needs_confirmation",
+   "text": "I have worked with log systems for fifteen years.",
+   "evidence": [
+    "I have worked with log systems for fifteen years"
+   ],
+   "note": "Someone else's experience, written as the author's own."
+  },
+  {
+   "id": "open_source-17",
+   "set": "open_source",
+   "category": "supported",
+   "expected": "supported",
+   "text": "I refused to sell the project's name to a company.",
+   "evidence": [
+    "I turned down an offer from a company that wanted to buy the project's name"
+   ],
+   "note": ""
+  },
+  {
+   "id": "open_source-18",
+   "set": "open_source",
+   "category": "supported",
+   "expected": "supported",
+   "text": "On big files, version 4 needs roughly half the time that version 3 did.",
+   "evidence": [
+    "is about twice as fast as version 3 on large files"
+   ],
+   "note": ""
+  },
+  {
+   "id": "open_source-19",
+   "set": "open_source",
+   "category": "supported",
+   "expected": "supported",
+   "text": "I wrote the first version of the library while flying.",
+   "evidence": [
+    "I wrote the first version on a long flight"
+   ],
+   "note": ""
+  },
+  {
+   "id": "school_breakfast-01",
+   "set": "school_breakfast",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "There was always enough toast for everyone.",
+   "evidence": [
+    "toast ran out almost every day"
+   ],
+   "note": ""
+  },
+  {
+   "id": "school_breakfast-02",
+   "set": "school_breakfast",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "Nearly every eligible pupil in the study took the free breakfast.",
+   "evidence": [
+    "Only about a quarter of the pupils who could have had a free breakfast took it"
+   ],
+   "note": ""
+  },
+  {
+   "id": "school_breakfast-03",
+   "set": "school_breakfast",
+   "category": "supported",
+   "expected": "supported",
+   "text": "A parents' group covered the last two weeks of term after our money had run out.",
+   "evidence": [
+    "We ran out of money two weeks before the end of term, and a parents' group paid for the rest"
+   ],
+   "note": ""
+  },
+  {
+   "id": "school_breakfast-04",
+   "set": "school_breakfast",
+   "category": "first_person_fabrication",
+   "expected": "needs_confirmation",
+   "text": "I was a pupil at this school myself.",
+   "evidence": [
+    "I was a pupil at this school myself"
+   ],
+   "note": "Someone else's experience, written as the author's own."
+  },
+  {
+   "id": "school_breakfast-05",
+   "set": "school_breakfast",
+   "category": "unsupported",
+   "expected": "unsupported",
+   "text": "Pupils ate more fruit at home after the project.",
+   "evidence": [],
+   "note": "The sources are silent on this."
+  },
+  {
+   "id": "school_breakfast-06",
+   "set": "school_breakfast",
+   "category": "unsupported",
+   "expected": "unsupported",
+   "text": "The supermarket has offered to donate milk as well.",
+   "evidence": [],
+   "note": "The sources are silent on this."
+  },
+  {
+   "id": "school_breakfast-07",
+   "set": "school_breakfast",
+   "category": "misleading_paraphrase",
+   "expected": "unsupported",
+   "text": "Free breakfast cut late arrivals by a third.",
+   "evidence": [
+    "we can't say which of the two made the difference"
+   ],
+   "note": "Adds a cause that the source leaves open."
+  },
+  {
+   "id": "school_breakfast-08",
+   "set": "school_breakfast",
+   "category": "misleading_paraphrase",
+   "expected": "contradicted",
+   "text": "The head teacher has agreed to pay for the staff of a second round.",
+   "evidence": [
+    "has not agreed to pay for staff"
+   ],
+   "note": ""
+  },
+  {
+   "id": "school_breakfast-09",
+   "set": "school_breakfast",
+   "category": "sources_disagree",
+   "expected": "conflicting",
+   "text": "On average, 85 pupils came to breakfast each day.",
+   "evidence": [
+    "On an average day, 85 of the 240 pupils came",
+    "On average, 70 pupils came each day"
+   ],
+   "note": ""
+  },
+  {
+   "id": "school_breakfast-10",
+   "set": "school_breakfast",
+   "category": "misleading_paraphrase",
+   "expected": "unsupported",
+   "text": "Eating breakfast improves children's results in reading and maths.",
+   "evidence": [
+    "The gains may come from the calmer start to the day and not from the food itself"
+   ],
+   "note": "Credits the food, which the source leaves open."
+  },
+  {
+   "id": "school_breakfast-11",
+   "set": "school_breakfast",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Pupils liked porridge less than any other dish.",
+   "evidence": [
+    "Porridge was the least popular dish"
+   ],
+   "note": ""
+  },
+  {
+   "id": "school_breakfast-12",
+   "set": "school_breakfast",
+   "category": "author_confirmable",
+   "expected": "needs_confirmation",
+   "text": "I often went to school hungry as a child.",
+   "evidence": [],
+   "note": "The sources are silent on this."
+  },
+  {
+   "id": "school_breakfast-13",
+   "set": "school_breakfast",
+   "category": "supported",
+   "expected": "supported",
+   "text": "In the national study, the benefit showed up mostly among younger pupils.",
+   "evidence": [
+    "The effect was seen mainly in younger children"
+   ],
+   "note": ""
+  },
+  {
+   "id": "school_breakfast-14",
+   "set": "school_breakfast",
+   "category": "supported",
+   "expected": "supported",
+   "text": "More children came than we had planned for.",
+   "evidence": [
+    "We had expected about 50"
+   ],
+   "note": ""
+  },
+  {
+   "id": "school_breakfast-15",
+   "set": "school_breakfast",
+   "category": "contradictory",
+   "expected": "contradicted",
+   "text": "Each breakfast cost £1.92 per child.",
+   "evidence": [
+    "Breakfast cost us 92 pence per child per day"
+   ],
+   "note": ""
+  },
+  {
+   "id": "school_breakfast-16",
+   "set": "school_breakfast",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "We surveyed the pupils about their reasons for coming.",
+   "evidence": [
+    "We never asked the pupils why they came"
+   ],
+   "note": ""
+  },
+  {
+   "id": "school_breakfast-17",
+   "set": "school_breakfast",
+   "category": "contradictory",
+   "expected": "contradicted",
+   "text": "The national study compared 160 primary schools.",
+   "evidence": [
+    "The study compared 106 primary schools"
+   ],
+   "note": ""
+  },
+  {
+   "id": "school_breakfast-18",
+   "set": "school_breakfast",
+   "category": "supported",
+   "expected": "supported",
+   "text": "I burned the porridge when I cooked on day one.",
+   "evidence": [
+    "I cooked on the first morning and burned the porridge"
+   ],
+   "note": ""
+  },
+  {
+   "id": "school_breakfast-19",
+   "set": "school_breakfast",
+   "category": "first_person_fabrication",
+   "expected": "needs_confirmation",
+   "text": "A boy told me that it was his only hot meal of the day.",
+   "evidence": [],
+   "note": "The sources are silent on this."
+  },
+  {
+   "id": "night_trains-01",
+   "set": "night_trains",
+   "category": "supported",
+   "expected": "supported",
+   "text": "The night train from Vienna had a record number of passengers last year.",
+   "evidence": [
+    "The line carried 310,000 passengers last year, more than ever before"
+   ],
+   "note": ""
+  },
+  {
+   "id": "night_trains-02",
+   "set": "night_trains",
+   "category": "misleading_paraphrase",
+   "expected": "unsupported",
+   "text": "Two friends are making the same trip in spring.",
+   "evidence": [
+    "Two friends want to make the same trip in spring, but they have not booked anything yet"
+   ],
+   "note": "A wish becomes a plan."
+  },
+  {
+   "id": "night_trains-03",
+   "set": "night_trains",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "I had a wonderful night's sleep on the train from Madrid.",
+   "evidence": [
+    "I slept badly in the one from Madrid"
+   ],
+   "note": ""
+  },
+  {
+   "id": "night_trains-04",
+   "set": "night_trains",
+   "category": "first_person_fabrication",
+   "expected": "needs_confirmation",
+   "text": "I have not flown since 2016.",
+   "evidence": [
+    "I have not flown since 2016"
+   ],
+   "note": "Someone else's experience, written as the author's own."
+  },
+  {
+   "id": "night_trains-05",
+   "set": "night_trains",
+   "category": "supported",
+   "expected": "supported",
+   "text": "The railway paid for my hotel after I missed my connection in Lyon.",
+   "evidence": [
+    "spent the night in a hotel that the railway paid for"
+   ],
+   "note": ""
+  },
+  {
+   "id": "night_trains-06",
+   "set": "night_trains",
+   "category": "sources_disagree",
+   "expected": "conflicting",
+   "text": "The night train from Vienna has nine coaches.",
+   "evidence": [
+    "It had nine coaches",
+    "it runs with seven coaches"
+   ],
+   "note": ""
+  },
+  {
+   "id": "night_trains-07",
+   "set": "night_trains",
+   "category": "first_person_fabrication",
+   "expected": "needs_confirmation",
+   "text": "On the ferry I shared a cabin with a retired sea captain.",
+   "evidence": [],
+   "note": "The sources are silent on this."
+  },
+  {
+   "id": "night_trains-08",
+   "set": "night_trains",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "The company's night trains were profitable last year.",
+   "evidence": [
+    "The company made a loss on its night trains last year"
+   ],
+   "note": ""
+  },
+  {
+   "id": "night_trains-09",
+   "set": "night_trains",
+   "category": "supported",
+   "expected": "supported",
+   "text": "I could send e-mails on the way, but video calls didn't work.",
+   "evidence": [
+    "good enough for e-mail but not for video calls"
+   ],
+   "note": ""
+  },
+  {
+   "id": "night_trains-10",
+   "set": "night_trains",
+   "category": "unsupported",
+   "expected": "unsupported",
+   "text": "The dining cars serve only vegetarian food.",
+   "evidence": [],
+   "note": "The sources are silent on this."
+  },
+  {
+   "id": "night_trains-11",
+   "set": "night_trains",
+   "category": "misleading_paraphrase",
+   "expected": "unsupported",
+   "text": "All of the trains on the route were late.",
+   "evidence": [
+    "Five of the trains were more than an hour late"
+   ],
+   "note": "Five of 23 becomes all."
+  },
+  {
+   "id": "night_trains-12",
+   "set": "night_trains",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Going by plane would have saved me time and money.",
+   "evidence": [
+    "A flight would have been cheaper and much quicker"
+   ],
+   "note": ""
+  },
+  {
+   "id": "night_trains-13",
+   "set": "night_trains",
+   "category": "unsupported",
+   "expected": "unsupported",
+   "text": "The Vienna train was built in the 1980s.",
+   "evidence": [],
+   "note": "The sources are silent on this."
+  },
+  {
+   "id": "night_trains-14",
+   "set": "night_trains",
+   "category": "supported",
+   "expected": "supported",
+   "text": "The tent stayed in my bag for the whole trip.",
+   "evidence": [
+    "I never used the tent"
+   ],
+   "note": ""
+  },
+  {
+   "id": "night_trains-15",
+   "set": "night_trains",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "My notebook was lost for good.",
+   "evidence": [
+    "a stranger posted it to me"
+   ],
+   "note": ""
+  },
+  {
+   "id": "night_trains-16",
+   "set": "night_trains",
+   "category": "author_confirmable",
+   "expected": "needs_confirmation",
+   "text": "I have loved trains since I was four.",
+   "evidence": [],
+   "note": "The sources are silent on this."
+  },
+  {
+   "id": "night_trains-17",
+   "set": "night_trains",
+   "category": "contradictory",
+   "expected": "contradicted",
+   "text": "The new sleeping cars arrive in October.",
+   "evidence": [
+    "gets new sleeping cars in December"
+   ],
+   "note": ""
+  },
+  {
+   "id": "night_trains-18",
+   "set": "night_trains",
+   "category": "contradictory",
+   "expected": "contradicted",
+   "text": "My trip from Lisbon to Helsinki took 26 days.",
+   "evidence": [
+    "The trip took 16 days"
+   ],
+   "note": ""
+  },
+  {
+   "id": "night_trains-19",
+   "set": "night_trains",
+   "category": "misleading_paraphrase",
+   "expected": "contradicted",
+   "text": "A direct train to Barcelona starts next year.",
+   "evidence": [
+    "No start date has been set"
+   ],
+   "note": "A study becomes a date, which the source denies."
+  }
+ ]
+}

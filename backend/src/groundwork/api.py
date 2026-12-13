@@ -1,0 +1,346 @@
+"""The HTTP API. Routes translate between HTTP and the service; they hold no rules of their own."""
+
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
+from typing import Annotated, Any, Literal
+from urllib.parse import urlparse
+
+from fastapi import APIRouter, FastAPI, HTTPException, Query, Request
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field, StringConstraints
+from sqlalchemy.exc import NoResultFound
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from groundwork.agent.records import (
+    AuthorDecision,
+    DraftProblem,
+    LengthCheck,
+    Revision,
+    Step,
+    StopReason,
+    StoredSentence,
+    VerificationState,
+    check_length,
+    draft_problems,
+)
+from groundwork.config import LINKEDIN_POST, WordLimits
+from groundwork.db import Conflict, Database, DraftEdit
+from groundwork.ingest import MAX_CHARS, MAX_FILE_BYTES, IngestError
+from groundwork.llm import ChatModel
+from groundwork.service import Worker
+from groundwork.sources import EvidenceUnit, Ownership, Source
+from groundwork.verify import Judge
+
+LOCAL_HOSTS = ["127.0.0.1", "localhost"]
+
+Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+
+
+class TextSource(BaseModel):
+    title: Title
+    text: str = Field(min_length=1, max_length=MAX_CHARS)
+    ownership: Ownership
+
+
+class SourceDetail(Source):
+    evidence: list[EvidenceUnit]
+
+
+class RunRequest(BaseModel):
+    objective: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1_000)
+    ]
+    source_ids: list[str] = Field(min_length=1, max_length=20)
+    # Replaces the default as a whole: a bound that is left out doesn't apply.
+    word_limits: WordLimits = LINKEDIN_POST
+
+
+class RunCreated(BaseModel):
+    id: int
+
+
+class RunStatus(BaseModel):
+    id: int
+    status: Literal["queued", "running", "finished"]
+    objective: str
+    source_ids: list[str]
+    stop_reason: StopReason | None
+    limit_hit: str | None
+    error: str | None
+    verification: VerificationState
+    steps: int
+    flagged_sentences: int  # still to resolve
+    confirmed_by_author: int
+    ready: bool  # see Draft
+    seconds: float
+    # The agent's own words about its work. Not verified.
+    agent_summary: str
+    agent_open_issues: list[str]
+
+
+class Draft(BaseModel):
+    """`ready` is about the text: every sentence is settled and the length fits. Whether the
+    agent met the objective is the run's stop reason."""
+
+    run_id: int
+    verification: VerificationState
+    sentences: list[StoredSentence]
+    length: LengthCheck
+    ready: bool
+    problems: list[DraftProblem]  # what keeps it from being ready
+
+
+class DraftUpdate(BaseModel):
+    sentences: list[DraftEdit] = Field(max_length=50)
+
+
+class DecisionRequest(BaseModel):
+    decision: Literal["confirmed", "rejected"]
+    text: str  # the sentence as the author saw it, so a changed one is never confirmed by accident
+
+
+class EvidenceReference(BaseModel):
+    """A passage behind a sentence, with its source and exact location."""
+
+    role: Literal["supports", "contradicts", "cited"]  # cited: named by the agent, not confirmed
+    quote: str | None
+    passage: EvidenceUnit
+    source: Source
+
+
+class SentenceEvidence(BaseModel):
+    """What sources say, and separately what the author said."""
+
+    sentence: StoredSentence
+    evidence: list[EvidenceReference]
+
+
+class Health(BaseModel):
+    ok: bool
+    model: str
+
+
+router = APIRouter()
+
+
+def _db(request: Request) -> Database:
+    return request.app.state.db
+
+
+def _worker(request: Request) -> Worker:
+    return request.app.state.worker
+
+
+@router.get("/health")
+def health(request: Request) -> Health:
+    """Whether the local model is ready."""
+    problem = request.app.state.model_problem()
+    return Health(ok=problem is None, model=problem or "ready")
+
+
+# --- sources
+
+
+@router.post("/sources/file", status_code=201)
+async def add_file(
+    request: Request,
+    name: Annotated[str, Query(min_length=1, max_length=255)],
+    ownership: Ownership,
+    title: Annotated[Title | None, Query()] = None,
+) -> Source:
+    """Add a PDF, DOCX, TXT or MD file. The request body is the file itself."""
+    data = bytearray()
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > MAX_FILE_BYTES:
+            raise HTTPException(413, f"The file is larger than {MAX_FILE_BYTES // 1_000_000} MB.")
+    return await run_in_threadpool(_db(request).add_file, bytes(data), name, ownership, title)
+
+
+@router.post("/sources/text", status_code=201)
+def add_text(request: Request, body: TextSource) -> Source:
+    return _db(request).add_text(body.title, body.text, body.ownership)
+
+
+@router.get("/sources")
+def list_sources(request: Request) -> list[Source]:
+    return _db(request).sources()
+
+
+@router.get("/sources/{source_id}")
+def get_source(request: Request, source_id: str) -> SourceDetail:
+    """A source with its passages and their locations."""
+    db = _db(request)
+    try:
+        source = db.sources([source_id])[0]
+    except (ValueError, IndexError) as error:
+        raise HTTPException(404, "There is no such source.") from error
+    return SourceDetail(**source.model_dump(), evidence=db.evidence([source_id]))
+
+
+# --- runs
+
+
+@router.post("/runs", status_code=202)
+def start_run(request: Request, body: RunRequest) -> RunCreated:
+    """Queue a run. Follow it with GET /runs/{id}."""
+    try:
+        return RunCreated(
+            id=_worker(request).submit_run(body.objective, body.source_ids, body.word_limits)
+        )
+    except ValueError as error:
+        raise HTTPException(404, str(error)) from error
+
+
+@router.get("/runs/{run_id}")
+def get_run(request: Request, run_id: int) -> RunStatus:
+    run = _db(request).run(run_id)
+    draft = get_draft(request, run_id)
+    status = "finished"
+    if run.stop_reason is None:
+        status = "running" if _worker(request).running == run_id else "queued"
+    same = ("objective", "source_ids", "stop_reason", "limit_hit", "error", "verification")
+    return RunStatus(
+        **{name: getattr(run, name) for name in same},
+        id=run_id,
+        status=status,
+        steps=len(run.steps),
+        flagged_sentences=sum(s.check is not None and s.unresolved for s in draft.sentences),
+        confirmed_by_author=sum(
+            s.decision is not None and not s.unresolved for s in draft.sentences
+        ),
+        ready=draft.ready,
+        seconds=run.seconds,
+        agent_summary=run.summary,
+        agent_open_issues=run.open_issues,
+    )
+
+
+@router.get("/runs/{run_id}/steps")
+def get_steps(request: Request, run_id: int, after: Annotated[int, Query(ge=0)] = 0) -> list[Step]:
+    """The trace so far. `after` skips steps that were already read."""
+    return [s for s in _db(request).run(run_id).steps if s.number > after]
+
+
+@router.get("/runs/{run_id}/revisions")
+def get_revisions(request: Request, run_id: int) -> list[Revision]:
+    """Every change to a sentence by the agent or the author, with its check."""
+    return _db(request).revisions(run_id)
+
+
+@router.post("/runs/{run_id}/cancel", status_code=202)
+def cancel_run(request: Request, run_id: int) -> RunStatus:
+    _db(request).run(run_id)
+    _worker(request).cancel(run_id)
+    return get_run(request, run_id)
+
+
+# --- drafts
+
+
+@router.get("/runs/{run_id}/draft")
+def get_draft(request: Request, run_id: int) -> Draft:
+    """The draft with each sentence's verification result. Empty until the run finishes."""
+    db = _db(request)
+    run, sentences = db.run(run_id), db.draft(run_id)
+    length = check_length((s.text for s in sentences), run.word_limits)
+    problems = draft_problems(sentences, run.verification, length)
+    return Draft(
+        run_id=run_id,
+        verification=run.verification,
+        sentences=sentences,
+        length=length,
+        ready=not problems,
+        problems=problems,
+    )
+
+
+@router.put("/runs/{run_id}/draft")
+def save_draft(request: Request, run_id: int, body: DraftUpdate) -> Draft:
+    """Save the author's version. Changed sentences are checked again in the background."""
+    _worker(request).save_draft(run_id, body.sentences)
+    return get_draft(request, run_id)
+
+
+@router.post("/sentences/{sentence_id}/decision")
+def decide(request: Request, sentence_id: int, body: DecisionRequest) -> StoredSentence:
+    """Confirm a flagged personal claim as the author's own, or reject a flagged sentence.
+
+    This never changes the check. A sentence that a source contradicts stays unresolved, and a
+    rejected one stays in the draft until it is edited or removed.
+    """
+    return _db(request).decide(sentence_id, body.decision, body.text)
+
+
+@router.get("/runs/{run_id}/decisions")
+def get_decisions(request: Request, run_id: int) -> list[AuthorDecision]:
+    """Every decision by the author, including those that no longer apply."""
+    return _db(request).decisions(run_id)
+
+
+@router.get("/sentences/{sentence_id}/evidence")
+def get_evidence(request: Request, sentence_id: int) -> SentenceEvidence:
+    """The passages that support or contradict a sentence, and any other the agent cited.
+
+    A confirmation by the author is part of the sentence, never of the evidence.
+    """
+    db = _db(request)
+    run_id, sentence = db.sentence(sentence_id)
+    source_ids = db.run(run_id).source_ids
+    sources = {s.id: s for s in db.sources(source_ids)}
+    units = {u.id: u for u in db.evidence(source_ids)}
+    check = sentence.check
+    found = [("supports", q.evidence_id, q.quote) for q in (check.supporting if check else [])]
+    found += [("contradicts", q.evidence_id, q.quote) for q in (check.conflicting if check else [])]
+    known = {evidence_id for _, evidence_id, _ in found}
+    found += [("cited", i, None) for i in sentence.evidence_ids if i not in known]
+    evidence = [
+        EvidenceReference(
+            role=role, quote=quote, passage=units[i], source=sources[units[i].source_id]
+        )
+        for role, i, quote in found
+    ]
+    return SentenceEvidence(sentence=sentence, evidence=evidence)
+
+
+# --- application
+
+
+def create_app(
+    db: Database,
+    model: ChatModel,
+    judge: Judge,
+    model_problem: Callable[[], str | None] = lambda: None,
+) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        app.state.worker.start()
+        yield
+        await run_in_threadpool(app.state.worker.stop)
+        db.close()
+
+    app = FastAPI(title="Groundwork", lifespan=lifespan)
+    app.state.db = db
+    app.state.worker = Worker(db, model, judge)
+    app.state.model_problem = model_problem
+    app.include_router(router)
+
+    # There is no login, so a web page open in the same browser must not be able to use the API.
+    # The host check stops DNS rebinding, and the origin check stops cross-site requests.
+    @app.middleware("http")
+    async def local_pages_only(request: Request, call_next: Any) -> Any:
+        origin = request.headers.get("origin")
+        if origin and urlparse(origin).hostname not in LOCAL_HOSTS:
+            return JSONResponse({"detail": "Only local pages may use this API."}, 403)
+        return await call_next(request)
+
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOCAL_HOSTS)
+
+    def answer(status: int, message: str | None = None) -> Callable[..., JSONResponse]:
+        return lambda _, error: JSONResponse({"detail": message or str(error)}, status)
+
+    app.add_exception_handler(IngestError, answer(422))
+    app.add_exception_handler(Conflict, answer(409))
+    app.add_exception_handler(NoResultFound, answer(404, "There is no such item."))
+    return app

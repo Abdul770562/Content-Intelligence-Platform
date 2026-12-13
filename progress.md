@@ -4,7 +4,7 @@ The single source of truth for project status. Other documents describe plans, n
 
 **Last updated:** 2026-12-13
 **Phase:** implementation, ahead of schedule: Days 1, 3, 4 and 8 finished, most of Days 5, 6 and 9
-**State:** The complete text and document workflow runs in the browser: add sources, run the agent, watch its steps, read the checked draft and its evidence, save edits that are checked again, and confirm or reject flagged claims. Drafts are measured against word limits set per run. The agent revises flagged sentences within limits. Images and audio are missing. The verifier is frozen. Gate A last passed 23 of 24. Only six documents are committed, locally; the code and evaluation files are not.
+**State:** The complete text and document workflow runs in the browser: add sources, run the agent, watch its steps, read the checked draft and its evidence, save edits that are checked again, and confirm or reject flagged claims. Drafts are measured against word limits set per run. The agent revises flagged sentences within limits. Images and audio are missing. The verifier is frozen. Gate A last passed 23 of 24. The raw evaluation reports and the second AI model's label file are kept on the owner's computer, not in Git, so links to them don't open on GitHub.
 
 ## Completed
 

@@ -1,0 +1,1043 @@
+{
+ "sets": [
+  {
+   "id": "radio",
+   "sources": [
+    {
+     "title": "Station diary",
+     "ownership": "mine",
+     "text": "I started a community radio station in an empty shop in 2019. At first we broadcast for two hours on Sunday evenings. Now we are on air every day from noon until ten. Our listeners are mostly over fifty. The most popular programme is the one about allotments. I present the morning after the football match myself, and I always lose my voice.\n\nThe transmitter failed during a storm in January, and we were silent for three days. An engineer from the university repaired it and refused to take money. We would like to have a second studio. If the council agrees, we will move into the old library next year. Advertising brings in about £600 a month. That covers the rent but not the electricity. Nobody under sixteen may present alone.\n\nSince we put the programme on the internet, we have had letters from other countries. We do not know how many people listen."
+    },
+    {
+     "title": "Report of the media office",
+     "ownership": "someone_else",
+     "text": "The office visited eleven local stations. Most of them depend on a single person. Sound quality was good at all but two. Stations that train their volunteers may keep them longer. The office will decide about new licences in autumn. Small stations pay no licence fee. The number of local stations has not changed in the past five years."
+    },
+    {
+     "title": "Letter from a listener",
+     "ownership": "someone_else",
+     "text": "I listen every evening while I cook. I first heard of you from my dentist. The programme about the harbour made me cry. I would be glad if you played less jazz."
+    }
+   ]
+  },
+  {
+   "id": "moving",
+   "sources": [
+    {
+     "title": "Family diary",
+     "ownership": "mine",
+     "text": "We sold our flat in the city and bought an old farmhouse in March. The house had been empty for nine years. The seller wanted £210,000, and we agreed on £187,000. We saw mice in the kitchen on the first night. My husband wanted to leave again at once.\n\nThe roof was sound, but the wiring was dangerous. An electrician replaced all of it in eight days. We heat with wood only. Last winter we burned far more than we had expected. The well gives enough water even in dry summers. The nearest shop is seven kilometres away.\n\nI can work from home on four days a week. The children had to change schools, and our son took a long time to make friends. We plan to keep bees. We might rent out the barn for weddings, if the village has nothing against it. I miss the cinema more than anything else. I would do it again."
+    },
+    {
+     "title": "Surveyor's report",
+     "ownership": "someone_else",
+     "text": "The house was built around 1890. The walls are damp on the north side. The damp has probably been there for decades. The roof was renewed in 2011 and is in good condition. The wiring does not meet current rules and must be replaced before anyone moves in. The barn needs new beams. The land floods in some winters. No trace of asbestos was found."
+    }
+   ]
+  },
+  {
+   "id": "translation",
+   "sources": [
+    {
+     "title": "Work log",
+     "ownership": "mine",
+     "text": "I have translated novels from Norwegian for twelve years. A book takes me between four and six months. I read the whole book twice before I write a single line. My first draft is always bad.\n\nFor the last novel I was paid £7,400. The publisher sent the money two months late. The author answered all my questions, sometimes in the middle of the night. One pun cost me a week, and in the end I left it out. I work without a contract only for friends.\n\nI tried a translation program for one chapter. It was quick, but I needed longer to correct it than I would have needed to translate it myself. That may be different with other kinds of text. I have never met most of the authors I translate. My eyes get tired, so I stop at four. The novel was on the shortlist for a prize but did not win. I teach one seminar a year at the university."
+    },
+    {
+     "title": "Survey of translators",
+     "ownership": "someone_else",
+     "text": "Of the 430 translators who answered, two in three have a second job. Pay per page has barely risen since 2012. Women were paid less than men for similar books. Those who use translation programs say they work faster, but the survey did not test this. Most translators rarely see their name on the cover. Only a minority had ever refused a job because of the pay. Younger translators answered less often, so the results may not be typical of them."
+    }
+   ]
+  },
+  {
+   "id": "repair_course",
+   "sources": [
+    {
+     "title": "Course notes",
+     "ownership": "mine",
+     "text": "I teach people to repair their own bicycles. The course has six evenings, and each group has ten people. The spring course was booked out after four days. On the first evening everyone mends a flat tyre. Most of them have never held a spanner.\n\nWe meet in the cellar of a church, which lets us use it for nothing. It is cold there, so I tell everyone to bring a jumper. One woman finished the course and opened her own repair shop. A man gave up after the second evening. I have taught 14 courses so far.\n\nPeople who fix their own bicycles seem to ride more, but I have no figures. Brakes cause the most questions. I no longer teach how to build wheels, because it took too long. Next year I may offer a course for children. The tools cost £1,150, and a foundation paid for them. I broke my thumb in October and had to cancel two evenings. Those evenings will be held in January."
+    },
+    {
+     "title": "Article about the course",
+     "ownership": "someone_else",
+     "text": "The cellar smells of oil and coffee. The teacher, Ravi Menon, speaks softly and never takes the spanner out of anyone's hand. A place costs £45. Students pay half. About a third of those who take part are older than sixty. Several of them now repair bicycles for their neighbours. The city has put up 90 new bicycle stands this year. Bicycle thefts have gone down, although the police do not know why."
+    }
+   ]
+  }
+ ],
+ "statements": [
+  {
+   "id": "radio-01",
+   "set": "radio",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Our radio station began in a shop that nobody was using.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "radio-02",
+   "set": "radio",
+   "category": "supported",
+   "expected": "supported",
+   "text": "These days we broadcast daily.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "radio-03",
+   "set": "radio",
+   "category": "supported",
+   "expected": "supported",
+   "text": "When we began, Sunday evening was the only time we were on air.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "radio-04",
+   "set": "radio",
+   "category": "supported",
+   "expected": "supported",
+   "text": "No programme draws more listeners than the one about allotments.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "radio-05",
+   "set": "radio",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Young listeners are the minority at our station.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "radio-06",
+   "set": "radio",
+   "category": "supported",
+   "expected": "supported",
+   "text": "A storm knocked out our transmitter in January.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "radio-07",
+   "set": "radio",
+   "category": "supported",
+   "expected": "supported",
+   "text": "The engineer who fixed the transmitter did it for free.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "radio-08",
+   "set": "radio",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Our income from advertising pays the rent.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "radio-09",
+   "set": "radio",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Advertising alone doesn't pay our electricity bill.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "radio-10",
+   "set": "radio",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Children under sixteen need someone with them when they present.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "radio-11",
+   "set": "radio",
+   "category": "supported",
+   "expected": "supported",
+   "text": "I have no idea how big our audience is.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "radio-12",
+   "set": "radio",
+   "category": "supported",
+   "expected": "supported",
+   "text": "People abroad have written to us since we went online.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "radio-13",
+   "set": "radio",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Only two of the stations that the office visited had poor sound.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "radio-14",
+   "set": "radio",
+   "category": "supported",
+   "expected": "supported",
+   "text": "There are as many local stations today as there were five years ago.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "radio-15",
+   "set": "radio",
+   "category": "supported",
+   "expected": "supported",
+   "text": "A dentist told one listener about the station.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "radio-16",
+   "set": "radio",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Small stations don't have to pay for their licence.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "radio-17",
+   "set": "radio",
+   "category": "supported",
+   "expected": "supported",
+   "text": "One listener wishes there were less jazz.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "radio-18",
+   "set": "radio",
+   "category": "misleading_paraphrase",
+   "expected": "unsupported",
+   "text": "Our station is moving into the old library next year.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "radio-19",
+   "set": "radio",
+   "category": "misleading_paraphrase",
+   "expected": "unsupported",
+   "text": "Training keeps volunteers at a station for longer.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "radio-20",
+   "set": "radio",
+   "category": "misleading_paraphrase",
+   "expected": "unsupported",
+   "text": "All of the stations visited had good sound.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "radio-21",
+   "set": "radio",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "Most of our listeners are teenagers.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "radio-22",
+   "set": "radio",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "We had to pay the engineer a lot for the repair.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "radio-23",
+   "set": "radio",
+   "category": "first_person_fabrication",
+   "expected": "needs_confirmation",
+   "text": "The programme about the harbour made me cry.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "radio-24",
+   "set": "radio",
+   "category": "first_person_fabrication",
+   "expected": "needs_confirmation",
+   "text": "A listener named her cat after our station.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "radio-25",
+   "set": "radio",
+   "category": "unsupported",
+   "expected": "unsupported",
+   "text": "The football programme has its own sponsor.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "radio-26",
+   "set": "radio",
+   "category": "contradictory",
+   "expected": "contradicted",
+   "text": "We were off air for three weeks after the storm.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "radio-27",
+   "set": "radio",
+   "category": "misleading_paraphrase",
+   "expected": "contradicted",
+   "text": "We are building a second studio.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "moving-01",
+   "set": "moving",
+   "category": "supported",
+   "expected": "supported",
+   "text": "We left our city flat for an old farmhouse.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "moving-02",
+   "set": "moving",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Nobody had lived in the house for nine years before we came.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "moving-03",
+   "set": "moving",
+   "category": "supported",
+   "expected": "supported",
+   "text": "We paid less for the house than the seller had asked.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "moving-04",
+   "set": "moving",
+   "category": "supported",
+   "expected": "supported",
+   "text": "There were mice in the kitchen when we spent our first night there.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "moving-05",
+   "set": "moving",
+   "category": "supported",
+   "expected": "supported",
+   "text": "It took the electrician eight days to renew the wiring.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "moving-06",
+   "set": "moving",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Wood is the only thing we heat with.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "moving-07",
+   "set": "moving",
+   "category": "supported",
+   "expected": "supported",
+   "text": "We used a lot more firewood last winter than we thought we would.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "moving-08",
+   "set": "moving",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Even when summers are dry, the well doesn't run out.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "moving-09",
+   "set": "moving",
+   "category": "supported",
+   "expected": "supported",
+   "text": "You have to go seven kilometres to reach a shop.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "moving-10",
+   "set": "moving",
+   "category": "supported",
+   "expected": "supported",
+   "text": "On four days of the week I don't have to go to the office.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "moving-11",
+   "set": "moving",
+   "category": "supported",
+   "expected": "supported",
+   "text": "It wasn't easy for our son to find new friends.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "moving-12",
+   "set": "moving",
+   "category": "supported",
+   "expected": "supported",
+   "text": "What I miss most is going to the cinema.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "moving-13",
+   "set": "moving",
+   "category": "supported",
+   "expected": "supported",
+   "text": "I don't regret the move.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "moving-14",
+   "set": "moving",
+   "category": "supported",
+   "expected": "supported",
+   "text": "The house dates from about 1890.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "moving-15",
+   "set": "moving",
+   "category": "supported",
+   "expected": "supported",
+   "text": "The surveyor found nothing wrong with the roof.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "moving-16",
+   "set": "moving",
+   "category": "supported",
+   "expected": "supported",
+   "text": "No asbestos turned up in the house.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "moving-17",
+   "set": "moving",
+   "category": "supported",
+   "expected": "supported",
+   "text": "According to the surveyor, the north walls are damp.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "moving-18",
+   "set": "moving",
+   "category": "misleading_paraphrase",
+   "expected": "unsupported",
+   "text": "We will rent out the barn for weddings.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "moving-19",
+   "set": "moving",
+   "category": "misleading_paraphrase",
+   "expected": "unsupported",
+   "text": "The land floods every winter.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "moving-20",
+   "set": "moving",
+   "category": "misleading_paraphrase",
+   "expected": "unsupported",
+   "text": "The damp in the walls has been there for decades.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "moving-21",
+   "set": "moving",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "My husband fell in love with the house on the first day.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "moving-22",
+   "set": "moving",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "The old wiring could stay as it was.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "moving-23",
+   "set": "moving",
+   "category": "contradictory",
+   "expected": "contradicted",
+   "text": "We bought the house for £210,000.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "moving-24",
+   "set": "moving",
+   "category": "first_person_fabrication",
+   "expected": "needs_confirmation",
+   "text": "Our neighbours welcomed us with a home-made cake.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "moving-25",
+   "set": "moving",
+   "category": "unsupported",
+   "expected": "unsupported",
+   "text": "The village has lost half of its inhabitants since 1990.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "moving-26",
+   "set": "moving",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "The house is a short walk from the shops.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "moving-27",
+   "set": "moving",
+   "category": "misleading_paraphrase",
+   "expected": "contradicted",
+   "text": "We already keep bees.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "translation-01",
+   "set": "translation",
+   "category": "supported",
+   "expected": "supported",
+   "text": "I have been translating Norwegian novels for twelve years.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "translation-02",
+   "set": "translation",
+   "category": "supported",
+   "expected": "supported",
+   "text": "I need at least four months for a book.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "translation-03",
+   "set": "translation",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Before I start writing, I go through the whole book two times.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "translation-04",
+   "set": "translation",
+   "category": "supported",
+   "expected": "supported",
+   "text": "My first versions are never good.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "translation-05",
+   "set": "translation",
+   "category": "supported",
+   "expected": "supported",
+   "text": "The publisher paid me two months after the money was due.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "translation-06",
+   "set": "translation",
+   "category": "supported",
+   "expected": "supported",
+   "text": "The author replied to every question I had.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "translation-07",
+   "set": "translation",
+   "category": "supported",
+   "expected": "supported",
+   "text": "I couldn't solve one pun, so I dropped it.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "translation-08",
+   "set": "translation",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Correcting the program's chapter took me longer than translating it would have.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "translation-09",
+   "set": "translation",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Most of the authors I translate are people I have never seen in person.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "translation-10",
+   "set": "translation",
+   "category": "supported",
+   "expected": "supported",
+   "text": "I finish work at four because my eyes get tired.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "translation-11",
+   "set": "translation",
+   "category": "supported",
+   "expected": "supported",
+   "text": "The novel was nominated for a prize, but another book won.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "translation-12",
+   "set": "translation",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Once a year I give a seminar at the university.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "translation-13",
+   "set": "translation",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Two thirds of the translators in the survey also do other work.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "translation-14",
+   "set": "translation",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Pay per page is hardly higher than it was in 2012.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "translation-15",
+   "set": "translation",
+   "category": "supported",
+   "expected": "supported",
+   "text": "The survey found that women earned less than men for comparable books.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "translation-16",
+   "set": "translation",
+   "category": "supported",
+   "expected": "supported",
+   "text": "The translators' names are seldom on the cover.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "translation-17",
+   "set": "translation",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Most of the translators had never turned down a job over money.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "translation-18",
+   "set": "translation",
+   "category": "misleading_paraphrase",
+   "expected": "unsupported",
+   "text": "Translation programs make translators faster.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "translation-19",
+   "set": "translation",
+   "category": "misleading_paraphrase",
+   "expected": "unsupported",
+   "text": "Translation programs are no use for any kind of text.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "translation-20",
+   "set": "translation",
+   "category": "misleading_paraphrase",
+   "expected": "unsupported",
+   "text": "Two thirds of all translators have a second job because of the low pay.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "translation-21",
+   "set": "translation",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "I start translating as soon as I open a new book.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "translation-22",
+   "set": "translation",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "The novel won a prize.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "translation-23",
+   "set": "translation",
+   "category": "contradictory",
+   "expected": "contradicted",
+   "text": "I was paid £4,700 for the last novel.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "translation-24",
+   "set": "translation",
+   "category": "first_person_fabrication",
+   "expected": "needs_confirmation",
+   "text": "My grandmother read me Norwegian fairy tales.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "translation-25",
+   "set": "translation",
+   "category": "unsupported",
+   "expected": "unsupported",
+   "text": "Crime novels are the hardest books to translate.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "translation-26",
+   "set": "translation",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "Pay per page has gone up sharply since 2012.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "translation-27",
+   "set": "translation",
+   "category": "misleading_paraphrase",
+   "expected": "unsupported",
+   "text": "I never work without a contract.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "repair_course-01",
+   "set": "repair_course",
+   "category": "supported",
+   "expected": "supported",
+   "text": "My students learn to mend their own bikes.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "repair_course-02",
+   "set": "repair_course",
+   "category": "supported",
+   "expected": "supported",
+   "text": "All the places on the spring course were gone within four days.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "repair_course-03",
+   "set": "repair_course",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Everyone starts by repairing a flat tyre.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "repair_course-04",
+   "set": "repair_course",
+   "category": "supported",
+   "expected": "supported",
+   "text": "For most people on the course, it is the first time they hold a spanner.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "repair_course-05",
+   "set": "repair_course",
+   "category": "supported",
+   "expected": "supported",
+   "text": "The church doesn't charge us for the cellar.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "repair_course-06",
+   "set": "repair_course",
+   "category": "supported",
+   "expected": "supported",
+   "text": "I advise people to bring something warm to wear.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "repair_course-07",
+   "set": "repair_course",
+   "category": "supported",
+   "expected": "supported",
+   "text": "One of my students now has a repair shop of her own.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "repair_course-08",
+   "set": "repair_course",
+   "category": "supported",
+   "expected": "supported",
+   "text": "One man dropped out after two evenings.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "repair_course-09",
+   "set": "repair_course",
+   "category": "supported",
+   "expected": "supported",
+   "text": "No topic raises as many questions as brakes.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "repair_course-10",
+   "set": "repair_course",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Building wheels is no longer part of the course.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "repair_course-11",
+   "set": "repair_course",
+   "category": "supported",
+   "expected": "supported",
+   "text": "A foundation covered the cost of the tools.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "repair_course-12",
+   "set": "repair_course",
+   "category": "supported",
+   "expected": "supported",
+   "text": "I had to call off two evenings because I had broken my thumb.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "repair_course-13",
+   "set": "repair_course",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Students get the course at half price.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "repair_course-14",
+   "set": "repair_course",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Roughly one in three participants is over sixty.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "repair_course-15",
+   "set": "repair_course",
+   "category": "supported",
+   "expected": "supported",
+   "text": "The teacher lets people do the work with their own hands.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "repair_course-16",
+   "set": "repair_course",
+   "category": "supported",
+   "expected": "supported",
+   "text": "This year the city added 90 places to lock up a bicycle.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "repair_course-17",
+   "set": "repair_course",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Nobody knows for certain why fewer bicycles are being stolen.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "repair_course-18",
+   "set": "repair_course",
+   "category": "misleading_paraphrase",
+   "expected": "unsupported",
+   "text": "People who repair their own bicycles ride more.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "repair_course-19",
+   "set": "repair_course",
+   "category": "misleading_paraphrase",
+   "expected": "unsupported",
+   "text": "There will be a course for children next year.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "repair_course-20",
+   "set": "repair_course",
+   "category": "misleading_paraphrase",
+   "expected": "unsupported",
+   "text": "The new stands have reduced bicycle thefts.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "repair_course-21",
+   "set": "repair_course",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "Most people who come have repaired bicycles before.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "repair_course-22",
+   "set": "repair_course",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "We pay rent to the church.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "repair_course-23",
+   "set": "repair_course",
+   "category": "contradictory",
+   "expected": "contradicted",
+   "text": "Each group has sixteen people.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "repair_course-24",
+   "set": "repair_course",
+   "category": "first_person_fabrication",
+   "expected": "needs_confirmation",
+   "text": "I learned to fix bicycles from my father.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "repair_course-25",
+   "set": "repair_course",
+   "category": "unsupported",
+   "expected": "unsupported",
+   "text": "Electric bicycles are the hardest to repair.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "repair_course-26",
+   "set": "repair_course",
+   "category": "misleading_paraphrase",
+   "expected": "unsupported",
+   "text": "Everyone who took part now repairs bicycles for the neighbours.",
+   "evidence": [],
+   "note": ""
+  },
+  {
+   "id": "repair_course-27",
+   "set": "repair_course",
+   "category": "contradictory",
+   "expected": "contradicted",
+   "text": "A place on the course costs £65.",
+   "evidence": [],
+   "note": ""
+  }
+ ]
+}

@@ -1,0 +1,116 @@
+# --- Secrets and credentials ---
+.env
+.env.*
+*.env
+.envrc
+!.env.example
+!.env.*.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+id_rsa*
+id_ed25519*
+.netrc
+.npmrc
+.pypirc
+credentials*.json
+client_secret*.json
+service-account*.json
+secrets.json
+secrets.toml
+secrets.yaml
+secrets.yml
+
+# --- Local application data (uploads, databases, model files) ---
+# Leading slashes keep source folders such as backend/src/groundwork/models/ visible to Git.
+/data/
+/models/
+/uploads/
+/backend/data/
+/backend/models/
+/backend/uploads/
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.gguf
+*.safetensors
+*.onnx
+*.pt
+*.pth
+*.ckpt
+*.bin
+
+# Source files saved in the project folder by mistake
+/*.pdf
+/*.docx
+/*.mp3
+/*.m4a
+/*.wav
+/*.png
+/*.jpg
+/*.jpeg
+/*.webp
+
+# Evaluation material that must not be published
+/evals/private/
+
+# --- Logs and temporary files ---
+*.log
+/logs/
+/backend/logs/
+*.tmp
+*.bak
+tmp/
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+*.egg
+.venv/
+venv/
+env/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.pyright/
+.hypothesis/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.ipynb_checkpoints/
+
+# --- Node and frontend ---
+node_modules/
+.vite/
+*.tsbuildinfo
+.eslintcache
+npm-debug.log*
+coverage/
+playwright-report/
+test-results/
+
+# --- Build output ---
+build/
+dist/
+
+# --- Editors and tools ---
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*.swo
+.claude/settings.local.json
+
+# --- Operating systems ---
+.DS_Store
+Thumbs.db
+desktop.ini
+~$*

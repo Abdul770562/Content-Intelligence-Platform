@@ -1,0 +1,155 @@
+"""The only module that calls a language model."""
+
+from typing import Any, Protocol
+
+import httpx
+from pydantic import BaseModel, Field, ValidationError
+
+from groundwork.config import ModelSettings
+
+
+class ModelError(Exception):
+    """The local model runtime failed or returned something unusable."""
+
+
+class ModelTimeout(ModelError):
+    """One model call took longer than allowed."""
+
+
+class ToolCall(BaseModel):
+    name: str
+    arguments: Any = Field(default_factory=dict)
+
+
+class ModelReply(BaseModel):
+    content: str = ""
+    thinking: str = ""
+    tool_calls: list[ToolCall] = Field(default_factory=list)
+    prompt_tokens: int = 0
+    output_tokens: int = 0
+    truncated: bool = False
+
+
+class ChatModel(Protocol):
+    def chat(
+        self, messages: list[dict[str, Any]], tools: list[dict[str, Any]], timeout_s: float
+    ) -> ModelReply: ...
+
+
+class JsonModel(Protocol):
+    def ask_json[T: BaseModel](
+        self, messages: list[dict[str, Any]], schema: type[T], timeout_s: float
+    ) -> T: ...
+
+
+class OllamaModel:
+    def __init__(self, settings: ModelSettings, transport: httpx.BaseTransport | None = None):
+        self.settings = settings
+        # trust_env=False: never send source text through a configured proxy.
+        self._http = httpx.Client(base_url=settings.base_url, transport=transport, trust_env=False)
+
+    def problem(self) -> str | None:
+        """Why the model can't be used right now, or None."""
+        try:
+            models = self._http.get("/api/tags", timeout=3).raise_for_status().json()["models"]
+        except (httpx.HTTPError, ValueError, KeyError):
+            return "The local model isn't running. Start it with scripts/start-ollama.ps1."
+        if self.settings.name not in [m.get("name") for m in models]:
+            return f"The model {self.settings.name} isn't installed."
+        return None
+
+    def chat(
+        self, messages: list[dict[str, Any]], tools: list[dict[str, Any]], timeout_s: float
+    ) -> ModelReply:
+        s = self.settings
+        sampling = {"temperature": s.temperature, "top_p": s.top_p, "top_k": s.top_k}
+        body = self._post({"messages": messages, "tools": tools}, sampling, timeout_s)
+        message = body["message"]
+        try:
+            calls = [
+                ToolCall(name=c["function"]["name"], arguments=c["function"].get("arguments") or {})
+                for c in message.get("tool_calls") or []
+            ]
+        except (KeyError, TypeError) as error:
+            raise ModelError(f"{type(error).__name__}: {error}") from error
+        return ModelReply(
+            content=message.get("content") or "",
+            thinking=message.get("thinking") or "",
+            tool_calls=calls,
+            prompt_tokens=body.get("prompt_eval_count") or 0,
+            output_tokens=body.get("eval_count") or 0,
+            truncated=body.get("done_reason") == "length",
+        )
+
+    def ask_json[T: BaseModel](
+        self, messages: list[dict[str, Any]], schema: type[T], timeout_s: float
+    ) -> T:
+        """Ask for an answer in a fixed format, as repeatably as the model allows.
+
+        Thinking is off: it made these short checks many times slower.
+        """
+        schema_json = inline_refs(schema.model_json_schema())
+        request = {"messages": messages, "format": schema_json, "think": False}
+        body = self._post(request, {"temperature": 0.0, "num_predict": 1_024}, timeout_s)
+        try:
+            return schema.model_validate_json(body["message"].get("content") or "")
+        except ValidationError as error:
+            raise ModelError("the answer doesn't have the required format") from error
+
+    def _post(
+        self, request: dict[str, Any], sampling: dict[str, Any], timeout_s: float
+    ) -> dict[str, Any]:
+        s = self.settings
+        payload = {
+            "model": s.name,
+            "stream": False,
+            "think": s.think,
+            "keep_alive": "10m",
+            "options": {
+                "num_ctx": s.num_ctx,
+                "num_predict": s.max_output_tokens,
+                "presence_penalty": 0.0,
+                "seed": s.seed,
+                **sampling,
+            },
+            **request,
+        }
+        try:
+            response = self._http.post(
+                "/api/chat", json=payload, timeout=min(timeout_s, s.call_timeout_s)
+            )
+            response.raise_for_status()
+            body = response.json()
+            if not isinstance(body["message"], dict):
+                raise TypeError("the reply has no message")
+            return body
+        except httpx.TimeoutException as error:
+            raise ModelTimeout("the model call timed out") from error
+        except httpx.ConnectError as error:
+            raise ModelError(
+                "The local model isn't running. Start it with scripts/start-ollama.ps1."
+            ) from error
+        except httpx.HTTPStatusError as error:
+            detail = error.response.text[:300]
+            raise ModelError(f"HTTP {error.response.status_code}: {detail}") from error
+        except (httpx.HTTPError, ValueError, KeyError, TypeError) as error:
+            raise ModelError(f"{type(error).__name__}: {error}") from error
+
+
+def inline_refs(schema: dict[str, Any]) -> dict[str, Any]:
+    """Small models handle a flat schema better than one with $defs."""
+    definitions = schema.pop("$defs", {})
+
+    def walk(node: Any) -> Any:
+        if isinstance(node, dict):
+            if "$ref" in node:
+                return walk(definitions[node["$ref"].rsplit("/", 1)[-1]])
+            return {
+                k: walk(v) for k, v in node.items() if not (k == "title" and isinstance(v, str))
+            }
+        if isinstance(node, list):
+            return [walk(v) for v in node]
+        return node
+
+    schema.pop("description", None)
+    return walk(schema)

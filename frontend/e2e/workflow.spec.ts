@@ -1,0 +1,205 @@
+import { expect, type Page, test } from "@playwright/test";
+
+const REPORT =
+  "The market had 40 stalls. The weather was dry and many visitors came. The market closed at six.";
+
+async function addText(page: Page, title: string, text: string, owner: "I did" | "Someone else") {
+  await page.getByRole("button", { name: "Paste text" }).click();
+  await page.getByLabel("Title").fill(title);
+  await page.getByLabel("Text", { exact: true }).fill(text);
+  await page.getByRole("radio", { name: owner }).check();
+  await page.getByRole("button", { name: "Add source" }).click();
+  await expect(page.getByText(`Added “${title}”.`)).toBeVisible();
+}
+
+async function start(page: Page, objective: string, limits?: [string, string]) {
+  await page.goto("/");
+  await expect(page.getByRole("checkbox")).toHaveCount(2);
+  for (const box of await page.getByRole("checkbox").all()) await box.check();
+  await page.getByLabel("What should the post say").fill(objective);
+  if (limits) {
+    await page.getByLabel("From").fill(limits[0]);
+    await page.getByLabel("to", { exact: true }).fill(limits[1]);
+  }
+  await page.getByRole("button", { name: "Write the draft" }).click();
+  await expect(page.getByRole("heading", { name: objective })).toBeVisible();
+}
+
+const row = (page: Page, text: string) => page.getByRole("listitem").filter({ hasText: text });
+const evidence = (page: Page) => page.getByRole("complementary", { name: "Evidence" });
+
+test.describe.configure({ mode: "serial" });
+
+test("sources are added by text and by file", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByText("Nothing here yet")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Write the draft" })).toBeDisabled();
+  await addText(page, "Market diary", REPORT, "I did");
+
+  await page.getByRole("button", { name: "Upload files" }).click();
+  await page.locator("input[type=file]").setInputFiles([
+    { name: "notice.txt", mimeType: "text/plain", buffer: Buffer.from("The market closed at four.") },
+    { name: "photo.png", mimeType: "image/png", buffer: Buffer.from("x") },
+  ]);
+  await page.getByRole("radio", { name: "Someone else" }).check();
+  await page.getByRole("button", { name: "Add source" }).click();
+  await expect(page.getByText("Added “notice”.")).toBeVisible();
+  await expect(page.getByRole("alert")).toContainText("photo.png wasn't added.");
+  await expect(page.getByRole("checkbox")).toHaveCount(2);
+});
+
+test("each kind of result is shown with its evidence", async ({ page }) => {
+  await start(page, "Tell people about the market", ["5", "400"]);
+  await expect(page.getByText("Some sentences need your review")).toBeVisible();
+
+  const expected = [
+    ["40 stalls", "Supported"],
+    ["street safer", "Please review: No support found"],
+    ["Rain kept", "Please review: A source may say otherwise"],
+    ["closed at six", "Please review: Sources seem to disagree"],
+    ["baked the bread", "Please review: Needs your confirmation"],
+    ["worth a visit", "Opinion, not checked"],
+  ] as const;
+  for (const [text, label] of expected) await expect(row(page, text)).toContainText(label);
+  await expect(page.getByText("Not ready yet")).toBeVisible();
+  await expect(page.getByText("4 sentences need your review")).toBeVisible();
+
+  await row(page, "closed at six").getByRole("button").click();
+  await expect(evidence(page)).toContainText("Says something close");
+  await expect(evidence(page)).toContainText("May say otherwise");
+  await expect(evidence(page)).toContainText("The market closed at four.");
+  await evidence(page).getByText("Show it in the source").first().click();
+  await expect(evidence(page).getByRole("region", { name: "Text of Market diary" })).toContainText(
+    "The market had 40 stalls.",
+  );
+  await expect(evidence(page).getByRole("button", { name: /confirm/ })).toHaveCount(0);
+
+  await page.getByText("How the agent worked").click();
+  await expect(page.getByText("Saved a draft of 6 sentences; 4 flagged by the checker")).toBeVisible();
+});
+
+test("the author settles every flag and copies the post", async ({ page }) => {
+  await start(page, "Tell people about the market again", ["5", "400"]);
+  await expect(page.getByText("Not ready yet")).toBeVisible();
+
+  // Copying an unfinished draft asks first.
+  await page.getByRole("button", { name: "Copy post" }).click();
+  await expect(page.getByText("This draft isn't ready")).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).click();
+
+  // Confirm
+  await row(page, "baked the bread").getByRole("button").click();
+  await evidence(page).getByRole("button", { name: "It's true, I confirm it" }).click();
+  await expect(row(page, "baked the bread")).toContainText("Confirmed by you");
+
+  // Reject, which keeps the sentence open
+  await row(page, "Rain kept").getByRole("button").click();
+  await evidence(page).getByRole("button", { name: "Reject" }).click();
+  await expect(row(page, "Rain kept")).toContainText("You rejected this");
+  await expect(page.getByText("3 sentences need your review")).toBeVisible();
+
+  // Delete, undo, delete again
+  await evidence(page).getByRole("button", { name: "Delete" }).click();
+  await expect(row(page, "Rain kept")).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(row(page, "Rain kept")).toContainText("A source may say otherwise");
+  await row(page, "Rain kept").getByRole("button").click();
+  await evidence(page).getByRole("button", { name: "Delete" }).click();
+  await expect(row(page, "Rain kept")).toHaveCount(0);
+
+  // Edit, which is checked again
+  await row(page, "street safer").getByRole("button").click();
+  await evidence(page).getByRole("button", { name: "Edit" }).click();
+  await page.getByLabel("Edit the sentence").fill("There were 40 stalls in all.");
+  await page.getByRole("button", { name: "Save and check" }).click();
+  await expect(row(page, "There were 40 stalls in all.")).toContainText("Checking");
+  await expect(row(page, "There were 40 stalls in all.")).toContainText("Supported");
+
+  await row(page, "closed at six").getByRole("button").click();
+  await evidence(page).getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByText("Ready for your final read")).toBeVisible();
+  await page.getByRole("button", { name: "Copy post" }).click();
+  await expect(page.getByText("Copied.")).toBeVisible();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toBe(
+    "The market had 40 stalls. There were 40 stalls in all. I baked the bread myself. Markets like this are worth a visit.",
+  );
+
+  // A reload brings everything back.
+  await page.reload();
+  await expect(page.getByText("Ready for your final read")).toBeVisible();
+  await expect(row(page, "baked the bread")).toContainText("Confirmed by you");
+});
+
+test("length and a failed check keep the draft from being ready", async ({ page }) => {
+  await start(page, "Tell people about the market at length", ["200", ""]);
+  await expect(page.getByText(/words too short/)).toBeVisible();
+  await page.getByRole("button", { name: "Add a sentence" }).click();
+  await page.getByLabel("New sentence").fill("This one is UNCHECKABLE for now.");
+  await page.getByRole("button", { name: "Save and check" }).click();
+  await expect(row(page, "UNCHECKABLE")).toContainText("Please review: Couldn't be checked");
+  await expect(page.getByText("some sentences couldn't be checked")).toBeVisible();
+  await page.getByRole("button", { name: "Check again" }).click();
+  await expect(row(page, "UNCHECKABLE")).toContainText("Checking");
+  await expect(row(page, "UNCHECKABLE")).toContainText("Couldn't be checked");
+});
+
+test("a run can be followed and stopped", async ({ page }) => {
+  await start(page, "A slow objective");
+  await expect(page.getByText(/Searched for “market 0”/)).toBeVisible();
+  await page.getByRole("button", { name: "Stop" }).click();
+  await expect(page.getByText("Stopping after the current step…")).toBeVisible();
+  await expect(page.getByText("You stopped this run.")).toBeVisible();
+});
+
+test("missing evidence and a failed model are reported plainly", async ({ page }) => {
+  await start(page, "An impossible objective");
+  await expect(page.getByText("Your sources don't say enough")).toBeVisible();
+  await expect(page.getByText("What did a stall cost?", { exact: true })).toBeVisible();
+  await start(page, "A broken objective");
+  await expect(page.getByText("The run failed.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Draft" })).toHaveCount(0);
+});
+
+test("problems with the server and the model are explained", async ({ page }) => {
+  await page.route("**/health", (route) =>
+    route.fulfill({ json: { ok: false, model: "The local model isn't running." } }),
+  );
+  await page.goto("/");
+  await expect(page.getByRole("alert")).toContainText("The local model isn't running.");
+  await page.unroute("**/health");
+
+  await page.goto("/#/runs/999");
+  await expect(page.getByText("This draft isn't here")).toBeVisible();
+
+  await page.route("**/runs/1", (route) => route.abort());
+  await page.goto("/#/runs/1");
+  await expect(page.getByText(/server can't be reached.*Trying again/)).toBeVisible();
+  await page.unroute("**/runs/1");
+  await expect(page.getByRole("heading", { name: "Draft" })).toBeVisible();
+});
+
+test("a failed save keeps the author's words", async ({ page }) => {
+  await page.goto("/#/runs/1");
+  await row(page, "street safer").getByRole("button").click();
+  await evidence(page).getByRole("button", { name: "Edit" }).click();
+  await page.getByLabel("Edit the sentence").fill("My careful new wording.");
+  await page.route("**/runs/1/draft", (route) =>
+    route.request().method() === "PUT" ? route.abort() : route.continue(),
+  );
+  await page.getByRole("button", { name: "Save and check" }).click();
+  await expect(page.getByRole("alert")).toContainText("can't be reached");
+  await expect(page.getByLabel("Edit the sentence")).toHaveValue("My careful new wording.");
+});
+
+test("on a narrow screen the evidence opens below the sentence", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 760 });
+  await page.goto("/#/runs/1");
+  await expect(row(page, "street safer")).toContainText("What your sources say");
+  const overflow = () =>
+    page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(await overflow()).toBe(0);
+  await page.goto("/#/");
+  await expect(page.getByRole("heading", { name: "Sources", exact: true })).toBeVisible();
+  expect(await overflow()).toBe(0);
+});

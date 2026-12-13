@@ -1,0 +1,517 @@
+"""Checks a draft against the sources without trusting what the agent said about it.
+
+For each sentence, code searches every source again, a model compares the sentence with the
+passages found, and code checks the model's answer. Code can only make a result stricter.
+"""
+
+import json
+import re
+import time
+from collections.abc import Callable, Collection
+from functools import partial
+from importlib.resources import files
+from itertools import chain, zip_longest
+from typing import Literal, Protocol
+
+from pydantic import BaseModel, Field
+
+from groundwork.agent.records import (
+    CheckStatus,
+    Quote,
+    RunRecord,
+    Sentence,
+    SentenceCheck,
+    outcome,
+)
+from groundwork.evidence import EvidenceStore
+from groundwork.llm import JsonModel, ModelError, ModelTimeout
+from groundwork.sources import EvidenceUnit
+from groundwork.textcheck import (
+    TIME_WORDS,
+    amounts,
+    drops_subject,
+    is_first_person,
+    is_remark,
+    lost_doubt,
+    lost_exception,
+    lost_limit,
+    normalise,
+    numbers,
+    quotations,
+    rounds,
+    same_amount,
+    stronger_words,
+)
+
+_PROMPTS = files("groundwork").joinpath("prompts")
+PROMPT = _PROMPTS.joinpath("judge.md").read_text(encoding="utf-8")
+SECOND_LOOK_PROMPT = _PROMPTS.joinpath("second_look.md").read_text(encoding="utf-8")
+
+
+class Finding(BaseModel):
+    id: str = Field(description="Passage ID")
+    quote: str = Field(description="Words copied exactly from that passage")
+
+
+class Judgement(BaseModel):
+    """The model fills this in from top to bottom, so it compares before it decides."""
+
+    reason: str = Field(
+        max_length=600,
+        description="What the closest passage says, then what the sentence claims beyond it, if "
+        "anything",
+    )
+    claim_type: Literal["fact", "experience", "opinion", "other"]
+    contradicts: list[Finding] = Field(max_length=8)
+    supports: list[Finding] = Field(max_length=8)
+    verdict: Literal[
+        "fully_stated", "goes_beyond", "contradicted", "sources_disagree", "not_mentioned"
+    ]
+
+    @property
+    def complete(self) -> bool:
+        """Listing a passage as support isn't enough: the verdict must agree."""
+        return self.verdict == "fully_stated"
+
+
+class Difference(BaseModel):
+    """A second look at a sentence and the passages that were quoted for it."""
+
+    meaning: str = Field(max_length=600)
+    difference: str = Field(max_length=600)
+    kind: Literal["same", "cause", "certainty", "scope", "quantity", "detail", "opposite"]
+
+
+class Judge(Protocol):
+    """A judge may also have a `compare` method like the one below. Without it, the first answer
+    stands."""
+
+    def __call__(
+        self, sentence: str, passages: list[EvidenceUnit], timeout_s: float
+    ) -> Judgement: ...
+
+
+class ModelJudge:
+    def __init__(self, model: JsonModel):
+        self._model = model
+
+    def __call__(self, sentence: str, passages: list[EvidenceUnit], timeout_s: float) -> Judgement:
+        listed = [
+            {"source": source, "passages": [{"id": p.id, "text": p.text} for p in found]}
+            for source, found in _in_reading_order(passages).items()
+        ]
+        shown = f"Passages:\n{json.dumps(listed, ensure_ascii=False, indent=0)}"
+        return self._model.ask_json(_question(PROMPT, shown, sentence), Judgement, timeout_s)
+
+    def compare(
+        self, sentence: str, passages: list[EvidenceUnit], titles: dict[str, str], timeout_s: float
+    ) -> Difference:
+        """Say how the sentence differs from passages that were quoted for it.
+
+        Titles are only given here. In the first question they made the model miss disagreements
+        between sources.
+        """
+        shown = "\n\n".join(
+            "\n".join(
+                [f"Passages from {json.dumps(titles[source], ensure_ascii=False)}:"]
+                + [json.dumps(p.text, ensure_ascii=False) for p in found]
+            )
+            for source, found in _in_reading_order(passages).items()
+        )
+        messages = _question(SECOND_LOOK_PROMPT, shown, sentence)
+        return self._model.ask_json(messages, Difference, timeout_s)
+
+
+def _in_reading_order(passages: list[EvidenceUnit]) -> dict[str, list[EvidenceUnit]]:
+    """Grouped by source, so that "this doesn't prove it" follows what it is about."""
+    by_source: dict[str, list[EvidenceUnit]] = {}
+    for p in sorted(passages, key=lambda p: (p.source_id, _position(p.id))):
+        by_source.setdefault(p.source_id, []).append(p)
+    return by_source
+
+
+def _question(prompt: str, shown: str, sentence: str) -> list[dict[str, str]]:
+    content = f"{shown}\n\nSentence:\n{json.dumps(sentence, ensure_ascii=False)}"
+    return [{"role": "system", "content": prompt}, {"role": "user", "content": content}]
+
+
+class _Earlier(BaseModel):
+    """What was already found about one text in this run."""
+
+    shown: set[str] = set()
+    supports: set[str] = set()
+    contradicts: dict[str, Finding] = {}
+    experience: bool = False
+
+
+# The judge sometimes names something added and then accepts the sentence anyway.
+_OWN_DOUBT = re.compile(
+    r"\b(?:an added|"
+    r"(?:not|isn't|never) (?:\w+ ){0,2}(?:found|stated|mentioned|supported) (?:in|by))\b"
+)
+
+
+class Verifier:
+    """Checks sentences for one run. The agent loop and the final check share its results.
+
+    Asking again can't turn a flag into a pass: the same text with the same citations gets the
+    same answer, and with other citations only passages not judged before can add support.
+    """
+
+    def __init__(
+        self,
+        store: EvidenceStore,
+        judge: Judge,
+        clock: Callable[[], float] = time.monotonic,
+    ):
+        self._store = store
+        self._judge = judge
+        self._clock = clock
+        self._known: dict[tuple, SentenceCheck] = {}
+        self._earlier: dict[str, _Earlier] = {}
+
+    def check(
+        self,
+        sentence: Sentence,
+        retrieved: Collection[str],
+        timeout_s: float,
+        against: Collection[str] = (),
+    ) -> SentenceCheck | None:
+        """Return None if there is no time, or the model gave no usable answer.
+
+        `against` names passages that contradicted an earlier wording. They are always shown.
+        """
+        valid = [i for i in sentence.evidence_ids if i in self._store.units and i in retrieved]
+        key = (sentence.text, sentence.kind, tuple(sentence.evidence_ids), tuple(valid))
+        if key not in self._known:
+            started = self._clock()
+            earlier = self._earlier.setdefault(normalise(sentence.text), _Earlier())
+            always = list(dict.fromkeys([*valid, *against, *earlier.contradicts]))
+            passages = find_passages(sentence.text, always, self._store)
+            deadline = started + timeout_s
+            judgement = self._ask(partial(self._judge, sentence.text, passages), deadline)
+            if judgement is None:
+                return None
+            if judgement.verdict == "not_mentioned" and (unseen := self._unseen(passages)):
+                # The search needs shared words. A small selection can simply be read in full.
+                passages += unseen
+                judgement = self._ask(partial(self._judge, sentence.text, unseen), deadline)
+                if judgement is None:
+                    return None
+            else:
+                judgement = self._look_again(sentence.text, passages, judgement, deadline)
+            judgement = _keep_earlier(earlier, judgement, passages)
+            check = decide(sentence, valid, passages, judgement, self._store)
+            for q in check.conflicting:  # some are found by code, after the model's answer
+                earlier.contradicts.setdefault(
+                    q.evidence_id, Finding(id=q.evidence_id, quote=q.quote)
+                )
+            check.seconds = round(self._clock() - started, 3)
+            self._known[key] = check
+        return self._known[key]
+
+    def _unseen(self, passages: list[EvidenceUnit], limit: int = 24) -> list[EvidenceUnit]:
+        """All other passages, unless there are too many for one question."""
+        shown = {p.id for p in passages}
+        rest = [u for u in self._store.units.values() if u.id not in shown]
+        return rest if len(rest) <= limit else []
+
+    def _look_again(
+        self, text: str, passages: list[EvidenceUnit], judgement: Judgement, deadline: float
+    ) -> Judgement:
+        """Compare the sentence with the quoted passages only, where the first answer is doubtful.
+
+        That is when the judge calls the sentence stronger than its support, which is often just
+        other wording. It is also when the judge accepts the sentence although a limit is missing
+        or its own reason names something added. A sentence with a contradiction or without
+        support is never compared again.
+        """
+        shown = {p.id: p for p in passages}
+        quoted = [q.evidence_id for q in _real_quotes(judgement.supports, shown)]
+        if not quoted or judgement.contradicts or not hasattr(self._judge, "compare"):
+            return judgement
+        evidence = [shown[i].text for i in quoted]
+        limit = lost_limit(text, evidence + _remarks_after(quoted, self._store))
+        if judgement.verdict == "goes_beyond":
+            if limit or stronger_words(text, evidence):
+                return judgement
+        elif not judgement.complete or not (limit or _OWN_DOUBT.search(judgement.reason)):
+            return judgement
+        # Asked twice, with and without the neighbouring passages, because the model is easily
+        # persuaded. Both answers must be "same".
+        titles = {s.id: s.title for s in self._store.list_sources()}
+        reason = f'The source limits this: "{limit}".' if limit else judgement.reason
+        same = True
+        for near in ([shown[i] for i in quoted], find_passages("", quoted, self._store)):
+            answer = self._ask(partial(self._judge.compare, text, near, titles), deadline)
+            if answer is None or answer.kind != "same":
+                same = False
+                reason = answer.difference if answer else reason
+                break
+        if same == judgement.complete:
+            return judgement
+        return judgement.model_copy(
+            update={
+                "verdict": "fully_stated" if same else "goes_beyond",
+                "reason": judgement.reason if same else reason,
+            }
+        )
+
+    def _ask[T](self, question: Callable[[float], T], deadline: float) -> T | None:
+        """Try twice, as long as there is time."""
+        for _ in range(2):
+            if (time_left := deadline - self._clock()) <= 0:
+                return None
+            try:
+                return question(time_left)
+            except ModelTimeout:
+                return None
+            except ModelError:
+                continue
+        return None
+
+
+def _keep_earlier(
+    earlier: _Earlier, judgement: Judgement, passages: list[EvidenceUnit]
+) -> Judgement:
+    """Combine a new answer about a text with the earlier ones, keeping whatever is stricter."""
+    shown = {p.id: p for p in passages}
+    real = {q.evidence_id for q in _real_quotes(judgement.supports, shown)}
+    supports = real - (earlier.shown - earlier.supports)
+    for quote in _real_quotes(judgement.contradicts, shown):
+        finding = Finding(id=quote.evidence_id, quote=quote.quote)
+        earlier.contradicts.setdefault(finding.id, finding)
+    earlier.shown |= shown.keys()
+    # Partial support isn't remembered, or a second opinion could turn it into full support.
+    if judgement.complete or earlier.contradicts:
+        earlier.supports |= supports
+    earlier.experience |= judgement.claim_type == "experience"
+    return judgement.model_copy(
+        update={
+            "claim_type": "experience" if earlier.experience else judgement.claim_type,
+            "supports": [f for f in judgement.supports if f.id in supports],
+            "contradicts": list(earlier.contradicts.values()),
+        }
+    )
+
+
+NOT_CHECKED = SentenceCheck(
+    status="unsupported", reasons=["This couldn't be checked."], checked=False
+)
+
+
+def verify_run(
+    record: RunRecord,
+    verifier: Verifier,
+    *,
+    max_seconds: float = 180,
+    clock: Callable[[], float] = time.monotonic,
+) -> None:
+    """Make sure every sentence of a finished run's draft has a check, and settle the outcome.
+
+    It has its own time allowance, so a run that used all its time is still checked. A sentence
+    that can't be checked is reported as unsupported, never as supported.
+    """
+    deadline = clock() + max_seconds
+    retrieved = set(record.retrieved_evidence_ids)
+    record.checks = [
+        verifier.check(sentence, retrieved, deadline - clock()) or NOT_CHECKED
+        for sentence in record.draft
+    ]
+    flagged = any(c.flagged for c in record.checks)
+    record.verification, record.stop_reason = outcome(record.checks, flagged, record.stop_reason)
+
+
+def find_passages(
+    text: str, cited: list[str], store: EvidenceStore, limit: int = 12, total: int = 24
+) -> list[EvidenceUnit]:
+    """The cited passages, then the best matches from every source in turn.
+
+    Searching each source separately stops a long source from crowding out a short one that
+    disagrees with it. The passages next to each of them are added, because a condition or a
+    contradiction often stands beside the sentence that has the matching words.
+    """
+    found = {i: store.units[i] for i in cited}
+    by_source = [store.search(text, source_id, limit=4) for source_id in store.sources]
+    in_turn = [u for u in chain.from_iterable(zip_longest(*by_source)) if u]
+    for unit in in_turn:
+        if len(found) >= limit:
+            break
+        found.setdefault(unit.id, unit)
+    for unit in list(found.values()):
+        for step in (-1, 1):
+            near = store.units.get(f"{unit.source_id}-{_position(unit.id) + step}")
+            if near and len(found) < total:
+                found.setdefault(near.id, near)
+    return list(found.values())
+
+
+def _remarks_after(evidence_ids: list[str], store: EvidenceStore) -> list[str]:
+    """Sentences right after these that comment on them, such as "This doesn't prove it"."""
+    after = (
+        store.units.get(f"{store.units[i].source_id}-{_position(i) + 1}") for i in evidence_ids
+    )
+    return [u.text for u in after if u and is_remark(u.text)]
+
+
+def _position(evidence_id: str) -> int:
+    return int(evidence_id.rsplit("-", 1)[1])
+
+
+def decide(
+    sentence: Sentence,
+    valid_citations: list[str],
+    passages: list[EvidenceUnit],
+    judgement: Judgement,
+    store: EvidenceStore,
+) -> SentenceCheck:
+    """Turn the model's answer into a status. Every rule here can only make it stricter."""
+    shown = {p.id: p for p in passages}
+    conflicting = _real_quotes(judgement.contradicts, shown)
+    against = {q.evidence_id for q in conflicting}
+    # A passage said to do both is treated as disagreeing.
+    supporting = [
+        q for q in _real_quotes(judgement.supports, shown) if q.evidence_id not in against
+    ]
+
+    if judgement.verdict == "contradicted" and not conflicting:
+        # The model quoted the passage that says otherwise, but in the wrong list.
+        conflicting, supporting = supporting, []
+    for quote in list(supporting):
+        if _other_amount(sentence.text, quote.evidence_id, shown, store, judgement.complete):
+            supporting.remove(quote)
+            conflicting.append(quote)
+
+    first_person = is_first_person(sentence.text)
+    counted = numbers(sentence.text)
+    quoted = quotations(sentence.text)
+
+    def result(status: CheckStatus, *reasons: str) -> SentenceCheck:
+        invalid = [i for i in sentence.evidence_ids if i not in valid_citations]
+        if invalid:
+            reasons += (f"The draft cites passages that weren't retrieved: {', '.join(invalid)}.",)
+            if status in ("supported", "not_checked"):
+                status = "unsupported"
+        ids = [q.evidence_id for q in supporting]
+        return SentenceCheck(
+            status=status,
+            reasons=list(reasons),
+            supporting=supporting,
+            conflicting=conflicting,
+            uncited=[i for i in ids if i not in sentence.evidence_ids],
+        )
+
+    if conflicting:
+        if supporting:
+            return result("conflicting", "The sources disagree about this.")
+        return result("contradicted", "A source says otherwise.")
+    if judgement.verdict == "sources_disagree" and supporting:
+        return result("conflicting", "The sources disagree about this.")
+
+    # Skipping the check takes agreement: the agent and the model both call it an opinion or
+    # similar, and code finds nothing that needs evidence.
+    if (
+        judgement.claim_type in ("opinion", "other")
+        and sentence.kind in ("opinion", "other")
+        and not (first_person or counted or quoted)
+    ):
+        return result("not_checked", "An opinion, question or call to action.")
+
+    # Labels from a model never decide this alone. The judge's label only matters when the
+    # sentence also looks like "Spent ten years in sales", which leaves out the "I".
+    personal = first_person or (
+        judgement.claim_type == "experience" and drops_subject(sentence.text)
+    )
+    if not supporting:
+        if personal:
+            return result("needs_confirmation", "No source of yours supports this personal claim.")
+        return result("unsupported", "No passage supports this.")
+
+    if not judgement.complete:
+        status = "needs_confirmation" if personal else "unsupported"
+        return result(status, f"The sources don't fully say this. {judgement.reason}".strip())
+
+    usable = supporting
+    if personal:
+        usable = [q for q in supporting if _ownership(q, store) == "mine"]
+        if not usable:
+            return result("needs_confirmation", "Only someone else's source supports this.")
+    if all(shown[q.evidence_id].kind == "ai_description" for q in usable):
+        return result("needs_confirmation", "Only an AI description of an image supports this.")
+
+    if doubt := lost_doubt(sentence.text, [shown[q.evidence_id].text for q in usable]):
+        return result("unsupported", f'The source is less certain: it says "{doubt}".')
+    if limit := lost_exception(sentence.text, [shown[q.evidence_id].text for q in usable]):
+        return result("unsupported", f'The source makes an exception: it says "{limit}".')
+
+    evidence = " ".join(shown[q.evidence_id].text for q in usable)
+    stated = numbers(evidence)
+    missing = {
+        n
+        for n in counted - stated
+        if not _counted_before(n, sentence.text, [q.evidence_id for q in usable], store)
+        and not any(rounds(sentence.text, n, exact) for exact in stated)
+        and not same_amount(sentence.text, n, evidence)
+    }
+    if missing := sorted(missing):
+        return result("unsupported", f"Not in the evidence: {', '.join(missing)}.")
+    if missing := [q for q in quoted if q not in normalise(evidence)]:
+        return result("unsupported", f"Not a quotation from the evidence: {missing[0]!r}.")
+    return result("supported")
+
+
+def _other_amount(
+    text: str,
+    evidence_id: str,
+    shown: dict[str, EvidenceUnit],
+    store: EvidenceStore,
+    accepted: bool,
+) -> bool:
+    """True if the passage gives another number for something that the sentence counts.
+
+    `accepted`: the model took the passage to state the sentence. Otherwise "two years" and "five
+    years" may be about different things.
+    """
+    said = amounts(text)
+    passage = amounts(shown[evidence_id].text)
+    for mine in said:
+        what = mine.what if accepted else mine.what - TIME_WORDS
+        same_thing = [a for a in passage if a.unit == mine.unit and a.what & what]
+        elsewhere = [a for a in passage if a.number == mine.number]
+        if mine.number in {a.number for a in same_thing} or not all(a.named for a in elsewhere):
+            continue
+        others = {a.number for a in same_thing} - {a.number for a in said}
+        if elsewhere:
+            others.discard("1")  # "one company in ten" gives ten, not one
+        if others and not any(rounds(text, mine.number, n) for n in others):
+            return not _counted_before(mine.number, text, [evidence_id], store)
+    return False
+
+
+def _counted_before(number: str, text: str, evidence_ids: list[str], store: EvidenceStore) -> bool:
+    """True if the sentence before a supporting passage has this number for the same thing."""
+    what = {word for a in amounts(text) if a.number == number for word in a.what}
+    for evidence_id in evidence_ids:
+        source_id = store.units[evidence_id].source_id
+        before = store.units.get(f"{source_id}-{_position(evidence_id) - 1}")
+        if before and any(a.number == number and a.what & what for a in amounts(before.text)):
+            return True
+    return False
+
+
+def _real_quotes(findings: list[Finding], shown: dict[str, EvidenceUnit]) -> list[Quote]:
+    """Keep only findings whose quoted words really are in the passage they name."""
+    kept: dict[str, Quote] = {}
+    for finding in findings:
+        quote = normalise(finding.quote).strip(" .\"'")
+        unit = shown.get(finding.id)
+        if not unit or quote not in normalise(unit.text):
+            continue
+        # A fragment proves nothing, unless the passage itself is that short.
+        if len(quote.split()) >= min(3, len(unit.text.split())):
+            kept.setdefault(finding.id, Quote(evidence_id=finding.id, quote=finding.quote))
+    return list(kept.values())
+
+
+def _ownership(quote: Quote, store: EvidenceStore) -> str:
+    return store.sources[store.units[quote.evidence_id].source_id].ownership

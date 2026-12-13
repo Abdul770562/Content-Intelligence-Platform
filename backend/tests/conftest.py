@@ -1,0 +1,27 @@
+"""Fixtures shared by the API tests."""
+
+import pytest
+from fastapi.testclient import TestClient
+
+from groundwork import api
+from groundwork.db import Database
+from test_agent import Scripted
+from test_revision import judge
+
+
+@pytest.fixture
+def start(tmp_path):
+    """Start the application on the same folder, as often as a test needs."""
+    clients = []
+
+    def _start(*replies, judge=judge, **options):
+        model = replies[0] if replies and hasattr(replies[0], "chat") else Scripted(*replies)
+        app = api.create_app(Database(tmp_path), model, judge, **options)
+        client = TestClient(app, base_url="http://127.0.0.1")
+        client.__enter__()
+        clients.append(client)
+        return client
+
+    yield _start
+    for client in clients:
+        client.__exit__(None, None, None)
