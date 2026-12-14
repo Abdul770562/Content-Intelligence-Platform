@@ -203,3 +203,66 @@ test("on a narrow screen the evidence opens below the sentence", async ({ page }
   await expect(page.getByRole("heading", { name: "Sources", exact: true })).toBeVisible();
   expect(await overflow()).toBe(0);
 });
+
+/** Three seconds of silence. The model's answers are scripted. */
+function wav(): Buffer {
+  const size = 3 * 8000 * 2;
+  const file = Buffer.alloc(44 + size);
+  file.write("RIFF", 0);
+  file.writeUInt32LE(36 + size, 4);
+  file.write("WAVEfmt ", 8);
+  file.writeUInt32LE(16, 16);
+  file.writeUInt16LE(1, 20);
+  file.writeUInt16LE(1, 22);
+  file.writeUInt32LE(8000, 24);
+  file.writeUInt32LE(16000, 28);
+  file.writeUInt16LE(2, 32);
+  file.writeUInt16LE(16, 34);
+  file.write("data", 36);
+  file.writeUInt32LE(size, 40);
+  return file;
+}
+
+test("images and recordings are evidence that can be seen and heard", async ({ page }) => {
+  await page.goto("/");
+  const picture = await page.screenshot({ clip: { x: 0, y: 0, width: 60, height: 40 } });
+  await page.getByRole("button", { name: "Upload files" }).click();
+  await page.locator("input[type=file]").setInputFiles([
+    { name: "tent.png", mimeType: "image/png", buffer: picture },
+    { name: "note.wav", mimeType: "audio/wav", buffer: wav() },
+  ]);
+  await page.getByRole("radio", { name: "I did" }).check();
+  await page.getByRole("button", { name: "Add source" }).click();
+  await expect(page.getByText("Added “tent”.")).toBeVisible();
+  await expect(page.getByText("Added “note”.")).toBeVisible();
+
+  for (const box of await page.getByRole("checkbox").all()) await box.check();
+  await page.getByLabel("What should the post say").fill("Tell people about the tent");
+  await page.getByRole("button", { name: "Write the draft" }).click();
+  await expect(page.getByText("Not ready yet")).toBeVisible();
+
+  async function add(text: string, result: string) {
+    await page.getByRole("button", { name: "Add a sentence" }).click();
+    await page.getByLabel("New sentence").fill(text);
+    await page.getByRole("button", { name: "Save and check" }).click();
+    await expect(row(page, text)).toContainText(result);
+    await row(page, text).getByRole("button").click();
+  }
+
+  await add("The tent seats 90 people.", "Supported");
+  await expect(evidence(page)).toContainText("text in the image");
+  const image = evidence(page).getByRole("img", { name: "tent, the original image" });
+  await expect(image).toBeVisible();
+  await expect
+    .poll(() => image.evaluate((i: HTMLImageElement) => i.naturalWidth))
+    .toBeGreaterThan(0);
+
+  await add("The tent stands on grass.", "Needs your confirmation");
+  await expect(evidence(page)).toContainText("This isn't written in it");
+
+  await add("I painted the sign myself.", "Supported");
+  await expect(evidence(page)).toContainText("note, 0:01 to 0:02");
+  const sound = evidence(page).locator("audio");
+  await expect.poll(() => sound.evaluate((a: HTMLAudioElement) => a.duration)).toBe(3);
+  await expect.poll(() => sound.evaluate((a: HTMLAudioElement) => a.currentTime)).toBe(1);
+});

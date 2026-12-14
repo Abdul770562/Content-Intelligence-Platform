@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, message } from "./api";
 import { viewOf } from "./status";
-import type { Evidence, Sentence, SourceDetail } from "./types";
+import type { Evidence, Passage, Sentence, Source, SourceDetail } from "./types";
 
 /** Everything known about one sentence: what the sources say, then what the author can do. */
 export function Inspector({
@@ -120,9 +120,6 @@ function PassageCard({ item, flagged }: { item: Evidence; flagged: boolean }) {
     contradicts: "May say otherwise",
     cited: "Named by the agent, not confirmed by the checker",
   }[role];
-  const place = passage.page
-    ? `page ${passage.page}`
-    : `paragraph ${passage.paragraph ?? passage.position}`;
   return (
     <article className={`passage ${role}`}>
       <h5>{heading}</h5>
@@ -130,14 +127,55 @@ function PassageCard({ item, flagged }: { item: Evidence; flagged: boolean }) {
         <Marked text={passage.text} quote={quote} />
       </blockquote>
       <p className="from">
-        {source.title}, {place}{" "}
+        {source.title}, {placeOf(passage)}{" "}
         <span className={`owner ${source.ownership}`}>
           {source.ownership === "mine" ? "Mine" : "Someone else's"}
         </span>{" "}
         <code>{passage.id}</code>
       </p>
+      <Original source={source} passage={passage} />
       <InContext sourceId={source.id} passageId={passage.id} />
     </article>
+  );
+}
+
+const clock = (seconds: number) =>
+  `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+
+function placeOf(p: Passage): string {
+  if (p.kind === "speech") return `${clock(p.start_seconds ?? 0)} to ${clock(p.end_seconds ?? 0)}`;
+  if (p.kind === "visible_text") return "text in the image";
+  if (p.kind === "ai_description") return "what an AI sees in the image";
+  return p.page ? `page ${p.page}` : `paragraph ${p.paragraph ?? p.position}`;
+}
+
+const READ_BY_AI = {
+  text: "",
+  visible_text: "An AI read this text. Compare it with the image.",
+  ai_description: "An AI described the image. This isn't written in it and proves nothing by itself.",
+  speech: "An AI wrote down what it heard. Listen to check the words.",
+};
+
+/** The image, or the recording from the moment of the passage. */
+function Original({ source, passage }: { source: Source; passage: Passage }) {
+  const file = `/sources/${source.id}/file`;
+  if (passage.kind === "text") return null;
+  return (
+    <figure className="original">
+      {passage.kind === "speech" ? (
+        <audio
+          controls
+          preload="metadata"
+          src={`${file}#t=${passage.start_seconds},${passage.end_seconds}`}
+          aria-label={`${source.title}, from ${clock(passage.start_seconds ?? 0)}`}
+        />
+      ) : (
+        <a href={file} target="_blank" rel="noreferrer">
+          <img src={file} alt={`${source.title}, the original image`} loading="lazy" />
+        </a>
+      )}
+      <figcaption>{READ_BY_AI[passage.kind]}</figcaption>
+    </figure>
   );
 }
 
@@ -179,6 +217,7 @@ function InContext({ sourceId, passageId }: { sourceId: string; passageId: strin
         <div className="context" tabIndex={0} role="region" aria-label={`Text of ${source.title}`}>
           {source.evidence.map((p) => (
             <p key={p.id} ref={p.id === passageId ? here : null} className={p.id === passageId ? "here" : ""}>
+              {p.kind !== "text" && <small>{placeOf(p)}: </small>}
               {p.text}
             </p>
           ))}

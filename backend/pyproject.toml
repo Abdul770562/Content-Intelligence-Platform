@@ -5,9 +5,11 @@ description = "Evidence-grounded content generation with a local autonomous agen
 requires-python = ">=3.12,<3.13"
 license = "MIT"
 dependencies = [
+    "av",
     "fastapi",
     "faster-whisper>=1.2.1",
     "httpx",
+    "numpy",
     "pydantic",
     "pypdfium2>=5.15.2",
     "python-docx>=1.2.0",

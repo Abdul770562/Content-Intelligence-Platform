@@ -232,6 +232,9 @@ _TENTATIVE = re.compile(
     r"thinking (?:about|of)|(?:hop|aim|plann|expect|intend)ing (?:to|for)|"
     r"(?:hopes?|aims?|plans?|expects?|intends?|expected|planned) (?:to|that))\b"
 )
+# "It would be misleading if the class had 8 pupils" doesn't say that it had.
+_SUPPOSED = re.compile(r"\b(?:would\b[^.;]{0,60}\bif|[Ii]f\b[^.;]{0,60}\bwould)\b")
+_SUPPOSING = re.compile(r"\b(?:if|would|unless|could|might|suppose|imagine)\b", re.IGNORECASE)
 _ANY_DOUBT = re.compile(
     r"(?-i:\bmay\b|^May\b)|\b(?:might|perhaps|possibl[ey]|probabl[ey]|likely|hop(?:e|es|ing)|expect\w*|aim\w*|"
     r"plan\w*|consider\w*|think\w*|would|want\w*|depend\w*|could|can|should|if|unless|"
@@ -246,6 +249,13 @@ _RULE = re.compile(r"\b(?:nobody|no one|no \w+)\b[^.;]*?\bmay\b", re.IGNORECASE)
 
 def lost_doubt(sentence: str, quotes: list[str]) -> str | None:
     """The word of doubt, such as "may", that every quote has while the sentence shows none."""
+    if not _SUPPOSING.search(sentence):
+        # Only the passages that have the sentence's numbers can settle them.
+        said = numbers(sentence)
+        about = [q for q in quotes if said & numbers(q)] or quotes
+        supposed = [_SUPPOSED.search(q) for q in about]
+        if supposed and supposed[0] and all(supposed):
+            return supposed[0].group()
     if not quotes or _ANY_DOUBT.search(sentence):
         return None
     found = [_TENTATIVE.search(_RULE.sub("", q)) for q in quotes]
@@ -358,10 +368,12 @@ def is_taken_back(text: str, following: str) -> bool:
 def relies_on(sentence: str, claim: str, others: str) -> bool:
     """True if the sentence shares something with a claim that the other passages don't have."""
 
-    def content(text: str) -> set[str]:
-        return {_stem(t) for t in _TOKEN.findall(text) if _counts(t)} | numbers(text)
+    return bool(_content(sentence) & _content(claim) - _content(others))
 
-    return bool(content(sentence) & content(claim) - content(others))
+
+def _content(text: str) -> set[str]:
+    """The words that carry meaning, and the numbers."""
+    return {_stem(t) for t in _TOKEN.findall(text) if _counts(t)} | numbers(text)
 
 
 def denies_proof(text: str) -> bool:
@@ -372,6 +384,192 @@ def denies_proof(text: str) -> bool:
 def reports_doubt(sentence: str) -> bool:
     """True if a sentence itself says that something isn't established."""
     return bool(_SAYS_SO.search(normalise(sentence)))
+
+
+_RANGE = re.compile(r"\b(\d[\d.,]*)\w{0,2}\s?[-–]\s?(\d[\d.,]*)(?=[a-z%]{0,2}\b|%)", re.IGNORECASE)
+_LOOSE = re.compile(
+    r"\b(?:between|up to|at (?:least|most|best|worst)|as (?:low|little|few|much|many|high) as|"
+    r"more|less|over|under|about|around|roughly|approximately|some)\b",
+    re.IGNORECASE,
+)
+
+
+def one_end(sentence: str, evidence: str) -> str | None:
+    """The range, such as "50-60", of which a sentence states only one end as the figure."""
+    if _LOOSE.search(sentence):
+        return None
+    said = numbers(sentence)
+    for match in _RANGE.finditer(evidence):
+        ends = {min(numbers(end), default="") for end in match.groups()}
+        rest = numbers(evidence[: match.start()] + " " + evidence[match.end() :])
+        if len(ends & said) == 1 and not ends & said & rest:
+            return match.group()
+    return None
+
+
+_OTHER_REPORT = re.compile(
+    r"\b(?:later|another|second|different|other|revised|corrected|updated)\s+(?:\w+\s+){0,2}?"
+    r"(?:notes?|report\w*|figures?|sources?|records?|counts?|versions?|estimates?|summary|"
+    r"analysis|median|average)\b",
+    re.IGNORECASE,
+)
+
+
+def reports_other_figure(sentence: str, evidence: str, following: str) -> bool:
+    """True if the next passage says that another report gives another figure for the same thing,
+    and the sentence leaves that out."""
+    if not _OTHER_REPORT.search(following):
+        return False
+    said, stated = amounts(sentence), amounts(evidence)
+    known = {a.number for a in (*said, *stated)}
+    for other in amounts(following):
+        same = [a for a in stated if a.unit == other.unit and a.what & other.what]
+        # In "from 80 to 50 minutes", the other report disputes the 50.
+        if same and other.number not in known and same[-1].number in {a.number for a in said}:
+            return True
+    return False
+
+
+_FULL_NAME = re.compile(r"[A-Z][a-z]+(?: [A-Z][a-z]+)+\b")
+_NAMED_VIEW = re.compile(
+    r"([A-Z][a-z]+) (?:believe[sd]|thinks|thought|says|said|feels|felt|argue[sd]|hope[sd])\b"
+)
+_ANYONE = frozenset("He She It They Who Someone Everyone Everybody Nobody One".split())
+
+
+def wrong_speaker(sentence: str, evidence: list[str], titles: str) -> str | None:
+    """The person a sentence names, if the evidence says it as "I" and doesn't name them."""
+    if not evidence or not all(is_first_person(text) for text in evidence):
+        return None
+    known = normalise(" ".join([*evidence, titles]))
+    if match := _FULL_NAME.match(sentence):
+        name = match.group()
+    elif (match := _NAMED_VIEW.match(sentence)) and match.group(1) not in _ANYONE:
+        name = match.group(1)
+    else:
+        return None
+    return None if normalise(name) in known else name
+
+
+_PERIODS = {
+    "hour": "hourly",
+    "day": "daily",
+    "week": "weekly",
+    "month": "monthly",
+    "year": "yearly|annual(?:ly)?",
+}
+_BEFORE_PERIOD = r"(?:\b(?:per|an?|each|every)\s+|/\s?)"
+_CLAUSE_END = r"(?=\s*(?:[.,;:)]|$))"
+
+
+def added_rate(sentence: str, evidence: str) -> str | None:
+    """The "per week" in "30 hours per week" if the evidence doesn't say it as a rate.
+
+    "The weekly report took 30 hours" isn't a rate, but "weekly sales of 30" is.
+    """
+    for period, name in _PERIODS.items():
+        rate = rf"{_BEFORE_PERIOD}{period}\b|\b(?:{name})\b{_CLAUSE_END}"
+        for match in re.finditer(rate, sentence, re.IGNORECASE):
+            before = re.split(r"[,;:.]\s", sentence[: match.start()])[-1].split()[-3:]
+            if not numbers(" ".join(before)):
+                continue
+            if before[-1].lower() in ("in", "within", "after", "for", "of"):
+                continue  # "two walls in a week" is a length of time
+            same = rf"{rate}|\b(?:{name})\s+\w+\s+(?:of|was|is|were|are)\s+\d"
+            if not re.search(same, evidence, re.IGNORECASE):
+                return match.group().strip()
+    return None
+
+
+_UNKNOWN = re.compile(
+    r"\b(?:not|never|cannot|\w+n't)\s+(?:\w+\s+)?"
+    r"(?:assume|conclude|certain|sure|clear|know|say|tell)\s+(?:that|if|whether)\b([^.;]*)",
+    re.IGNORECASE,
+)
+_SAYS_UNKNOWN = re.compile(
+    r"\b(?:assum\w*|conclu\w*|certain\w*|sure|clear\w*|know\w*|unknown|say|tell|whether|if|may|"
+    r"might|could|necessarily|prove\w*|establish\w*|confirm\w*|settled)\b",
+    re.IGNORECASE,
+)
+_DENIAL = re.compile(
+    r"\b(?:(?:is|was|are|were|did|does|do|has|had)\s+not|(?:is|was|are|were|did|does|do|has|had)n't)"
+    r"\b([^.,;]*)",
+    re.IGNORECASE,
+)
+
+
+def denies_what_is_unknown(sentence: str, evidence: list[str]) -> str | None:
+    """The source's words, if it says "we shouldn't assume it was 30" and the sentence says
+    "it wasn't 30"."""
+    if _SAYS_UNKNOWN.search(sentence):
+        return None
+    evidence = [normalise(text) for text in evidence]
+    flat = [
+        _content(match.group(1))
+        for text in evidence
+        for match in _DENIAL.finditer(text)
+        if not _SAYS_UNKNOWN.search(match.group(1))
+    ]
+    for denial in _DENIAL.finditer(normalise(sentence)):
+        denied = _content(denial.group(1))
+        if not denied or any(denied <= said for said in flat):
+            continue
+        for match in (m for text in evidence for m in _UNKNOWN.finditer(text)):
+            if denied <= _content(match.group(1)):
+                return match.group().strip()
+    return None
+
+
+# "The system alone caused it", but not "I travelled alone".
+_ALONE = re.compile(
+    r"((?:[\w'-]+\s+){1,4})(?:alone|by itself|on its own)\s+(?:caus|led|lead|is|was|are|were|can|"
+    r"could|did|does|has|had|will|would|explain|account|produc|increas|reduc|improv|cut|made|make|sav)",
+    re.IGNORECASE,
+)
+_REPORTING = frozenset(
+    map(_stem, "establish show prove say confirm suggest think believe know claim mean".split())
+)
+
+
+def other_thing_alone(sentence: str, evidence: list[str]) -> str | None:
+    """What the evidence says "alone" about, if the sentence says it about something else."""
+
+    def subjects(text: str) -> list[tuple[str, set[str]]]:
+        found = []
+        for match in _ALONE.finditer(text):
+            words: list[str] = []
+            for word in reversed(match.group(1).split()):
+                if not _counts(word) or _stem(word) in _REPORTING:
+                    break
+                words.insert(0, word)
+            if words:
+                found.append((" ".join(words), {_stem(w) for w in words}))
+        return found
+
+    stated = [s for text in evidence for s in subjects(text)]
+    for _, said in subjects(sentence):
+        if stated and not any(said <= real or real <= said for _, real in stated):
+            return stated[0][0]
+    return None
+
+
+_FROM_TO = re.compile(
+    r"\bfrom\s+(?:\w+\s+)?(\d[\d,.]*)(?:\s?[a-z%]+)?\s+to\s+(?:\w+\s+)?(\d[\d,.]*)", re.IGNORECASE
+)
+
+
+def earlier_figures(sentence: str, evidence: str) -> set[str]:
+    """The 80 in "from 80 to 50 minutes", if the sentence gives the 50. The 80 doesn't dispute
+    another figure that the sentence gives for later, but it does dispute another start."""
+    if _FROM_TO.search(sentence):
+        return set()
+    said = numbers(sentence)
+    return {
+        number
+        for before, after in _FROM_TO.findall(evidence)
+        for number in numbers(before)
+        if numbers(after) <= said
+    }
 
 
 def stronger_words(sentence: str, evidence: list[str]) -> bool:

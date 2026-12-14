@@ -3,9 +3,9 @@
 import json
 import re
 from collections.abc import Callable, Collection
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 from groundwork.agent.records import Revision, Sentence, SentenceCheck, check_length
 from groundwork.config import Limits, WordLimits
@@ -15,6 +15,14 @@ from groundwork.llm import inline_refs
 from groundwork.sources import EvidenceUnit
 from groundwork.textcheck import normalise
 from groundwork.verify import Verifier
+
+# Added to passages that a model read from an image or a recording.
+_NOTES = {
+    "visible_text": "Written in an image.",
+    "speech": "Spoken in a recording.",
+    "ai_description": "An AI's description of an image, not a statement in it. On its own it "
+    "can't support a fact.",
+}
 
 
 class Refused(Exception):
@@ -66,8 +74,12 @@ class ReadSource(_Args):
     start: int = Field(default=1, ge=1, description="Position of the first passage to read")
 
 
+# The model sometimes escapes quotation marks twice.
+SentenceText = Annotated[str, AfterValidator(lambda text: text.replace('\\"', '"'))]
+
+
 class DraftSentence(_Args):
-    text: str = Field(min_length=1, max_length=400)
+    text: SentenceText = Field(min_length=1, max_length=400)
     kind: Literal["fact", "experience", "opinion", "other"] = Field(
         description="fact: states something checkable. experience: what I or we did or felt. "
         "opinion: a view. other: a question or call to action"
@@ -90,7 +102,9 @@ class ReviseSentence(_Args):
 
     number: int = Field(ge=1, description="The sentence's number in the draft")
     action: Literal["replace", "remove"]
-    text: str | None = Field(default=None, max_length=400, description="The complete new sentence")
+    text: SentenceText | None = Field(
+        default=None, max_length=400, description="The complete new sentence"
+    )
     kind: Literal["fact", "experience", "opinion", "other"] | None = None
     evidence_ids: list[str] | None = Field(
         default=None,
@@ -368,6 +382,8 @@ class Toolbox:
                 "ownership": self._store.sources[unit.source_id].ownership,
                 "text": unit.text[: self._limits.max_result_chars // 2],
             }
+            if unit.kind in _NOTES:
+                entry["note"] = _NOTES[unit.kind]
             room -= len(json.dumps(entry, ensure_ascii=False))
             if room < 0 and shown:
                 break

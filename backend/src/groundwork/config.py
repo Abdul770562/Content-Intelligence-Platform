@@ -30,6 +30,15 @@ class ModelSettings(BaseModel):
         return value.rstrip("/")
 
 
+class SpeechSettings(BaseModel):
+    """The speech model is only loaded from this computer, never downloaded."""
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str = "base"
+    max_seconds: int = Field(default=900, ge=1)
+
+
 class Limits(BaseModel):
     """Enforced by the runner, outside the model."""
 

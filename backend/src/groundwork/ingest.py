@@ -14,6 +14,8 @@ import pypdfium2 as pdfium
 from docx.oxml.ns import qn
 from docx.table import Table
 
+from groundwork.sources import EvidenceKind
+
 MAX_FILE_BYTES = 20_000_000
 MAX_UNPACKED_BYTES = 200_000_000
 MAX_PDF_PAGES = 20
@@ -42,6 +44,9 @@ class Passage:
     end: int
     page: int | None = None
     paragraph: int | None = None
+    kind: EvidenceKind = "text"
+    start_seconds: float | None = None
+    end_seconds: float | None = None
 
 
 @dataclass

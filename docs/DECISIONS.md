@@ -154,6 +154,27 @@ Don't rewrite an accepted decision; add a new one that replaces it. Library comp
 **Why:** The model's answers to these cases changed from run to run, even at temperature 0, so only code gives a steady result ([evidence](../evals/verification/POST-GATE-B.md)).
 **Trade-off:** It knows a short list of English phrases. "Claims we can't support:" above a plain list isn't recognised.
 
+### D-025: The agent's model reads images; Whisper base hears recordings
+
+**Decision:** Qwen3.5 4B reads visible text and describes each image once, when it is added. The two are stored as different kinds of evidence, and a description alone never supports a fact. faster-whisper `base` transcribes English speech on the CPU. Settles U-04. There is no `inspect_image` tool.
+**Alternatives:** Tesseract, alone or as a cross-check; the `small` speech model; letting the agent question an image during a run.
+**Why:** On five sample images Qwen's text had no error that we could see. Tesseract scrambled the chart and the infographic and invented characters in a photo without text. The agent didn't need to ask further questions in the trials ([results](TECH_STACK.md#other-checks)).
+**Trade-off:** Five clean images are a small sample. A misread word looks like any other evidence, so the author sees the original beside it. The audio decoding is our own, because faster-whisper's doesn't work with the installed PyAV.
+
+### D-026: Three wording rules from the first real files
+
+**Decision:** Code no longer accepts (1) one end of a range, or a figure that the next passage says another report puts differently, (2) a claim that the source only supposes ("would be wrong if the class had 8 pupils"), or (3) a named person as the speaker of a source that only says "I". Each rule can only make a result stricter.
+**Alternatives:** Prompt changes, which would need a new evaluation of the judge.
+**Why:** The judge accepted all of these on the owner's images and recording.
+**Trade-off:** They know a few English patterns. Replaying 1,260 recorded Gate B answers changed no result, so the rules neither helped nor hurt there. A sentence that gives both disputed figures can still be flagged.
+
+### D-027: Three more wording rules and one false conflict less
+
+**Decision:** Code no longer accepts a sentence that (1) adds a rate, such as "per week", (2) turns "we shouldn't assume that it was X" into "it wasn't X", or (3) says that one thing "alone" did something when the source says it of another. Code also stops one wrong flag: in "fell from 80 to 50 minutes", the 80 no longer disputes a second later figure in a sentence that gives the 50.
+**Alternatives:** Prompt changes, as in D-026.
+**Why:** In the first drafts about the owner's files, the judge accepted the first three every time, and the number check caused two wrong conflicts. The last change removes a flag that code had added by mistake. It never turns a model's objection into support, and a starting figure that the source doesn't have is still flagged.
+**Trade-off:** Again a few English patterns: "the AI caused it", without "alone", depends on the judge. Replaying the recorded Gate A and Gate B answers changed no result.
+
 ## Unresolved
 
 None of these may be settled by preference alone.
@@ -161,8 +182,7 @@ None of these may be settled by preference alone.
 | ID | Question | Candidates | Settled by | When |
 |---|---|---|---|---|
 | U-03 | Separate verification model? | Same model; a second local model | Development recall and precision, and the time cost of switching models | Day 5 |
-| U-04 | Reading images | Vision model, Tesseract, or both | Accuracy on sample images | Days 2 and 7 |
-| U-06 | Speech model size | faster-whisper `base`, already on the laptop; `small` only if needed | Names, numbers and timestamps on a real recording | Day 7 |
+| U-06 | Speech model size | faster-whisper `base`, already on the laptop; `small` only if needed | Names, numbers and timestamps on a real recording. First recording: numbers right, 4.8% of words wrong ([result](TECH_STACK.md#other-checks)); names untested | With a recording that has names |
 | U-07 | Agent limits and context size | Starting values in [ARCHITECTURE.md](ARCHITECTURE.md#limits) | Development tasks | Days 6 and 10 |
 | U-09 | How evidence search combines keyword and similarity results | Keyword only, or merged ranking | Whether the right evidence is found on development data | Days 3-5 |
 | U-10 | Input limits | Values in [PRODUCT_SPEC.md](PRODUCT_SPEC.md#input-limits) | Processing time and quality | Day 7 |

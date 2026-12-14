@@ -3,8 +3,8 @@
 The single source of truth for project status. Other documents describe plans, not progress.
 
 **Last updated:** 2026-12-14
-**Phase:** implementation, ahead of schedule: Days 1, 3, 4 and 8 finished, most of Days 5, 6 and 9
-**State:** The complete text and document workflow runs in the browser: add sources, run the agent, watch its steps, read the checked draft and its evidence, save edits that are checked again, and confirm or reject flagged claims. Drafts are measured against word limits set per run. The agent revises flagged sentences within limits. Images and audio are missing. The verifier is frozen again after one added rule (D-024). Gate A last passed 24 of 24. Most raw evaluation reports and the second AI model's label file are kept on the owner's computer, not in Git, so links to them don't open on GitHub.
+**Phase:** implementation, ahead of schedule: Days 1 to 4, 7 and 8 finished, most of Days 5, 6 and 9
+**State:** The complete workflow runs in the browser for text, documents, images and recordings: add sources, run the agent, watch its steps, read the checked draft and its evidence, save edits that are checked again, and confirm or reject flagged claims. Drafts are measured against word limits set per run. The agent revises flagged sentences within limits. Images and speech are tested on only five images and one 74-second recording. The verifier is frozen again after the rules in D-024, D-026 and D-027. Gate A last passed 24 of 24, with the current code. Most raw evaluation reports and the second AI model's label file are kept on the owner's computer, not in Git, so links to them don't open on GitHub.
 
 ## Completed
 
@@ -19,21 +19,21 @@ Day 1 is the calendar day the owner authorizes implementation. Details: [ROADMAP
 | Day | Goal | Status |
 |---|---|---|
 | 1 | Project setup, agent loop and model benchmark (**Gate A**) | Done 2026-12-13; gate passed |
-| 2 | Image and speech checks, start of ingestion | Ingestion done; speech tried on synthetic audio; images waiting for samples |
+| 2 | Image and speech checks, start of ingestion | Done 2026-12-14, with the samples tested on Day 7 |
 | 3 | Text, PDF and DOCX ingestion; evidence search | Done 2026-12-13, keyword search only |
 | 4 | Agent researches and drafts | Done 2026-12-13 |
 | 5 | Claim verification and first-person protection | Built and evaluated 2026-12-13; meets its targets on unchecked labels |
 | 6 | Agent revises; limits and permissions (**Gate B**) | Built 2026-12-13; **Gate B inconclusive**: failed twice, then met all six criteria; the owner's label check is missing. The owner accepted the documented limits for the MVP on 2026-12-13 ([results](evals/verification/gate_b/RESULTS-3.md)) |
-| 7 | Audio and images | Not started |
+| 7 | Audio and images | Done 2026-12-14 with the owner's files ([results](docs/TECH_STACK.md#other-checks)). Development statements for both aren't labelled |
 | 8 | Interface: sources, live agent activity, draft | Done 2026-12-13 |
-| 9 | Interface: review workflow (**Gate C**), then feature freeze | Review workflow done 2026-12-13 for text and documents; **Gate C open**: it needs images and audio |
+| 9 | Interface: review workflow (**Gate C**), then feature freeze | Review workflow done 2026-12-13 for text and documents, and 2026-12-14 for images and audio; **Gate C open**: not assessed yet |
 | 10 | Development evaluation and fixes | Not started |
 | 11 | Final evaluation and report | Not started |
 | 12 | Clean-install test, README and demo | Not started |
 
 ## Must-have features
 
-Built for text and documents: M1, M4 to M12. PDF and DOCX evidence opens as text with its page or paragraph, not as a picture of the page. Verification awaits the owner's label check in Gate B. Partly built: M13, whose final evaluation is planned for Day 11. Not started: M2 and M3. Definitions: [PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md#must-have).
+Built: M1 to M12. PDF and DOCX evidence opens as text with its page or paragraph, not as a picture of the page. Verification awaits the owner's label check in Gate B. Partly built: M13, whose final evaluation is planned for Day 11. Definitions: [PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md#must-have).
 
 ## Blockers: needed from the owner
 
@@ -47,7 +47,7 @@ Built for text and documents: M1, M4 to M12. PDF and DOCX evidence opens as text
 
 ## Next action
 
-Day 7: images and audio, which need the samples below.
+The owner tries images and the recording in the browser, then assess Gate C and prepare the Day 10 development evaluation.
 
 ### Manual PDF test, 2026-12-13
 
@@ -67,11 +67,11 @@ One run by the owner in the browser, with a fictional two-page PDF marked *mine*
 - **40% and 500 users:** fixed by D-024; both are now unsupported. Extraction and retrieval were right. The judge quoted the claim that the PDF takes back as support, and code accepted that.
 - **30 and 36 hours:** not changed. Either figure alone is flagged as conflicting. Only sentences that report both are accepted, as D-020 and the judge's prompt intend. The owner confirmed this.
 
-Waiting for the owner: the labels in `evals/verification/gate_b/owner-labels-3.csv` (a partial check, starting with the disagreements in the [cross-review](evals/verification/gate_b/CROSS-REVIEW-3.md), is already useful); five sample images and a real five-minute recording, both safe to publish.
+Waiting for the owner: the labels in `evals/verification/gate_b/owner-labels-3.csv` (a partial check, starting with the disagreements in the [cross-review](evals/verification/gate_b/CROSS-REVIEW-3.md), is already useful); whether the five images and the recording may be published, or which files to use for the published evaluation instead.
 
 ## Open questions
 
-Six technical questions are unresolved. They are listed with their deciding tests in [DECISIONS.md](docs/DECISIONS.md#unresolved).
+Five technical questions are unresolved. They are listed with their deciding tests in [DECISIONS.md](docs/DECISIONS.md#unresolved).
 
 ## Session log
 
@@ -90,3 +90,5 @@ Six technical questions are unresolved. They are listed with their deciding test
 | 2026-12-13 | Built the interface for the whole text and document workflow, with nine browser tests (D-023). One live trial with the real model: 12 steps, 119 seconds. In that trial the checker accepted one added sentence that chose one of two disagreeing figures ("140 visitors", where the author's notes say about 200) |
 | 2026-12-13 | The owner tested the PDF workflow by hand in the browser; results are under [Next action](#manual-pdf-test-2026-12-13). Documents checked against the code, with small corrections. No code changed |
 | 2026-12-14 | Traced the three manual-test failures with the real model; added one rule for claims that a source takes back (D-024), with 33 tests. All backend and evaluation tests pass. Gate A repeated, 24 of 24. Gate B unchanged. Added the two reports that the tests read to Git |
+| 2026-12-14 | Added images and recordings from upload to evidence (D-025), tested with the owner's five images and one recording, including six agent runs. Added three stricter wording rules (D-026). 483 backend and evaluation tests and 10 browser tests pass. Gate A repeated, 24 of 24. One run during which the laptop slept ended at its time limit, and later runs worked |
+| 2026-12-14 | Compared the transcript with the owner's script: 4.76% of words wrong. Fixed five wrong verification results from the agent runs (D-027), each with tests. 508 backend and evaluation tests and 10 browser tests pass. Gate A repeated, 24 of 24. |

@@ -2,7 +2,10 @@ import { type DragEvent, type FormEvent, useRef, useState } from "react";
 import { api, message } from "./api";
 import type { Ownership, Source } from "./types";
 
-const TYPES = [".pdf", ".docx", ".txt", ".md"];
+const DOCUMENTS = [".pdf", ".docx", ".txt", ".md"];
+const IMAGES = [".png", ".jpg", ".jpeg", ".webp"];
+const RECORDINGS = [".mp3", ".m4a", ".mp4", ".wav", ".ogg"];
+const TYPES = [...DOCUMENTS, ...IMAGES, ...RECORDINGS];
 const MAX_MB = 20;
 
 export function AddSource({
@@ -101,7 +104,10 @@ export function AddSource({
           <strong>
             {files.length ? files.map((f) => f.name).join(", ") : "Choose files or drop them here"}
           </strong>
-          <span className="quiet">PDF with selectable text, Word, TXT or MD, up to {MAX_MB} MB</span>
+          <span className="quiet">
+            PDF with selectable text, Word, TXT or MD; PNG, JPG or WEBP images; English recordings
+            up to 15 minutes (MP3, M4A, WAV). At most {MAX_MB} MB each.
+          </span>
         </label>
       ) : (
         <>
@@ -122,7 +128,7 @@ export function AddSource({
       )}
 
       <fieldset className="ownership">
-        <legend>Who wrote it?</legend>
+        <legend>Who wrote or said it?</legend>
         {(
           [
             ["mine", "I did", "Can back up what you say about yourself."],
@@ -144,8 +150,13 @@ export function AddSource({
       </fieldset>
 
       <button className="button" disabled={!filled || !ownership || busy}>
-        {busy ? "Adding…" : "Add source"}
+        {busy ? "Reading…" : "Add source"}
       </button>
+      {busy && way === "file" && (
+        <p className="quiet" role="status">
+          Images and recordings are read by a model on this computer, which can take a minute.
+        </p>
+      )}
       {notes.map((note) => (
         <p key={note.text} className={note.bad ? "notice bad" : "quiet"} role={note.bad ? "alert" : "status"}>
           {note.text}

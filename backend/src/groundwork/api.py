@@ -7,7 +7,7 @@ from urllib.parse import urlparse
 
 from fastapi import APIRouter, FastAPI, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy.exc import NoResultFound
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -28,6 +28,7 @@ from groundwork.config import LINKEDIN_POST, WordLimits
 from groundwork.db import Conflict, Database, DraftEdit
 from groundwork.ingest import MAX_CHARS, MAX_FILE_BYTES, IngestError
 from groundwork.llm import ChatModel
+from groundwork.media import MEDIA_TYPES, MediaReader
 from groundwork.service import Worker
 from groundwork.sources import EvidenceUnit, Ownership, Source
 from groundwork.verify import Judge
@@ -149,13 +150,16 @@ async def add_file(
     ownership: Ownership,
     title: Annotated[Title | None, Query()] = None,
 ) -> Source:
-    """Add a PDF, DOCX, TXT or MD file. The request body is the file itself."""
+    """Add a document, an image or a recording. The request body is the file itself."""
     data = bytearray()
     async for chunk in request.stream():
         data += chunk
         if len(data) > MAX_FILE_BYTES:
             raise HTTPException(413, f"The file is larger than {MAX_FILE_BYTES // 1_000_000} MB.")
-    return await run_in_threadpool(_db(request).add_file, bytes(data), name, ownership, title)
+    media = request.app.state.media
+    return await run_in_threadpool(
+        _db(request).add_file, bytes(data), name, ownership, title, media
+    )
 
 
 @router.post("/sources/text", status_code=201)
@@ -177,6 +181,17 @@ def get_source(request: Request, source_id: str) -> SourceDetail:
     except (ValueError, IndexError) as error:
         raise HTTPException(404, "There is no such source.") from error
     return SourceDetail(**source.model_dump(), evidence=db.evidence([source_id]))
+
+
+@router.get("/sources/{source_id}/file")
+def get_source_file(request: Request, source_id: str) -> FileResponse:
+    """The original image or recording, so that the author can compare it with its passages."""
+    source = get_source(request, source_id)
+    path = _db(request).file_path(source)
+    if not path or path.suffix not in MEDIA_TYPES or not path.is_file():
+        raise HTTPException(404, "This source has no image or recording.")
+    headers = {"X-Content-Type-Options": "nosniff"}
+    return FileResponse(path, media_type=MEDIA_TYPES[path.suffix], headers=headers)
 
 
 # --- runs
@@ -312,6 +327,7 @@ def create_app(
     model: ChatModel,
     judge: Judge,
     model_problem: Callable[[], str | None] = lambda: None,
+    media: MediaReader | None = None,
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -324,6 +340,7 @@ def create_app(
     app.state.db = db
     app.state.worker = Worker(db, model, judge)
     app.state.model_problem = model_problem
+    app.state.media = media
     app.include_router(router)
 
     # There is no login, so a web page open in the same browser must not be able to use the API.

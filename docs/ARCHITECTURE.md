@@ -1,6 +1,6 @@
 # Architecture
 
-The design for the MVP. Built so far: text, PDF and DOCX ingestion, SQLite storage, the agent loop with six tools, verification, revision, author decisions, length limits, the HTTP API and the interface for these. The rest is planned ([status](../progress.md)). Items marked **unresolved** are tracked in [DECISIONS.md](DECISIONS.md#unresolved).
+The design for the MVP. Built so far: text, PDF, DOCX, image and audio ingestion, SQLite storage, the agent loop with six tools, verification, revision, author decisions, length limits, the HTTP API and the interface for these. The rest is planned ([status](../progress.md)). Items marked **unresolved** are tracked in [DECISIONS.md](DECISIONS.md#unresolved).
 
 ## Overview
 
@@ -38,10 +38,20 @@ Runs once when a source is added, before any agent run.
 | Text | Split by paragraph | Character range |
 | PDF | Extract selectable text | Page and character range |
 | DOCX | Extract paragraphs | Paragraph number |
-| Audio | Speech recognition with timestamps | Start and end time |
-| Image | Read visible text and write a description, stored separately | Image |
+| Audio | Speech recognition in English with timestamps | Start and end time |
+| Image | Read visible text and write a description, stored separately | The whole image |
 
 Every input becomes **evidence units** of one to a few sentences, each with an ID, a location and the source's ownership (*mine* or *someone else's*). Everything after this works the same way for all file types.
+
+Units from images and recordings also carry a kind, which the agent and the author see ([D-025](DECISIONS.md#d-025-the-agents-model-reads-images-whisper-base-hears-recordings)):
+
+| Kind | Content | Can support a fact alone? |
+|---|---|---|
+| `visible_text` | Words read from an image | Yes |
+| `speech` | Words heard in a recording | Yes |
+| `ai_description` | What the model says an image shows, and label and value pairs it read from a chart | No: the sentence needs the author's confirmation |
+
+The model is told not to name people, jobs or feelings. Code drops descriptions with digits, and label and value pairs that aren't both in the visible text. A unit says what a source contains, not that it is true. The file's content must match its type, and nothing in a file can open another file or address.
 
 ## The agent
 
@@ -70,7 +80,6 @@ The model picks every action from the current state. It can search several times
 | `list_sources` | Titles, types, ownership and length of this run's sources | No |
 | `search_evidence` | Find evidence units, optionally by source or ownership | No |
 | `read_source` | Read around a location for context | No |
-| `inspect_image` (planned) | Ask a specific question about one image | Adds evidence marked as AI-described |
 | `save_draft` | Save the whole draft with types and evidence IDs, and return each sentence's check | This run's draft only |
 | `revise_sentence` | Replace or remove one sentence, and return its new check | This run's draft only |
 | `finish` | End with a summary and any gaps found | Ends the run |
@@ -135,7 +144,7 @@ Code checks every sentence when the agent saves or revises it, and again makes s
 4. **Check the judge in code.** Copied words must really be in that passage, or the finding is dropped. A claim that the source only mentions and then takes back, such as "500 users. Not established.", doesn't count as support ([D-024](DECISIONS.md#d-024-a-claim-that-its-source-takes-back-isnt-support)).
 5. **Look again where it's doubtful.** If the judge finds no contradiction but says the sentence claims more than its support, the model compares the two twice more. Only if both answers find nothing but other wording does the sentence go on to the checks below. The same happens if the judge accepts a sentence that lacks a condition or caveat from the source ([D-022](DECISIONS.md#d-022-a-second-look-before-a-flag)).
 6. **Surface conflicts.** Any contradiction flags the sentence, even when other passages support it.
-7. **Compare in code.** Every number and direct quotation must be in the supporting passages. A passage that gives another number for the same thing counts against the sentence. A sentence that loses a word of doubt, such as "may", isn't supported.
+7. **Compare in code.** Every number and direct quotation must be in the supporting passages. One end of a range such as "30–36" isn't enough, and a figure that the next passage says another report puts differently is conflicting ([D-026](DECISIONS.md#d-026-three-wording-rules-from-the-first-real-files)). A passage that gives another number for the same thing counts against the sentence. A sentence that loses a word of doubt, such as "may", or states what the source only supposes ("if the class had 8 pupils"), isn't supported. Nor is one that names a person whom the source only calls "I", adds a rate such as "per week", denies what the source leaves open, or says "alone" about something else ([D-027](DECISIONS.md#d-027-three-more-wording-rules-and-one-false-conflict-less)).
 8. **Apply the ownership rule.** A sentence with first-person wording needs support from a *mine* source. No label from a model can exempt it.
 
 A sentence is left unchecked only if the agent and the judge both call it an opinion or similar, and code finds no number, quotation or first-person wording in it. If the judge fails twice or time runs out, the sentence is unsupported.
@@ -206,6 +215,7 @@ Original files are kept next to the database under generated names, in `data/`, 
 | `GET /health` | Report whether the local model is ready |
 | `POST /sources/file`, `POST /sources/text` | Add a file (the request body is the file) or pasted text |
 | `GET /sources`, `GET /sources/{id}` | List sources; read one with its passages and locations |
+| `GET /sources/{id}/file` | The original image or recording. Other file types are refused |
 | `POST /runs`, `GET /runs/{id}` | Start a run, optionally with `word_limits`; read its progress and outcome |
 | `GET /runs/{id}/steps` | Read the trace, optionally only steps after a given one |
 | `GET /runs/{id}/revisions` | Read every change by the agent or the author |
@@ -243,7 +253,7 @@ Ingestion and agent runs use one background thread, one job at a time, with prog
 ```text
 backend/
   src/groundwork/
-    agent/  prompts/  api.py  service.py  db.py  ingest.py  evidence.py  verify.py  textcheck.py  llm.py  config.py
+    agent/  prompts/  api.py  service.py  db.py  ingest.py  media.py  evidence.py  verify.py  textcheck.py  llm.py  config.py
   tests/
 frontend/         src/  e2e/
 evals/            gate_a/  verification/  reports/

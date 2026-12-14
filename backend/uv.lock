@@ -160,9 +160,11 @@ name = "groundwork"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "av" },
     { name = "fastapi" },
     { name = "faster-whisper" },
     { name = "httpx" },
+    { name = "numpy" },
     { name = "pydantic" },
     { name = "pypdfium2" },
     { name = "python-docx" },
@@ -178,9 +180,11 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "av" },
     { name = "fastapi" },
     { name = "faster-whisper", specifier = ">=1.2.1" },
     { name = "httpx" },
+    { name = "numpy" },
     { name = "pydantic" },
     { name = "pypdfium2", specifier = ">=5.15.2" },
     { name = "python-docx", specifier = ">=1.2.0" },

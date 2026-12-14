@@ -38,7 +38,11 @@ class ChatModel(Protocol):
 
 class JsonModel(Protocol):
     def ask_json[T: BaseModel](
-        self, messages: list[dict[str, Any]], schema: type[T], timeout_s: float
+        self,
+        messages: list[dict[str, Any]],
+        schema: type[T],
+        timeout_s: float,
+        max_tokens: int = 1_024,
     ) -> T: ...
 
 
@@ -82,7 +86,11 @@ class OllamaModel:
         )
 
     def ask_json[T: BaseModel](
-        self, messages: list[dict[str, Any]], schema: type[T], timeout_s: float
+        self,
+        messages: list[dict[str, Any]],
+        schema: type[T],
+        timeout_s: float,
+        max_tokens: int = 1_024,
     ) -> T:
         """Ask for an answer in a fixed format, as repeatably as the model allows.
 
@@ -90,7 +98,7 @@ class OllamaModel:
         """
         schema_json = inline_refs(schema.model_json_schema())
         request = {"messages": messages, "format": schema_json, "think": False}
-        body = self._post(request, {"temperature": 0.0, "num_predict": 1_024}, timeout_s)
+        body = self._post(request, {"temperature": 0.0, "num_predict": max_tokens}, timeout_s)
         try:
             return schema.model_validate_json(body["message"].get("content") or "")
         except ValidationError as error:

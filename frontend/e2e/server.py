@@ -15,8 +15,10 @@ from fastapi.staticfiles import StaticFiles
 
 from groundwork.__main__ import INTERFACE
 from groundwork.api import create_app
+from groundwork.config import SpeechSettings
 from groundwork.db import Database
 from groundwork.llm import ModelError, ModelReply, ToolCall
+from groundwork.media import MediaReader, Word
 from groundwork.verify import Finding, Judgement
 
 
@@ -67,6 +69,18 @@ class Model:
             )
         return script[min(turn, len(script) - 1)]
 
+    def ask_json(self, messages, schema, timeout_s, max_tokens):
+        return schema(
+            visible_text=["The tent seats 90 people."],
+            labelled_values=[],
+            description=["A white tent on grass."],
+        )
+
+
+def transcribe(sound):
+    words = "We met at noon. I painted the sign myself.".split()
+    return "en", [Word(f" {w}", n / 4, n / 4 + 0.2) for n, w in enumerate(words)]
+
 
 def judge(text, passages, timeout_s):
     time.sleep(0.3)
@@ -84,6 +98,9 @@ def judge(text, passages, timeout_s):
             verdict=verdict,
         )
 
+    for word in ("seats", "grass", "painted"):
+        if word in text:
+            return answer("fully_stated", [i for i, t in by_id.items() if word in t])
     if "40 stalls" in text:
         return answer("fully_stated", ["S1-1"])
     if "safer" in text:
@@ -100,7 +117,8 @@ def judge(text, passages, timeout_s):
 def main() -> None:
     model = Model()
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-        app = create_app(Database(Path(folder)), model, judge)
+        media = MediaReader(model, SpeechSettings(), transcribe)
+        app = create_app(Database(Path(folder)), model, judge, media=media)
         app.mount("/", StaticFiles(directory=INTERFACE, html=True), name="interface")
         uvicorn.run(app, host="127.0.0.1", port=int(sys.argv[1]), log_level="warning")
 

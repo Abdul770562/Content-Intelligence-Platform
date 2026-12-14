@@ -36,6 +36,7 @@ from groundwork.agent.records import (
     outcome,
 )
 from groundwork.ingest import Extracted, IngestError, extract, extract_text, sha256
+from groundwork.media import MediaReader
 from groundwork.sources import EvidenceUnit, Ownership, Source
 
 SCHEMA_VERSION = 2  # 2: word limits and author decisions
@@ -245,13 +246,27 @@ class Database:
     # --- sources
 
     def add_file(
-        self, data: bytes, file_name: str, ownership: Ownership, title: str | None = None
+        self,
+        data: bytes,
+        file_name: str,
+        ownership: Ownership,
+        title: str | None = None,
+        media: MediaReader | None = None,
     ) -> Source:
-        """Read a file and store it with its passages. Raises IngestError, storing nothing."""
+        """Read a file and store it with its passages. Raises IngestError, storing nothing.
+
+        Images and recordings need `media`, which holds the models that read them.
+        """
         name = re.split(r"[\\/]", file_name)[-1]
         with self._adding:
-            extracted = extract(data, name)
-            source = self._add(extracted, sha256(data), ownership, title or Path(name).stem, name)
+            digest = sha256(data)
+            if media and media.reads(name):
+                if old := self._existing(digest, ownership):  # reading takes a while
+                    return old
+                extracted = media.read(data, name)
+            else:
+                extracted = extract(data, name)
+            source = self._add(extracted, digest, ownership, title or Path(name).stem, name)
             if path := self.file_path(source):
                 path.write_bytes(data)
         return source
@@ -267,6 +282,13 @@ class Database:
             return None
         return self.files / f"{source.sha256}{Path(source.file_name).suffix.lower()}"
 
+    def _existing(self, digest: str, ownership: Ownership) -> Source | None:
+        with Session(self.engine) as session:
+            old = session.scalar(select(SourceRow).where(SourceRow.sha256 == digest))
+            if old and old.ownership != ownership:
+                raise IngestError(f"Already added as {old.title!r} with other ownership.")
+            return _source(old) if old else None
+
     def _add(
         self,
         extracted: Extracted,
@@ -276,11 +298,9 @@ class Database:
         file_name: str | None,
     ) -> Source:
         """Adding the same content again returns the source that already exists."""
+        if old := self._existing(digest, ownership):
+            return old
         with Session(self.engine) as session, session.begin():
-            if old := session.scalar(select(SourceRow).where(SourceRow.sha256 == digest)):
-                if old.ownership != ownership:
-                    raise IngestError(f"Already added as {old.title!r} with other ownership.")
-                return _source(old)
             row = SourceRow(
                 title=title,
                 kind=extracted.kind,
@@ -298,11 +318,13 @@ class Database:
                     source_id=row.id,
                     position=position,
                     text=p.text,
-                    kind="text",
+                    kind=p.kind,
                     page=p.page,
                     paragraph=p.paragraph,
                     char_start=p.start,
                     char_end=p.end,
+                    start_seconds=p.start_seconds,
+                    end_seconds=p.end_seconds,
                 )
                 for position, p in enumerate(extracted.passages, start=1)
             )

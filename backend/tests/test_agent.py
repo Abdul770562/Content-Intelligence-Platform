@@ -171,6 +171,11 @@ def test_only_these_tools_exist(store):
     ]
 
 
+def test_quotation_marks_escaped_twice_are_repaired(store):
+    record, _ = run(store, SEARCH, call("save_draft", sentences=[sentence('A \\"B\\" C.')]), DONE)
+    assert record.draft[0].text == 'A "B" C.'
+
+
 def test_unretrieved_evidence_is_refused(store):
     record, _ = run(store, SAVE, SEARCH, SAVE, DONE)
     assert [s.status for s in record.steps] == ["refused", "ok", "ok", "ok"]

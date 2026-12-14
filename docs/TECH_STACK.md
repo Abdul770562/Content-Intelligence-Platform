@@ -32,9 +32,9 @@ Planned technology for the MVP. The agent model and runtime have been [benchmark
 | Agent loop | Hand-written loop | Decided ([D-016](DECISIONS.md#d-016-hand-written-agent-loop)) |
 | Agent and writing model | Qwen3.5 4B | Decided ([D-017](DECISIONS.md#d-017-qwen35-4b-on-ollama-with-built-in-tool-calling)) |
 | Verification model | The same model, or a second one | Unresolved (U-03) |
-| Reading images | Qwen3.5 vision, Tesseract for visible text, or both | Unresolved (U-04) |
+| Reading images | Qwen3.5 4B, the same model | Decided ([D-025](DECISIONS.md#d-025-the-agents-model-reads-images-whisper-base-hears-recordings)) |
 | Model runtime | Ollama 0.40.22, started with `scripts/start-ollama.ps1` | Decided (D-017) |
-| Speech recognition | faster-whisper, `base` model first, on the CPU | Unresolved (U-06) |
+| Speech recognition | faster-whisper, `base` model, on the CPU | In use; size not settled (U-06) |
 | Embeddings | bge-small-en-v1.5 through fastembed, on the CPU | Proposed; not built or tested, search uses keywords only |
 | Similarity search | NumPy | Proposed |
 
@@ -153,8 +153,12 @@ In the Gate A drafts, 2 of 33 sentences were flagged. Both were correct: a calcu
 
 | Test | When | Pass when |
 |---|---|---|
-| Images | Day 7 | Visible text is read correctly on 5 sample images |
-| Speech | Day 7, real recording | 5 minutes of audio transcribes in under 5 minutes, with usable timestamps |
+| Images | 2026-12-14, 5 samples | Visible text is read correctly on 5 sample images. **Met**, judged by eye; also on copies at a half and a third of the size |
+| Speech | 2026-12-14, one real recording | 5 minutes of audio transcribes in under 5 minutes, with usable timestamps. **Partly tested**: 74 seconds took about 5 seconds |
+
+The samples are the owner's and aren't in Git: an article screenshot, a bar chart, an infographic, a photo and a scanned report page, plus one voice recording. Reading an image took 2 to 5 seconds. Compared with its 189-word script, ignoring punctuation and capitals, the transcript has a word error rate of **4.76%**: 4 substitutions, 5 insertions and no deletions. It is 2.60% if "isn't" and "is not" count as the same. All figures, negations, words of doubt and first-person statements are there. Two sentences read wrongly: one is joined to the next, and one has "it" for "that". This is one speaker and one clear recording without names.
+
+With all six files, 17 of 17 hand-written test sentences were judged as expected in three different orders. These sentences were also used to write the rules in D-026, so this isn't an independent result. In six agent runs, the agent used both images and the recording, declined to write about the people in the photo, and when the objective asked for an overstated claim, gave it only as the study's claim with its limits, or left it out. Of 24 final sentences, three marked supported weren't exact (an added rate, a doubt turned into a denial, a swapped cause), and two correct ones were flagged as conflicting. D-027 fixes these five.
 
 A first speech trial used two synthetic Windows voices reading a 425-word script, not a person. The cached `base` model ran about 20 times faster than real time on the CPU with 0.5 GB of RAM. All names and numbers were right on clean audio; with heavy added noise, one of two recordings lost a name and a number. `small` wasn't downloaded or compared.
 

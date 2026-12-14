@@ -23,7 +23,6 @@ Licences and sizes were read from official pages on 2026-12-13 unless noted. Che
 |---|---|---|---|
 | Model runtime | [Ollama](https://docs.ollama.com/windows) 0.40.22, standalone zip | 1.8 GB; at least 4 GB of space | [MIT](https://github.com/ollama/ollama) |
 | Text, tools and images | Qwen3.5 4B, with two fallbacks | 3.3 GB; fallbacks 6.6 and 6.0 GB ([comparison](TECH_STACK.md#model-candidates)) | Apache-2.0 |
-| Visible text in images | Tesseract | Already installed | [Apache-2.0](https://github.com/tesseract-ocr/tesseract) |
 | Speech | [faster-whisper](https://pypi.org/project/faster-whisper/) `base` first; `small` only with the owner's approval | `base` is already on the laptop; `small` 0.49 GB | MIT |
 | Embeddings | [bge-small-en-v1.5](https://qdrant.github.io/fastembed/examples/Supported_Models/) with fastembed | 67 MB (read 2026-12-12) | MIT; fastembed is Apache-2.0 |
 | PDF | [pypdfium2](https://pypi.org/project/pypdfium2/) | Not checked | BSD-3-Clause and Apache-2.0 |

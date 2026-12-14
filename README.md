@@ -2,7 +2,7 @@
 
 Turn your own notes, documents, images and recordings into publishable content, without invented facts or made-up personal experiences.
 
-> **Status: early development.** The agent reads text, PDF and DOCX files, drafts a post, has each sentence checked and revises what fails. You can edit the result and confirm personal claims. This works in the browser on your own computer, and the agent passed its first [benchmark](docs/TECH_STACK.md#gate-a-result). Images and audio aren't supported yet. **Checking still makes mistakes:** in the latest [evaluation](evals/verification/gate_b/RESULTS-3.md) it caught 75 of 78 problem statements and wrongly flagged 14 of 96 correct ones. Those labels haven't been independently checked yet. A flag means "please review", not "this is false", and a sentence without a flag can still be wrong. The next two sections describe the intended product. Current state: [progress.md](progress.md).
+> **Status: early development.** The agent reads text, PDF and DOCX files, images and English recordings, drafts a post, has each sentence checked and revises what fails. You can edit the result and confirm personal claims. This works in the browser on your own computer, and the agent passed its first [benchmark](docs/TECH_STACK.md#gate-a-result). Images and audio are new and tested on only five images and one short recording; the original is shown or played beside each passage so that you can compare. **Checking still makes mistakes:** in the latest [evaluation](evals/verification/gate_b/RESULTS-3.md) it caught 75 of 78 problem statements and wrongly flagged 14 of 96 correct ones. Those labels haven't been independently checked yet. A flag means "please review", not "this is false", and a sentence without a flag can still be wrong. The next two sections describe the intended product. Current state: [progress.md](progress.md).
 
 ## The problem
 
@@ -35,9 +35,11 @@ Not in the MVP: video, publishing to social networks, scheduling, analytics, acc
 
 ## Planned technology
 
-Python and FastAPI, with React, TypeScript and Vite for the interface. Open-source models run on your own computer, with no paid services. The agent is a small hand-written loop using Qwen3.5 4B through Ollama. Other models will be chosen after tests.
+Python and FastAPI, with React, TypeScript and Vite for the interface. Open-source models run on your own computer, with no paid services. The agent is a small hand-written loop using Qwen3.5 4B through Ollama. It also reads images. faster-whisper turns recordings into text.
 
 ## Run it
+
+Recordings also need the faster-whisper `base` model in the local Hugging Face cache; Groundwork never downloads it.
 
 Needs Windows, [uv](https://docs.astral.sh/uv/), Node.js, and an NVIDIA GPU with Ollama and `qwen3.5:4b`. `start-ollama.ps1` expects the Ollama standalone zip extracted to `%LOCALAPPDATA%\Groundwork\ollama`.
 
@@ -50,7 +52,7 @@ powershell -ExecutionPolicy Bypass -File scripts/start-ollama.ps1   # in a secon
 uv run --project backend python -m groundwork
 ```
 
-Then open http://127.0.0.1:8000. Add your notes, say what the post should be about and start a draft; it takes a few minutes. Click any sentence to see the evidence behind its result.
+Then open http://127.0.0.1:8000. Add your notes, files, images or recordings (up to 15 minutes), say what the post should be about and start a draft; it takes a few minutes. Click any sentence to see the evidence behind its result.
 
 ## Development
 

@@ -28,9 +28,12 @@ from groundwork.llm import JsonModel, ModelError, ModelTimeout
 from groundwork.sources import EvidenceUnit
 from groundwork.textcheck import (
     TIME_WORDS,
+    added_rate,
     amounts,
     denies_proof,
+    denies_what_is_unknown,
     drops_subject,
+    earlier_figures,
     is_first_person,
     is_remark,
     is_taken_back,
@@ -39,13 +42,17 @@ from groundwork.textcheck import (
     lost_limit,
     normalise,
     numbers,
+    one_end,
+    other_thing_alone,
     quotations,
     relies_on,
     reports_doubt,
+    reports_other_figure,
     rounds,
     same_amount,
     stronger_words,
     takes_back,
+    wrong_speaker,
 )
 
 _PROMPTS = files("groundwork").joinpath("prompts")
@@ -415,6 +422,22 @@ def decide(
         if any(store.units[q.evidence_id].source_id not in sources for q in supporting):
             conflicting += [d for d in denials if d not in conflicting]
 
+    # "50-60 minutes" doesn't say 50 minutes.
+    ranges = {
+        q.evidence_id: found
+        for q in supporting
+        if (found := one_end(sentence.text, shown[q.evidence_id].text))
+    }
+    ranged = [q for q in supporting if q.evidence_id in ranges]
+    supporting = [q for q in supporting if q.evidence_id not in ranges]
+    # "It fell to 50 minutes. A later note suggests 60." disputes the first figure.
+    for quote in supporting:
+        own, after = _with_next(quote.evidence_id, store)
+        if reports_other_figure(sentence.text, own, after):
+            found = _next(quote.evidence_id, store)
+            if found and found.id not in {q.evidence_id for q in conflicting}:
+                conflicting.append(Quote(evidence_id=found.id, quote=found.text))
+
     if judgement.verdict == "contradicted" and not conflicting:
         # The model quoted the passage that says otherwise, but in the wrong list.
         conflicting, supporting = supporting, []
@@ -469,6 +492,11 @@ def decide(
     personal = first_person or (
         judgement.claim_type == "experience" and drops_subject(sentence.text)
     )
+    if ranged and not supporting:
+        status = "needs_confirmation" if personal else "unsupported"
+        limits = ranges[ranged[0].evidence_id]
+        supporting = ranged
+        return result(status, f'The source gives a range: "{limits}".')
     if not supporting:
         if personal:
             return result("needs_confirmation", "No source of yours supports this personal claim.")
@@ -491,7 +519,19 @@ def decide(
     if limit := lost_exception(sentence.text, [shown[q.evidence_id].text for q in usable]):
         return result("unsupported", f'The source makes an exception: it says "{limit}".')
 
-    evidence = " ".join(shown[q.evidence_id].text for q in usable)
+    quoted_sources = {shown[q.evidence_id].source_id for q in usable}
+    titles = " ".join(store.sources[i].title for i in quoted_sources)
+    if name := wrong_speaker(sentence.text, [shown[q.evidence_id].text for q in usable], titles):
+        return result("unsupported", f'The source says this as "I" and doesn\'t name {name}.')
+
+    texts = [shown[q.evidence_id].text for q in usable]
+    if unknown := denies_what_is_unknown(sentence.text, texts):
+        return result("unsupported", f'The source leaves this open: it says "{unknown}".')
+    if thing := other_thing_alone(sentence.text, texts):
+        return result("unsupported", f'The source says "alone" about something else: "{thing}".')
+    evidence = " ".join(texts)
+    if rate := added_rate(sentence.text, evidence):
+        return result("unsupported", f'The sources don\'t say "{rate}".')
     stated = numbers(evidence)
     missing = {
         n
@@ -528,6 +568,7 @@ def _other_amount(
         if mine.number in {a.number for a in same_thing} or not all(a.named for a in elsewhere):
             continue
         others = {a.number for a in same_thing} - {a.number for a in said}
+        others -= earlier_figures(text, shown[evidence_id].text)
         if elsewhere:
             others.discard("1")  # "one company in ten" gives ten, not one
         if others and not any(rounds(text, mine.number, n) for n in others):
@@ -560,24 +601,24 @@ def _real_quotes(findings: list[Finding], shown: dict[str, EvidenceUnit]) -> lis
     return list(kept.values())
 
 
+def _next(evidence_id: str, store: EvidenceStore) -> EvidenceUnit | None:
+    source_id = store.units[evidence_id].source_id
+    return store.units.get(f"{source_id}-{_position(evidence_id) + 1}")
+
+
 def _with_next(evidence_id: str, store: EvidenceStore) -> tuple[str, str]:
     """A passage's text and that of the passage after it in the same source."""
-    unit = store.units[evidence_id]
-    after = store.units.get(f"{unit.source_id}-{_position(evidence_id) + 1}")
-    return unit.text, after.text if after else ""
+    after = _next(evidence_id, store)
+    return store.units[evidence_id].text, after.text if after else ""
 
 
 def _denials(taken_back: list[Quote], store: EvidenceStore) -> list[Quote]:
     """The passages that take these claims back: the next one, or the claim's own."""
     found = []
     for quote in taken_back:
-        unit = store.units[quote.evidence_id]
-        _, after = _with_next(quote.evidence_id, store)
-        if takes_back(after):
-            next_id = f"{unit.source_id}-{_position(unit.id) + 1}"
-            found.append(Quote(evidence_id=next_id, quote=after))
-        else:
-            found.append(Quote(evidence_id=unit.id, quote=unit.text))
+        after = _next(quote.evidence_id, store)
+        unit = after if after and takes_back(after.text) else store.units[quote.evidence_id]
+        found.append(Quote(evidence_id=unit.id, quote=unit.text))
     return found
 
 

@@ -15,8 +15,11 @@ export interface Passage {
   source_id: string;
   position: number;
   text: string;
+  kind: "text" | "visible_text" | "ai_description" | "speech";
   page: number | null;
   paragraph: number | null;
+  start_seconds: number | null;
+  end_seconds: number | null;
 }
 
 export interface SourceDetail extends Source {
