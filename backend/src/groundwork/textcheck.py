@@ -324,6 +324,56 @@ def is_remark(sentence: str) -> bool:
     return bool(_REMARK.match(sentence) or _CAVEAT.search(normalise(sentence)))
 
 
+# "Not established." after a claim takes the claim back. "Not confirmed until May" and "Not
+# confirmed: the venue" are about something else, so the phrase must end there.
+_TAKEN_BACK = (
+    r"(?:(?:this|that|it)(?: \w+)? (?:(?:is|was|has) )?)?"
+    r"(?:(?:not|never|isn't|wasn't|hasn't)(?: yet)?(?: been)? "
+    r"(?:established|verified|confirmed|proven|proved|substantiated)|"
+    r"unverified|unconfirmed|unproven|unsubstantiated)(?=\s*(?:[.;,|)]|$))"
+)
+_OPENS_BY_TAKING_BACK = re.compile(r"[\s|(]*" + _TAKEN_BACK, re.IGNORECASE)
+_ENDS_BY_TAKING_BACK = re.compile(r"[.;|(]\s*" + _TAKEN_BACK, re.IGNORECASE)
+_NO_PROOF = re.compile(
+    r"\bnot (?:be )?(?:treated|taken|seen|read|regarded) as (?:\w+ )?(?:proof|evidence)\b",
+    re.IGNORECASE,
+)
+_SAYS_SO = re.compile(
+    r"\b(?:not|never|no|\w+n't)\b.*\b(?:establish|verif|confirm|pro(?:ve|of)|substantiat|"
+    r"evidence)|\bun(?:verified|confirmed|proven|substantiated|established)\b",
+    re.IGNORECASE,
+)
+
+
+def takes_back(text: str) -> bool:
+    """True if a passage opens by saying that the claim before it isn't established."""
+    return bool(_OPENS_BY_TAKING_BACK.match(normalise(text)))
+
+
+def is_taken_back(text: str, following: str) -> bool:
+    """True if a passage only mentions a claim that it, or the next passage, takes back."""
+    return bool(_ENDS_BY_TAKING_BACK.search(normalise(text))) or takes_back(following)
+
+
+def relies_on(sentence: str, claim: str, others: str) -> bool:
+    """True if the sentence shares something with a claim that the other passages don't have."""
+
+    def content(text: str) -> set[str]:
+        return {_stem(t) for t in _TOKEN.findall(text) if _counts(t)} | numbers(text)
+
+    return bool(content(sentence) & content(claim) - content(others))
+
+
+def denies_proof(text: str) -> bool:
+    """True if a passage says that something isn't shown, which isn't the same as the opposite."""
+    return takes_back(text) or bool(_NO_PROOF.search(normalise(text)))
+
+
+def reports_doubt(sentence: str) -> bool:
+    """True if a sentence itself says that something isn't established."""
+    return bool(_SAYS_SO.search(normalise(sentence)))
+
+
 def stronger_words(sentence: str, evidence: list[str]) -> bool:
     """True if the sentence says "all", "never" or "because" and nothing like it is in the
     evidence."""

@@ -2,9 +2,9 @@
 
 The single source of truth for project status. Other documents describe plans, not progress.
 
-**Last updated:** 2026-12-13
+**Last updated:** 2026-12-14
 **Phase:** implementation, ahead of schedule: Days 1, 3, 4 and 8 finished, most of Days 5, 6 and 9
-**State:** The complete text and document workflow runs in the browser: add sources, run the agent, watch its steps, read the checked draft and its evidence, save edits that are checked again, and confirm or reject flagged claims. Drafts are measured against word limits set per run. The agent revises flagged sentences within limits. Images and audio are missing. The verifier is frozen. Gate A last passed 23 of 24. The raw evaluation reports and the second AI model's label file are kept on the owner's computer, not in Git, so links to them don't open on GitHub.
+**State:** The complete text and document workflow runs in the browser: add sources, run the agent, watch its steps, read the checked draft and its evidence, save edits that are checked again, and confirm or reject flagged claims. Drafts are measured against word limits set per run. The agent revises flagged sentences within limits. Images and audio are missing. The verifier is frozen again after one added rule (D-024). Gate A last passed 24 of 24. Most raw evaluation reports and the second AI model's label file are kept on the owner's computer, not in Git, so links to them don't open on GitHub.
 
 ## Completed
 
@@ -47,7 +47,7 @@ Built for text and documents: M1, M4 to M12. PDF and DOCX evidence opens as text
 
 ## Next action
 
-Investigate the manual-test results below, one at a time, before changing anything. The verifier is still frozen: any change to it needs the owner's go-ahead and new test statements. After that, Day 7: images and audio, which need the samples below.
+Day 7: images and audio, which need the samples below.
 
 ### Manual PDF test, 2026-12-13
 
@@ -62,21 +62,10 @@ One run by the owner in the browser, with a fictional two-page PDF marked *mine*
 | "The pilot included 500 users." (added) | Same list (S1-23), followed by "Not established" (S1-24) | Sources seem to disagree, quoting only S1-23 | Flagged, but should be Unsupported |
 | "The median time fell from 48 to 30 hours, though a later note suggests 36 hours." and "There's a discrepancy: the pilot showed 30 hours, but a later note suggests 36 hours." (both by the agent) | The figure is unresolved, and neither may be shown as settled without flagging the discrepancy (S1-19 to S1-22) | Supported | Wrong, because the source calls it unresolved |
 
-To settle for the last row: both sentences mention the two figures, and the judge's prompt tells it to accept a sentence that reports a disagreement. Neither says that the figure is unresolved.
+**Investigated on 2026-12-14** ([evidence](evals/verification/POST-GATE-B.md)):
 
-Where to look, all in `backend/src/groundwork/` unless noted:
-
-| Step | Place |
-|---|---|
-| Source | Source S1 and run 1 in the local `data/` folder, which isn't in Git |
-| Extraction | `ingest.py`: `_read_pdf`, `split_passages` |
-| Retrieval | `evidence.py`: `EvidenceStore.search`; `verify.py`: `find_passages`, `_remarks_after` |
-| Prompts | `prompts/judge.md`, `prompts/second_look.md` |
-| Model answer | `verify.py`: `Judgement`, `ModelJudge`; `llm.py`: `OllamaModel.ask_json` |
-| Classification | `verify.py`: `Verifier.check`, `_look_again`, `_keep_earlier`, `decide`, `_other_amount`; `textcheck.py`: `lost_doubt`, `lost_limit`, `is_remark` |
-| Labels on screen | `frontend/src/status.ts`: `viewOf`; `frontend/src/Inspector.tsx` |
-
-The app stores the judge's quotes and the final status, but not its reason or verdict for an accepted sentence. Asking the judge again (temperature 0) is needed to see them.
+- **40% and 500 users:** fixed by D-024; both are now unsupported. Extraction and retrieval were right. The judge quoted the claim that the PDF takes back as support, and code accepted that.
+- **30 and 36 hours:** not changed. Either figure alone is flagged as conflicting. Only sentences that report both are accepted, as D-020 and the judge's prompt intend. The owner confirmed this.
 
 Waiting for the owner: the labels in `evals/verification/gate_b/owner-labels-3.csv` (a partial check, starting with the disagreements in the [cross-review](evals/verification/gate_b/CROSS-REVIEW-3.md), is already useful); five sample images and a real five-minute recording, both safe to publish.
 
@@ -100,3 +89,4 @@ Six technical questions are unresolved. They are listed with their deciding test
 | 2026-12-13 | Added a second look before a flag (D-022); scored once on 174 new statements. False flags fell from 28% to 15%, accepted problems rose from 0 to 3 of 78. All criteria met; inconclusive until the owner checks the labels. A second AI model agreed on 167 labels |
 | 2026-12-13 | Built the interface for the whole text and document workflow, with nine browser tests (D-023). One live trial with the real model: 12 steps, 119 seconds. In that trial the checker accepted one added sentence that chose one of two disagreeing figures ("140 visitors", where the author's notes say about 200) |
 | 2026-12-13 | The owner tested the PDF workflow by hand in the browser; results are under [Next action](#manual-pdf-test-2026-12-13). Documents checked against the code, with small corrections. No code changed |
+| 2026-12-14 | Traced the three manual-test failures with the real model; added one rule for claims that a source takes back (D-024), with 33 tests. All backend and evaluation tests pass. Gate A repeated, 24 of 24. Gate B unchanged. Added the two reports that the tests read to Git |

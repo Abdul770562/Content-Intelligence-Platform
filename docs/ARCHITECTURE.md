@@ -132,7 +132,7 @@ Code checks every sentence when the agent saves or revises it, and again makes s
 1. **Check the citations.** Each must be a passage the trace shows was retrieved in this run. Otherwise the sentence is flagged.
 2. **Search again.** Code searches every source separately, so that a long source can't hide a short one that disagrees. It adds the cited passages and those beside each match.
 3. **Judge.** The model compares the sentence with the passages in writing, lists those that contradict or support it, copying the exact words, and then gives one verdict. Only "fully stated" can lead to support. It isn't told who wrote the sentence or what was cited.
-4. **Check the judge in code.** Copied words must really be in that passage, or the finding is dropped.
+4. **Check the judge in code.** Copied words must really be in that passage, or the finding is dropped. A claim that the source only mentions and then takes back, such as "500 users. Not established.", doesn't count as support ([D-024](DECISIONS.md#d-024-a-claim-that-its-source-takes-back-isnt-support)).
 5. **Look again where it's doubtful.** If the judge finds no contradiction but says the sentence claims more than its support, the model compares the two twice more. Only if both answers find nothing but other wording does the sentence go on to the checks below. The same happens if the judge accepts a sentence that lacks a condition or caveat from the source ([D-022](DECISIONS.md#d-022-a-second-look-before-a-flag)).
 6. **Surface conflicts.** Any contradiction flags the sentence, even when other passages support it.
 7. **Compare in code.** Every number and direct quotation must be in the supporting passages. A passage that gives another number for the same thing counts against the sentence. A sentence that loses a word of doubt, such as "may", isn't supported.
@@ -142,7 +142,7 @@ A sentence is left unchecked only if the agent and the judge both call it an opi
 
 Code can downgrade a "supported" result but never upgrade one. The agent and the judge use the same model, so they may share blind spots ([U-03](DECISIONS.md#unresolved)). The code checks and the labelled evaluation exist to limit and measure that.
 
-Known weaknesses ([measured](../evals/verification/gate_b/RESULTS-3.md)): about one correct sentence in seven is still flagged, mostly for using other words than the source. The judge sometimes sees a contradiction in an unrelated figure. The second look can clear a sentence whose contradiction the judge missed. Search matches words, not meaning, so a conflict worded very differently can be missed. Sentences with several facts, and correct calculations such as "twice as long", can be flagged wrongly.
+The judge can answer the same question differently, even at temperature 0, depending on what the model processed before. Known weaknesses ([measured](../evals/verification/gate_b/RESULTS-3.md)): about one correct sentence in seven is still flagged, mostly for using other words than the source. The judge sometimes sees a contradiction in an unrelated figure. The second look can clear a sentence whose contradiction the judge missed. Search matches words, not meaning, so a conflict worded very differently can be missed. Sentences with several facts, and correct calculations such as "twice as long", can be flagged wrongly.
 
 ### Revision
 

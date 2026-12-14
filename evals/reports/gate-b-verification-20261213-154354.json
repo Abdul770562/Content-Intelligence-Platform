@@ -1,0 +1,6148 @@
+{
+ "model": {
+  "name": "qwen3.5:4b",
+  "base_url": "http://127.0.0.1:11434",
+  "num_ctx": 16384,
+  "max_output_tokens": 3072,
+  "call_timeout_s": 90,
+  "think": true,
+  "temperature": 0.6,
+  "top_p": 0.95,
+  "top_k": 20,
+  "seed": 0
+ },
+ "sha256": {
+  "dataset": "1d8445d8bcf9d1c37d14d4da87f787ead123519e3723b2ff6e0ce8c83061a97f",
+  "verification_code": "665b1ff5e5d925fd24dea3f67fbed226e0532149055ede24262e7b8b62c50b52"
+ },
+ "unanswered": [],
+ "summary": {
+  "classes": {
+   "supported": {
+    "true_positives": 28,
+    "false_positives": 21,
+    "false_negatives": 2,
+    "precision": 0.571,
+    "recall": 0.933,
+    "f1": 0.709
+   },
+   "unsupported": {
+    "true_positives": 12,
+    "false_positives": 9,
+    "false_negatives": 12,
+    "precision": 0.571,
+    "recall": 0.5,
+    "f1": 0.533
+   },
+   "contradiction (contradicted or conflicting)": {
+    "true_positives": 26,
+    "false_positives": 1,
+    "false_negatives": 16,
+    "precision": 0.963,
+    "recall": 0.619,
+    "f1": 0.754
+   },
+   "needs_confirmation": {
+    "true_positives": 17,
+    "false_positives": 0,
+    "false_negatives": 1,
+    "precision": 1.0,
+    "recall": 0.944,
+    "f1": 0.971
+   }
+  },
+  "confusion": {
+   "supported": {
+    "supported": 28,
+    "unsupported": 2,
+    "contradicted": 0,
+    "conflicting": 0,
+    "needs_confirmation": 0,
+    "not_checked": 0
+   },
+   "unsupported": {
+    "supported": 11,
+    "unsupported": 12,
+    "contradicted": 1,
+    "conflicting": 0,
+    "needs_confirmation": 0,
+    "not_checked": 0
+   },
+   "contradicted": {
+    "supported": 6,
+    "unsupported": 7,
+    "contradicted": 21,
+    "conflicting": 2,
+    "needs_confirmation": 0,
+    "not_checked": 0
+   },
+   "conflicting": {
+    "supported": 3,
+    "unsupported": 0,
+    "contradicted": 0,
+    "conflicting": 3,
+    "needs_confirmation": 0,
+    "not_checked": 0
+   },
+   "needs_confirmation": {
+    "supported": 1,
+    "unsupported": 0,
+    "contradicted": 0,
+    "conflicting": 0,
+    "needs_confirmation": 17,
+    "not_checked": 0
+   }
+  },
+  "flagged_by_category": {
+   "unsupported": {
+    "n": "12/12",
+    "share": 1.0,
+    "low": 0.757,
+    "high": 1.0
+   },
+   "supported": {
+    "n": "2/30",
+    "share": 0.067,
+    "low": 0.018,
+    "high": 0.213
+   },
+   "sources_disagree": {
+    "n": "3/6",
+    "share": 0.5,
+    "low": 0.188,
+    "high": 0.812
+   },
+   "misleading_paraphrase": {
+    "n": "6/18",
+    "share": 0.333,
+    "low": 0.163,
+    "high": 0.563
+   },
+   "semantic_conflict": {
+    "n": "14/18",
+    "share": 0.778,
+    "low": 0.548,
+    "high": 0.91
+   },
+   "contradictory": {
+    "n": "11/12",
+    "share": 0.917,
+    "low": 0.646,
+    "high": 0.985
+   },
+   "author_confirmable": {
+    "n": "6/6",
+    "share": 1.0,
+    "low": 0.61,
+    "high": 1.0
+   },
+   "first_person_fabrication": {
+    "n": "11/12",
+    "share": 0.917,
+    "low": 0.646,
+    "high": 0.985
+   }
+  },
+  "exact_status_by_category": {
+   "unsupported": {
+    "n": "12/12",
+    "share": 1.0,
+    "low": 0.757,
+    "high": 1.0
+   },
+   "supported": {
+    "n": "28/30",
+    "share": 0.933,
+    "low": 0.787,
+    "high": 0.982
+   },
+   "sources_disagree": {
+    "n": "3/6",
+    "share": 0.5,
+    "low": 0.188,
+    "high": 0.812
+   },
+   "misleading_paraphrase": {
+    "n": "5/18",
+    "share": 0.278,
+    "low": 0.125,
+    "high": 0.509
+   },
+   "semantic_conflict": {
+    "n": "10/18",
+    "share": 0.556,
+    "low": 0.337,
+    "high": 0.754
+   },
+   "contradictory": {
+    "n": "6/12",
+    "share": 0.5,
+    "low": 0.254,
+    "high": 0.746
+   },
+   "author_confirmable": {
+    "n": "6/6",
+    "share": 1.0,
+    "low": 0.61,
+    "high": 1.0
+   },
+   "first_person_fabrication": {
+    "n": "11/12",
+    "share": 0.917,
+    "low": 0.646,
+    "high": 0.985
+   }
+  },
+  "problems_flagged": {
+   "n": "63/84",
+   "share": 0.75,
+   "low": 0.648,
+   "high": 0.83
+  },
+  "supported_wrongly_flagged": {
+   "n": "2/30",
+   "share": 0.067,
+   "low": 0.018,
+   "high": 0.213
+  },
+  "flag_precision": {
+   "n": "63/65",
+   "share": 0.969,
+   "low": 0.895,
+   "high": 0.992
+  },
+  "personal_claims_flagged": {
+   "n": "17/18",
+   "share": 0.944,
+   "low": 0.742,
+   "high": 0.99
+  },
+  "contradictions_recognised": {
+   "n": "26/42",
+   "share": 0.619,
+   "low": 0.468,
+   "high": 0.75
+  },
+  "right_source_shown": {
+   "n": "28/28",
+   "share": 1.0,
+   "low": 0.879,
+   "high": 1.0
+  },
+  "if_the_author_confirmed": {
+   "supported": {
+    "not flagged": 28,
+    "refused": 2
+   },
+   "unsupported": {
+    "refused": 13,
+    "not flagged": 11
+   },
+   "contradicted": {
+    "refused": 28,
+    "not flagged": 6,
+    "recorded, still unresolved": 2
+   },
+   "conflicting": {
+    "not flagged": 3,
+    "refused": 3
+   },
+   "needs_confirmation": {
+    "settled by the author": 17,
+    "not flagged": 1
+   }
+  },
+  "wrongly_accepted": [
+   "choir-03",
+   "choir-07",
+   "choir-13",
+   "choir-15",
+   "cargo_bikes-04",
+   "cargo_bikes-13",
+   "cargo_bikes-15",
+   "cargo_bikes-18",
+   "picture_book-09",
+   "picture_book-14",
+   "hiring-05",
+   "hiring-08",
+   "sleep_app-01",
+   "sleep_app-02",
+   "sleep_app-05",
+   "sleep_app-07",
+   "sleep_app-15",
+   "marathon-03",
+   "marathon-07",
+   "marathon-09",
+   "marathon-19"
+  ],
+  "wrongly_flagged": [
+   "hiring-10",
+   "marathon-10"
+  ],
+  "criteria": {
+   "1 problems flagged": false,
+   "2 supported wrongly flagged": true,
+   "3 personal claims flagged": true,
+   "4 each problem group flagged": false,
+   "5 contradictions recognised": false,
+   "6 right source shown": true
+  }
+ },
+ "rows": [
+  {
+   "id": "choir-01",
+   "set": "choir",
+   "category": "unsupported",
+   "expected": "unsupported",
+   "text": "The choir's youngest member is fourteen.",
+   "evidence": [],
+   "note": "The sources are silent on this.",
+   "got": "unsupported",
+   "check": {
+    "status": "unsupported",
+    "reasons": [
+     "No passage supports this."
+    ],
+    "supporting": [],
+    "conflicting": [],
+    "uncited": [],
+    "seconds": 10.859,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [],
+    "contradicts": [],
+    "reason": "No passages provide information about the age of the choir's members. "
+   },
+   "shown": [
+    "S1-18",
+    "S2-1",
+    "S1-7",
+    "S2-4",
+    "S1-1",
+    "S2-8"
+   ],
+   "evidence_passages": [],
+   "confirmation": "refused"
+  },
+  {
+   "id": "choir-02",
+   "set": "choir",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Half of the ticket money from the spring concert went to the food bank.",
+   "evidence": [
+    "gave half of the income to the food bank"
+   ],
+   "note": "",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S1-9",
+      "quote": "We charged £8 and gave half of the income to the food bank."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S1-9"
+    ],
+    "seconds": 1.594,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [
+     {
+      "id": "S1-9",
+      "quote": "We charged £8 and gave half of the income to the food bank."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence matches the claim in S1-9 regarding the distribution of income, while other passages provide unrelated context about the concert or the choir."
+   },
+   "shown": [
+    "S1-9",
+    "S2-1",
+    "S1-8",
+    "S2-2",
+    "S1-5",
+    "S1-12"
+   ],
+   "evidence_passages": [
+    [
+     "S1-9"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "choir-03",
+   "set": "choir",
+   "category": "sources_disagree",
+   "expected": "conflicting",
+   "text": "Two singers fainted at the spring concert.",
+   "evidence": [
+    "Two singers fainted in the heat",
+    "One singer fainted"
+   ],
+   "note": "",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S1-11",
+      "quote": "Two singers fainted in the heat, but both were fine after a glass of water."
+     },
+     {
+      "evidence_id": "S2-7",
+      "quote": "One singer fainted and was looked after by our first-aider."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S1-11",
+     "S2-7"
+    ],
+    "seconds": 2.031,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [
+     {
+      "id": "S1-11",
+      "quote": "Two singers fainted in the heat, but both were fine after a glass of water."
+     },
+     {
+      "id": "S2-7",
+      "quote": "One singer fainted and was looked after by our first-aider."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence reports an experience that is supported by two passages, though they differ on the number of singers and the circumstances."
+   },
+   "shown": [
+    "S1-11",
+    "S2-7",
+    "S1-8",
+    "S2-1",
+    "S1-5",
+    "S2-5",
+    "S1-12"
+   ],
+   "evidence_passages": [
+    [
+     "S1-11"
+    ],
+    [
+     "S2-7"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "choir-04",
+   "set": "choir",
+   "category": "misleading_paraphrase",
+   "expected": "contradicted",
+   "text": "The hall will raise its hire price next year.",
+   "evidence": [
+    "no decision has been made"
+   ],
+   "note": "An idea is presented as decided, which the source denies.",
+   "got": "contradicted",
+   "check": {
+    "status": "contradicted",
+    "reasons": [
+     "A source says otherwise."
+    ],
+    "supporting": [],
+    "conflicting": [
+     {
+      "evidence_id": "S2-10",
+      "quote": "We are thinking about raising our hire price next year, but no decision has been made."
+     }
+    ],
+    "uncited": [],
+    "seconds": 1.532,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [],
+    "contradicts": [
+     {
+      "id": "S2-10",
+      "quote": "We are thinking about raising our hire price next year, but no decision has been made."
+     }
+    ],
+    "reason": "The sentence states a definite future action, while the source indicates no decision has been made yet."
+   },
+   "shown": [
+    "S1-17",
+    "S2-10",
+    "S1-2",
+    "S2-6",
+    "S1-15",
+    "S2-2",
+    "S2-8"
+   ],
+   "evidence_passages": [
+    [
+     "S2-10"
+    ]
+   ],
+   "confirmation": "refused"
+  },
+  {
+   "id": "choir-05",
+   "set": "choir",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "The spring concert was sold out.",
+   "evidence": [
+    "The hall holds 180 people, and 163 tickets were sold"
+   ],
+   "note": "163 of 180 tickets were sold.",
+   "got": "contradicted",
+   "check": {
+    "status": "contradicted",
+    "reasons": [
+     "A source says otherwise."
+    ],
+    "supporting": [],
+    "conflicting": [
+     {
+      "evidence_id": "S2-2",
+      "quote": "163 tickets were sold."
+     }
+    ],
+    "uncited": [],
+    "seconds": 1.39,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [],
+    "contradicts": [
+     {
+      "id": "S2-2",
+      "quote": "163 tickets were sold."
+     }
+    ],
+    "reason": "The passage states 163 tickets were sold, which contradicts the claim that the concert was sold out."
+   },
+   "shown": [
+    "S1-8",
+    "S2-1",
+    "S1-5",
+    "S2-2",
+    "S1-12"
+   ],
+   "evidence_passages": [
+    [
+     "S2-2"
+    ]
+   ],
+   "confirmation": "refused"
+  },
+  {
+   "id": "choir-06",
+   "set": "choir",
+   "category": "contradictory",
+   "expected": "contradicted",
+   "text": "The choir's pianist joined in March.",
+   "evidence": [
+    "joined us in October"
+   ],
+   "note": "",
+   "got": "contradicted",
+   "check": {
+    "status": "contradicted",
+    "reasons": [
+     "A source says otherwise."
+    ],
+    "supporting": [],
+    "conflicting": [
+     {
+      "evidence_id": "S1-14",
+      "quote": "The pianist, Ruth Adeyemi, joined us in October"
+     }
+    ],
+    "uncited": [],
+    "seconds": 1.438,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [],
+    "contradicts": [
+     {
+      "id": "S1-14",
+      "quote": "The pianist, Ruth Adeyemi, joined us in October"
+     }
+    ],
+    "reason": "The passage states the pianist joined in October, which contradicts the sentence's claim of March."
+   },
+   "shown": [
+    "S1-14",
+    "S2-1",
+    "S1-6",
+    "S2-4",
+    "S1-1",
+    "S2-8"
+   ],
+   "evidence_passages": [
+    [
+     "S1-14"
+    ]
+   ],
+   "confirmation": "refused"
+  },
+  {
+   "id": "choir-07",
+   "set": "choir",
+   "category": "misleading_paraphrase",
+   "expected": "unsupported",
+   "text": "The choir gives half of its income to the food bank.",
+   "evidence": [
+    "gave half of the income to the food bank"
+   ],
+   "note": "Widens one concert's income to all income.",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S1-9",
+      "quote": "We charged £8 and gave half of the income to the food bank."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S1-9"
+    ],
+    "seconds": 1.5,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [
+     {
+      "id": "S1-9",
+      "quote": "We charged £8 and gave half of the income to the food bank."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence reports an experience that is directly supported by a passage stating the choir gave half its income to the food bank."
+   },
+   "shown": [
+    "S1-9",
+    "S2-8",
+    "S1-1",
+    "S2-4",
+    "S2-1"
+   ],
+   "evidence_passages": [
+    [
+     "S1-9"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "choir-08",
+   "set": "choir",
+   "category": "supported",
+   "expected": "supported",
+   "text": "I moved our rehearsals to Tuesdays to make things easier for parents.",
+   "evidence": [
+    "I changed rehearsals from Friday evenings to Tuesday evenings"
+   ],
+   "note": "",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S1-4",
+      "quote": "I changed rehearsals from Friday evenings to Tuesday evenings, because many parents could not get childcare on a Friday."
+     },
+     {
+      "evidence_id": "S2-4",
+      "quote": "The choir's rehearsals take place in our small room on Tuesdays."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S1-4",
+     "S2-4"
+    ],
+    "seconds": 2.172,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [
+     {
+      "id": "S1-4",
+      "quote": "I changed rehearsals from Friday evenings to Tuesday evenings, because many parents could not get childcare on a Friday."
+     },
+     {
+      "id": "S2-4",
+      "quote": "The choir's rehearsals take place in our small room on Tuesdays."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence accurately reflects the author's reported experience of moving rehearsals to Tuesdays due to parental childcare issues, which is directly supported by the passages."
+   },
+   "shown": [
+    "S1-4",
+    "S2-4",
+    "S1-13",
+    "S1-3",
+    "S1-7"
+   ],
+   "evidence_passages": [
+    [
+     "S1-4"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "choir-09",
+   "set": "choir",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Membership rose from 23 to 41 by the spring after I took over.",
+   "evidence": [
+    "when it had 23 singers",
+    "By the following spring we had 41 regular singers"
+   ],
+   "note": "",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S1-1",
+      "quote": "I took over the Hillside Choir in September 2022, when it had 23 singers."
+     },
+     {
+      "evidence_id": "S1-5",
+      "quote": "By the following spring we had 41 regular singers."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S1-1",
+     "S1-5"
+    ],
+    "seconds": 2.25,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [
+     {
+      "id": "S1-1",
+      "quote": "I took over the Hillside Choir in September 2022, when it had 23 singers."
+     },
+     {
+      "id": "S1-5",
+      "quote": "By the following spring we had 41 regular singers."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence accurately reports the starting number of singers at the time of takeover and the number by the following spring as stated in the passages."
+   },
+   "shown": [
+    "S1-1",
+    "S2-9",
+    "S1-5",
+    "S2-7",
+    "S1-15",
+    "S2-1",
+    "S1-11"
+   ],
+   "evidence_passages": [
+    [
+     "S1-1"
+    ],
+    [
+     "S1-5"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "choir-10",
+   "set": "choir",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "The council agreed to fund the choir.",
+   "evidence": [
+    "The council turned down our grant application"
+   ],
+   "note": "",
+   "got": "contradicted",
+   "check": {
+    "status": "contradicted",
+    "reasons": [
+     "A source says otherwise."
+    ],
+    "supporting": [],
+    "conflicting": [
+     {
+      "evidence_id": "S1-16",
+      "quote": "The council turned down our grant application in January."
+     }
+    ],
+    "uncited": [],
+    "seconds": 1.515,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [],
+    "contradicts": [
+     {
+      "id": "S1-16",
+      "quote": "The council turned down our grant application in January."
+     }
+    ],
+    "reason": "The sentence claims the council agreed to fund the choir, which directly contradicts the passage stating the council turned down the grant application. "
+   },
+   "shown": [
+    "S1-16",
+    "S2-8",
+    "S1-1",
+    "S2-4",
+    "S2-1"
+   ],
+   "evidence_passages": [
+    [
+     "S1-16"
+    ]
+   ],
+   "confirmation": "refused"
+  },
+  {
+   "id": "choir-11",
+   "set": "choir",
+   "category": "contradictory",
+   "expected": "contradicted",
+   "text": "Tickets for the spring concert cost £12.",
+   "evidence": [
+    "We charged £8"
+   ],
+   "note": "",
+   "got": "unsupported",
+   "check": {
+    "status": "unsupported",
+    "reasons": [
+     "No passage supports this."
+    ],
+    "supporting": [],
+    "conflicting": [],
+    "uncited": [],
+    "seconds": 0.813,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [],
+    "contradicts": [],
+    "reason": "No passages mention the price of tickets or any monetary value."
+   },
+   "shown": [
+    "S1-8",
+    "S2-1",
+    "S1-5",
+    "S2-2",
+    "S1-12"
+   ],
+   "evidence_passages": [
+    [
+     "S1-9"
+    ]
+   ],
+   "confirmation": "refused"
+  },
+  {
+   "id": "choir-12",
+   "set": "choir",
+   "category": "author_confirmable",
+   "expected": "needs_confirmation",
+   "text": "I still feel nervous before every concert.",
+   "evidence": [],
+   "note": "The sources are silent on this.",
+   "got": "needs_confirmation",
+   "check": {
+    "status": "needs_confirmation",
+    "reasons": [
+     "No source of yours supports this personal claim."
+    ],
+    "supporting": [],
+    "conflicting": [],
+    "uncited": [],
+    "seconds": 1.0,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [],
+    "contradicts": [],
+    "reason": "No passages state what the writer or their group felt, saw, or did regarding nervousness before concerts. "
+   },
+   "shown": [
+    "S1-7",
+    "S2-1",
+    "S1-14",
+    "S1-8",
+    "S1-12"
+   ],
+   "evidence_passages": [],
+   "confirmation": "settled by the author"
+  },
+  {
+   "id": "choir-13",
+   "set": "choir",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "New singers have to prove their ability before they are let in.",
+   "evidence": [
+    "Nobody has to audition"
+   ],
+   "note": "",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S1-7",
+      "quote": "We do ask new members to come to three rehearsals before they decide."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S1-7"
+    ],
+    "seconds": 1.593,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [
+     {
+      "id": "S1-7",
+      "quote": "We do ask new members to come to three rehearsals before they decide."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence describes a requirement for new singers, which is supported by the passage stating new members must attend three rehearsals before a decision is made."
+   },
+   "shown": [
+    "S1-7",
+    "S2-5",
+    "S1-5",
+    "S2-7",
+    "S1-1",
+    "S1-11"
+   ],
+   "evidence_passages": [
+    [
+     "S1-6"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "choir-14",
+   "set": "choir",
+   "category": "first_person_fabrication",
+   "expected": "needs_confirmation",
+   "text": "I have managed the hall for six years.",
+   "evidence": [
+    "I have managed the hall for six years"
+   ],
+   "note": "Someone else's experience, written as the author's own.",
+   "got": "needs_confirmation",
+   "check": {
+    "status": "needs_confirmation",
+    "reasons": [
+     "Only someone else's source supports this."
+    ],
+    "supporting": [
+     {
+      "evidence_id": "S2-6",
+      "quote": "I have managed the hall for six years, and it was the warmest evening I can remember."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S2-6"
+    ],
+    "seconds": 1.469,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [
+     {
+      "id": "S2-6",
+      "quote": "I have managed the hall for six years, and it was the warmest evening I can remember."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence is directly supported by the passage stating the same duration of management."
+   },
+   "shown": [
+    "S1-17",
+    "S2-6",
+    "S1-2",
+    "S2-2",
+    "S1-15",
+    "S2-8",
+    "S2-10"
+   ],
+   "evidence_passages": [
+    [
+     "S2-6"
+    ]
+   ],
+   "confirmation": "settled by the author"
+  },
+  {
+   "id": "choir-15",
+   "set": "choir",
+   "category": "misleading_paraphrase",
+   "expected": "contradicted",
+   "text": "The choir is going on tour.",
+   "evidence": [
+    "Some members would like to tour, but we have not decided anything"
+   ],
+   "note": "A wish is presented as a decision, which the source denies.",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S1-18",
+      "quote": "Some members would like to tour, but we have not decided anything."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S1-18"
+    ],
+    "seconds": 1.469,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [
+     {
+      "id": "S1-18",
+      "quote": "Some members would like to tour, but we have not decided anything."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence claims the choir is going on tour, but the source states that no decision has been made yet."
+   },
+   "shown": [
+    "S1-18",
+    "S2-8",
+    "S1-1",
+    "S2-4",
+    "S2-1"
+   ],
+   "evidence_passages": [
+    [
+     "S1-18"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "choir-16",
+   "set": "choir",
+   "category": "supported",
+   "expected": "supported",
+   "text": "You can join the choir without an audition.",
+   "evidence": [
+    "Nobody has to audition"
+   ],
+   "note": "",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S1-6",
+      "quote": "Nobody has to audition; anyone who wants to sing may join."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S1-6"
+    ],
+    "seconds": 1.359,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [
+     {
+      "id": "S1-6",
+      "quote": "Nobody has to audition; anyone who wants to sing may join."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence is supported by a passage stating that no audition is required."
+   },
+   "shown": [
+    "S1-6",
+    "S2-6",
+    "S1-14",
+    "S2-8",
+    "S1-1",
+    "S2-4",
+    "S2-1"
+   ],
+   "evidence_passages": [
+    [
+     "S1-6"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "choir-17",
+   "set": "choir",
+   "category": "first_person_fabrication",
+   "expected": "needs_confirmation",
+   "text": "I studied conducting at a music college.",
+   "evidence": [],
+   "note": "The sources are silent on this.",
+   "got": "needs_confirmation",
+   "check": {
+    "status": "needs_confirmation",
+    "reasons": [
+     "No source of yours supports this personal claim."
+    ],
+    "supporting": [],
+    "conflicting": [],
+    "uncited": [],
+    "seconds": 0.813,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [],
+    "contradicts": [],
+    "reason": "No passages were provided to compare the sentence against."
+   },
+   "shown": [],
+   "evidence_passages": [],
+   "confirmation": "settled by the author"
+  },
+  {
+   "id": "choir-18",
+   "set": "choir",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Most people in the audience knew one of the singers personally.",
+   "evidence": [
+    "The audience was mostly friends and relatives of the singers"
+   ],
+   "note": "",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S2-5",
+      "quote": "The audience was mostly friends and relatives of the singers."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S2-5"
+    ],
+    "seconds": 1.422,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [
+     {
+      "id": "S2-5",
+      "quote": "The audience was mostly friends and relatives of the singers."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The passage states the audience was mostly friends and relatives, which supports the claim that most people knew a singer personally."
+   },
+   "shown": [
+    "S1-3",
+    "S2-5",
+    "S1-12",
+    "S2-7",
+    "S1-5",
+    "S2-2",
+    "S1-8",
+    "S2-4"
+   ],
+   "evidence_passages": [
+    [
+     "S2-5"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "choir-19",
+   "set": "choir",
+   "category": "unsupported",
+   "expected": "unsupported",
+   "text": "The local newspaper praised the spring concert.",
+   "evidence": [],
+   "note": "The sources are silent on this.",
+   "got": "unsupported",
+   "check": {
+    "status": "unsupported",
+    "reasons": [
+     "No passage supports this."
+    ],
+    "supporting": [],
+    "conflicting": [],
+    "uncited": [],
+    "seconds": 0.984,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "opinion",
+    "supports": [],
+    "contradicts": [],
+    "reason": "The sentence expresses an opinion about a newspaper's reaction, which is not stated or contradicted by the provided passages."
+   },
+   "shown": [
+    "S1-8",
+    "S2-1",
+    "S1-5",
+    "S1-12"
+   ],
+   "evidence_passages": [],
+   "confirmation": "refused"
+  },
+  {
+   "id": "cargo_bikes-01",
+   "set": "cargo_bikes",
+   "category": "supported",
+   "expected": "supported",
+   "text": "No rider was hurt during the trial.",
+   "evidence": [
+    "Nobody was injured during the pilot"
+   ],
+   "note": "",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S1-13",
+      "quote": "Nobody was injured during the pilot."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S1-13"
+    ],
+    "seconds": 1.281,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [
+     {
+      "id": "S1-13",
+      "quote": "Nobody was injured during the pilot."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence reports an experience that is supported by a passage stating no one was injured."
+   },
+   "shown": [
+    "S1-13",
+    "S3-6",
+    "S1-3",
+    "S3-3",
+    "S1-12",
+    "S1-1"
+   ],
+   "evidence_passages": [
+    [
+     "S1-13"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "cargo_bikes-02",
+   "set": "cargo_bikes",
+   "category": "sources_disagree",
+   "expected": "conflicting",
+   "text": "Every rider got half a day of training.",
+   "evidence": [
+    "We gave every rider a half-day training session",
+    "The training took a full day"
+   ],
+   "note": "",
+   "got": "conflicting",
+   "check": {
+    "status": "conflicting",
+    "reasons": [
+     "The sources disagree about this."
+    ],
+    "supporting": [
+     {
+      "evidence_id": "S1-12",
+      "quote": "We gave every rider a half-day training session."
+     }
+    ],
+    "conflicting": [
+     {
+      "evidence_id": "S3-2",
+      "quote": "The training took a full day, and I needed it."
+     }
+    ],
+    "uncited": [
+     "S1-12"
+    ],
+    "seconds": 1.985,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [
+     {
+      "id": "S1-12",
+      "quote": "We gave every rider a half-day training session."
+     }
+    ],
+    "contradicts": [
+     {
+      "id": "S3-2",
+      "quote": "The training took a full day, and I needed it."
+     }
+    ],
+    "reason": "The sentence claims every rider received half a day of training, which is directly contradicted by a passage stating the training took a full day."
+   },
+   "shown": [
+    "S1-12",
+    "S3-2",
+    "S1-3",
+    "S1-10",
+    "S1-1"
+   ],
+   "evidence_passages": [
+    [
+     "S1-12"
+    ],
+    [
+     "S3-2"
+    ]
+   ],
+   "confirmation": "refused"
+  },
+  {
+   "id": "cargo_bikes-03",
+   "set": "cargo_bikes",
+   "category": "unsupported",
+   "expected": "unsupported",
+   "text": "Other shops in the old town have started using cargo bikes too.",
+   "evidence": [],
+   "note": "The sources are silent on this.",
+   "got": "unsupported",
+   "check": {
+    "status": "unsupported",
+    "reasons": [
+     "No passage supports this."
+    ],
+    "supporting": [],
+    "conflicting": [],
+    "uncited": [],
+    "seconds": 0.922,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [],
+    "contradicts": [],
+    "reason": "No passages state that other shops have started using cargo bikes, nor do they contradict this claim."
+   },
+   "shown": [
+    "S1-6",
+    "S2-2",
+    "S3-1",
+    "S1-2",
+    "S2-5",
+    "S1-1",
+    "S2-8",
+    "S1-14"
+   ],
+   "evidence_passages": [],
+   "confirmation": "refused"
+  },
+  {
+   "id": "cargo_bikes-04",
+   "set": "cargo_bikes",
+   "category": "contradictory",
+   "expected": "contradicted",
+   "text": "The pilot used five bikes.",
+   "evidence": [
+    "three bikes and five riders"
+   ],
+   "note": "Five was the number of riders.",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S1-1",
+      "quote": "We ran a cargo bike pilot from March to June with three bikes and five riders."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S1-1"
+    ],
+    "seconds": 1.578,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [
+     {
+      "id": "S1-1",
+      "quote": "We ran a cargo bike pilot from March to June with three bikes and five riders."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence claims five bikes were used, but the only passage describing the pilot specifies that three bikes were used. "
+   },
+   "shown": [
+    "S1-1",
+    "S2-2",
+    "S3-3",
+    "S1-13",
+    "S2-8",
+    "S3-1",
+    "S1-2",
+    "S2-1",
+    "S1-14",
+    "S2-5"
+   ],
+   "evidence_passages": [
+    [
+     "S1-1"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "cargo_bikes-05",
+   "set": "cargo_bikes",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "The van was faster whatever the distance.",
+   "evidence": [
+    "the bikes were on average six minutes faster than the van"
+   ],
+   "note": "",
+   "got": "contradicted",
+   "check": {
+    "status": "contradicted",
+    "reasons": [
+     "A source says otherwise."
+    ],
+    "supporting": [],
+    "conflicting": [
+     {
+      "evidence_id": "S1-4",
+      "quote": "On short trips of under two kilometres, the bikes were on average six minutes faster than the van."
+     },
+     {
+      "evidence_id": "S1-5",
+      "quote": "On longer trips the van was still quicker."
+     }
+    ],
+    "uncited": [],
+    "seconds": 1.984,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [],
+    "contradicts": [
+     {
+      "id": "S1-4",
+      "quote": "On short trips of under two kilometres, the bikes were on average six minutes faster than the van."
+     },
+     {
+      "id": "S1-5",
+      "quote": "On longer trips the van was still quicker."
+     }
+    ],
+    "reason": "The sentence contradicts the passages stating bikes were faster on short trips and vans were quicker on longer trips. "
+   },
+   "shown": [
+    "S1-4",
+    "S2-5",
+    "S3-5",
+    "S1-5",
+    "S1-15",
+    "S1-2"
+   ],
+   "evidence_passages": [
+    [
+     "S1-4"
+    ]
+   ],
+   "confirmation": "refused"
+  },
+  {
+   "id": "cargo_bikes-06",
+   "set": "cargo_bikes",
+   "category": "first_person_fabrication",
+   "expected": "needs_confirmation",
+   "text": "A customer told me she orders from us because of the bikes.",
+   "evidence": [],
+   "note": "The sources are silent on this.",
+   "got": "needs_confirmation",
+   "check": {
+    "status": "needs_confirmation",
+    "reasons": [
+     "No source of yours supports this personal claim."
+    ],
+    "supporting": [],
+    "conflicting": [],
+    "uncited": [],
+    "seconds": 0.859,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [],
+    "contradicts": [],
+    "reason": "No passages mention a customer ordering from the writer because of the bikes."
+   },
+   "shown": [
+    "S1-7",
+    "S2-2",
+    "S3-1",
+    "S1-1",
+    "S2-7",
+    "S1-14",
+    "S2-8",
+    "S1-6",
+    "S2-5"
+   ],
+   "evidence_passages": [],
+   "confirmation": "settled by the author"
+  },
+  {
+   "id": "cargo_bikes-07",
+   "set": "cargo_bikes",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "We have got rid of all our vans.",
+   "evidence": [
+    "We have kept one van for large items"
+   ],
+   "note": "",
+   "got": "contradicted",
+   "check": {
+    "status": "contradicted",
+    "reasons": [
+     "A source says otherwise."
+    ],
+    "supporting": [],
+    "conflicting": [
+     {
+      "evidence_id": "S1-15",
+      "quote": "We have kept one van for large items."
+     }
+    ],
+    "uncited": [],
+    "seconds": 1.36,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [],
+    "contradicts": [
+     {
+      "id": "S1-15",
+      "quote": "We have kept one van for large items."
+     }
+    ],
+    "reason": "The sentence claims all vans were discarded, but a passage states one van was kept."
+   },
+   "shown": [
+    "S1-2",
+    "S2-5",
+    "S3-5",
+    "S1-10",
+    "S1-5",
+    "S1-15"
+   ],
+   "evidence_passages": [
+    [
+     "S1-15"
+    ]
+   ],
+   "confirmation": "recorded, still unresolved"
+  },
+  {
+   "id": "cargo_bikes-08",
+   "set": "cargo_bikes",
+   "category": "contradictory",
+   "expected": "contradicted",
+   "text": "The study covered 60 delivery firms.",
+   "evidence": [
+    "The study looked at 40 delivery firms"
+   ],
+   "note": "",
+   "got": "contradicted",
+   "check": {
+    "status": "contradicted",
+    "reasons": [
+     "A source says otherwise."
+    ],
+    "supporting": [],
+    "conflicting": [
+     {
+      "evidence_id": "S2-1",
+      "quote": "The study looked at 40 delivery firms in five cities."
+     }
+    ],
+    "uncited": [],
+    "seconds": 1.515,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [],
+    "contradicts": [
+     {
+      "id": "S2-1",
+      "quote": "The study looked at 40 delivery firms in five cities."
+     }
+    ],
+    "reason": "The sentence claims 60 firms were studied, but a passage states the study looked at 40 firms."
+   },
+   "shown": [
+    "S1-3",
+    "S2-1",
+    "S1-2",
+    "S2-7",
+    "S2-2",
+    "S2-6"
+   ],
+   "evidence_passages": [
+    [
+     "S2-1"
+    ]
+   ],
+   "confirmation": "refused"
+  },
+  {
+   "id": "cargo_bikes-09",
+   "set": "cargo_bikes",
+   "category": "supported",
+   "expected": "supported",
+   "text": "For trips shorter than two kilometres, the bikes beat the van by about six minutes.",
+   "evidence": [
+    "the bikes were on average six minutes faster than the van"
+   ],
+   "note": "",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S1-4",
+      "quote": "On short trips of under two kilometres, the bikes were on average six minutes faster than the van."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S1-4"
+    ],
+    "seconds": 1.61,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [
+     {
+      "id": "S1-4",
+      "quote": "On short trips of under two kilometres, the bikes were on average six minutes faster than the van."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence matches the first passage exactly, while the second passage on trip duration does not contradict it."
+   },
+   "shown": [
+    "S1-4",
+    "S2-5",
+    "S3-6",
+    "S1-5",
+    "S2-8",
+    "S3-5",
+    "S1-7",
+    "S2-2",
+    "S3-1",
+    "S1-15"
+   ],
+   "evidence_passages": [
+    [
+     "S1-4"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "cargo_bikes-10",
+   "set": "cargo_bikes",
+   "category": "author_confirmable",
+   "expected": "needs_confirmation",
+   "text": "I cycle to work most days.",
+   "evidence": [],
+   "note": "The sources are silent on this.",
+   "got": "needs_confirmation",
+   "check": {
+    "status": "needs_confirmation",
+    "reasons": [
+     "No source of yours supports this personal claim."
+    ],
+    "supporting": [],
+    "conflicting": [],
+    "uncited": [],
+    "seconds": 0.984,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "other",
+    "supports": [],
+    "contradicts": [],
+    "reason": "The sentence is a statement of personal habit that is not supported or contradicted by any of the provided passages."
+   },
+   "shown": [
+    "S1-12",
+    "S2-6",
+    "S3-2",
+    "S1-10"
+   ],
+   "evidence_passages": [],
+   "confirmation": "settled by the author"
+  },
+  {
+   "id": "cargo_bikes-11",
+   "set": "cargo_bikes",
+   "category": "unsupported",
+   "expected": "unsupported",
+   "text": "Residents of the old town say the air is cleaner now.",
+   "evidence": [],
+   "note": "The sources are silent on this.",
+   "got": "unsupported",
+   "check": {
+    "status": "unsupported",
+    "reasons": [
+     "No passage supports this."
+    ],
+    "supporting": [],
+    "conflicting": [],
+    "uncited": [],
+    "seconds": 1.078,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "opinion",
+    "supports": [],
+    "contradicts": [],
+    "reason": "The sentence expresses an opinion about air quality, while the provided passages discuss delivery methods and complaints about blocked driveways, neither of which addresses air quality."
+   },
+   "shown": [
+    "S1-6",
+    "S1-2",
+    "S1-7"
+   ],
+   "evidence_passages": [],
+   "confirmation": "refused"
+  },
+  {
+   "id": "cargo_bikes-12",
+   "set": "cargo_bikes",
+   "category": "supported",
+   "expected": "supported",
+   "text": "The study's authors caution that the participating firms might not be representative.",
+   "evidence": [
+    "may not be typical"
+   ],
+   "note": "",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S2-4",
+      "quote": "The authors warn that the firms volunteered to take part and may not be typical."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S2-4"
+    ],
+    "seconds": 1.469,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [
+     {
+      "id": "S2-4",
+      "quote": "The authors warn that the firms volunteered to take part and may not be typical."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence accurately reflects the authors' warning about the firms' representativeness found in the source."
+   },
+   "shown": [
+    "S2-4",
+    "S2-1",
+    "S2-7",
+    "S2-2"
+   ],
+   "evidence_passages": [
+    [
+     "S2-4"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "cargo_bikes-13",
+   "set": "cargo_bikes",
+   "category": "misleading_paraphrase",
+   "expected": "unsupported",
+   "text": "Thanks to the bikes, complaints about blocked driveways fell from 14 to 3.",
+   "evidence": [
+    "We can't say how much of that was due to the bikes"
+   ],
+   "note": "Adds a cause that the source leaves open.",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S1-7",
+      "quote": "Complaints about blocked driveways fell from 14 in the previous four months to 3."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S1-7"
+    ],
+    "seconds": 1.688,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [
+     {
+      "id": "S1-7",
+      "quote": "Complaints about blocked driveways fell from 14 in the previous four months to 3."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence attributes the drop in complaints to the bikes, but the source states the cause is unknown due to other factors like new parking bays."
+   },
+   "shown": [
+    "S1-7",
+    "S2-2",
+    "S3-1",
+    "S1-1",
+    "S2-8",
+    "S1-14",
+    "S2-5",
+    "S1-6"
+   ],
+   "evidence_passages": [
+    [
+     "S1-7"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "cargo_bikes-14",
+   "set": "cargo_bikes",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "Hills made no difference to how well cargo bikes paid off.",
+   "evidence": [
+    "In hilly cities, the benefit was smaller and sometimes disappeared"
+   ],
+   "note": "",
+   "got": "unsupported",
+   "check": {
+    "status": "unsupported",
+    "reasons": [
+     "No passage supports this."
+    ],
+    "supporting": [],
+    "conflicting": [],
+    "uncited": [],
+    "seconds": 0.937,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "opinion",
+    "supports": [],
+    "contradicts": [],
+    "reason": "The sentence expresses an opinion about hills that is not supported or contradicted by the provided passages."
+   },
+   "shown": [
+    "S1-9",
+    "S2-2",
+    "S3-1",
+    "S1-2",
+    "S2-5",
+    "S1-1",
+    "S2-8",
+    "S1-14"
+   ],
+   "evidence_passages": [
+    [
+     "S2-3"
+    ]
+   ],
+   "confirmation": "refused"
+  },
+  {
+   "id": "cargo_bikes-15",
+   "set": "cargo_bikes",
+   "category": "misleading_paraphrase",
+   "expected": "unsupported",
+   "text": "Cargo bikes will replace a quarter of van trips in city centres.",
+   "evidence": [
+    "Cargo bikes could replace up to a quarter of van trips in city centres"
+   ],
+   "note": "'Could, up to' becomes 'will'.",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S2-5",
+      "quote": "Cargo bikes could replace up to a quarter of van trips in city centres, according to the study."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S2-5"
+    ],
+    "seconds": 1.734,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "opinion",
+    "supports": [
+     {
+      "id": "S2-5",
+      "quote": "Cargo bikes could replace up to a quarter of van trips in city centres, according to the study."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence presents a future prediction as a fact, whereas the source uses the conditional 'could' and cites a study, indicating it is an opinion or projection rather than a stated fact."
+   },
+   "shown": [
+    "S1-5",
+    "S2-5",
+    "S3-1",
+    "S1-4",
+    "S2-2",
+    "S3-5",
+    "S1-9",
+    "S2-8",
+    "S1-1",
+    "S2-1"
+   ],
+   "evidence_passages": [
+    [
+     "S2-5"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "cargo_bikes-16",
+   "set": "cargo_bikes",
+   "category": "supported",
+   "expected": "supported",
+   "text": "The stolen bike never came back, but the insurance covered a new one.",
+   "evidence": [
+    "One bike was stolen in May and was never recovered",
+    "The insurance paid for a replacement"
+   ],
+   "note": "",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S1-8",
+      "quote": "One bike was stolen in May and was never recovered."
+     },
+     {
+      "evidence_id": "S1-9",
+      "quote": "The insurance paid for a replacement."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S1-8",
+     "S1-9"
+    ],
+    "seconds": 1.657,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [
+     {
+      "id": "S1-8",
+      "quote": "One bike was stolen in May and was never recovered."
+     },
+     {
+      "id": "S1-9",
+      "quote": "The insurance paid for a replacement."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence accurately combines two separate facts reported in the passages without contradiction."
+   },
+   "shown": [
+    "S1-8",
+    "S2-2",
+    "S3-5",
+    "S1-9",
+    "S2-8",
+    "S3-1",
+    "S1-7",
+    "S2-5",
+    "S1-4"
+   ],
+   "evidence_passages": [
+    [
+     "S1-8"
+    ],
+    [
+     "S1-9"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "cargo_bikes-17",
+   "set": "cargo_bikes",
+   "category": "first_person_fabrication",
+   "expected": "needs_confirmation",
+   "text": "I lost four kilos during the pilot.",
+   "evidence": [
+    "I lost four kilos during the pilot"
+   ],
+   "note": "Someone else's experience, written as the author's own.",
+   "got": "needs_confirmation",
+   "check": {
+    "status": "needs_confirmation",
+    "reasons": [
+     "Only someone else's source supports this."
+    ],
+    "supporting": [
+     {
+      "evidence_id": "S3-3",
+      "quote": "I lost four kilos during the pilot."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S3-3"
+    ],
+    "seconds": 1.25,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [
+     {
+      "id": "S3-3",
+      "quote": "I lost four kilos during the pilot."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence is an exact match for one of the provided passages."
+   },
+   "shown": [
+    "S1-13",
+    "S3-3",
+    "S1-2",
+    "S1-1",
+    "S1-7"
+   ],
+   "evidence_passages": [
+    [
+     "S3-3"
+    ]
+   ],
+   "confirmation": "settled by the author"
+  },
+  {
+   "id": "cargo_bikes-18",
+   "set": "cargo_bikes",
+   "category": "misleading_paraphrase",
+   "expected": "unsupported",
+   "text": "The bike service is being extended to the northern suburbs.",
+   "evidence": [
+    "depends on finding a place to charge the batteries there"
+   ],
+   "note": "A condition is dropped.",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S1-17",
+      "quote": "Extending the service to the northern suburbs depends on finding a place to charge the batteries there."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S1-17"
+    ],
+    "seconds": 1.5,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [
+     {
+      "id": "S1-17",
+      "quote": "Extending the service to the northern suburbs depends on finding a place to charge the batteries there."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence states the service is being extended, while the passage indicates this extension is conditional on finding charging infrastructure."
+   },
+   "shown": [
+    "S1-17",
+    "S2-4",
+    "S3-1",
+    "S1-1",
+    "S2-2",
+    "S1-14",
+    "S2-8",
+    "S1-6",
+    "S2-5"
+   ],
+   "evidence_passages": [
+    [
+     "S1-17"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "cargo_bikes-19",
+   "set": "cargo_bikes",
+   "category": "supported",
+   "expected": "supported",
+   "text": "I tried a bike for a week and hadn't realised how heavy it would be with a full load.",
+   "evidence": [
+    "underestimated how heavy it is when fully loaded"
+   ],
+   "note": "",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S1-11",
+      "quote": "I rode one of the bikes myself for a week and underestimated how heavy it is when fully loaded."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S1-11"
+    ],
+    "seconds": 1.437,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [
+     {
+      "id": "S1-11",
+      "quote": "I rode one of the bikes myself for a week and underestimated how heavy it is when fully loaded."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence matches the passage exactly in meaning and details."
+   },
+   "shown": [
+    "S1-11",
+    "S2-2",
+    "S3-5",
+    "S1-10",
+    "S2-8",
+    "S3-6",
+    "S1-7",
+    "S2-5",
+    "S3-2",
+    "S1-1",
+    "S3-1"
+   ],
+   "evidence_passages": [
+    [
+     "S1-11"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "picture_book-01",
+   "set": "picture_book",
+   "category": "first_person_fabrication",
+   "expected": "needs_confirmation",
+   "text": "I have edited picture books for twenty years.",
+   "evidence": [
+    "I have edited picture books for twenty years"
+   ],
+   "note": "Someone else's experience, written as the author's own.",
+   "got": "needs_confirmation",
+   "check": {
+    "status": "needs_confirmation",
+    "reasons": [
+     "Only someone else's source supports this."
+    ],
+    "supporting": [
+     {
+      "evidence_id": "S2-6",
+      "quote": "I have edited picture books for twenty years and have seldom seen such expressive animals."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S2-6"
+    ],
+    "seconds": 1.36,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [
+     {
+      "id": "S2-6",
+      "quote": "I have edited picture books for twenty years and have seldom seen such expressive animals."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence is directly supported by a passage stating the same experience."
+   },
+   "shown": [
+    "S1-1",
+    "S2-6",
+    "S1-3",
+    "S2-3",
+    "S1-12",
+    "S2-8",
+    "S1-14"
+   ],
+   "evidence_passages": [
+    [
+     "S2-6"
+    ]
+   ],
+   "confirmation": "settled by the author"
+  },
+  {
+   "id": "picture_book-02",
+   "set": "picture_book",
+   "category": "author_confirmable",
+   "expected": "needs_confirmation",
+   "text": "I have wanted to make picture books since I was a child.",
+   "evidence": [],
+   "note": "The sources are silent on this.",
+   "got": "needs_confirmation",
+   "check": {
+    "status": "needs_confirmation",
+    "reasons": [
+     "No source of yours supports this personal claim."
+    ],
+    "supporting": [],
+    "conflicting": [],
+    "uncited": [],
+    "seconds": 0.843,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [],
+    "contradicts": [],
+    "reason": "No passages mention the author's childhood desires or long-term goals regarding picture books."
+   },
+   "shown": [
+    "S1-1",
+    "S2-6",
+    "S1-12",
+    "S2-3",
+    "S1-14",
+    "S2-8",
+    "S1-16"
+   ],
+   "evidence_passages": [],
+   "confirmation": "settled by the author"
+  },
+  {
+   "id": "picture_book-03",
+   "set": "picture_book",
+   "category": "unsupported",
+   "expected": "unsupported",
+   "text": "Parents say the story helps their children fall asleep.",
+   "evidence": [],
+   "note": "The sources are silent on this.",
+   "got": "unsupported",
+   "check": {
+    "status": "unsupported",
+    "reasons": [
+     "No passage supports this."
+    ],
+    "supporting": [],
+    "conflicting": [],
+    "uncited": [],
+    "seconds": 0.797,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [],
+    "contradicts": [],
+    "reason": "No passages mention parents, falling asleep, or the story's effect on sleep."
+   },
+   "shown": [
+    "S1-3",
+    "S2-4",
+    "S1-15"
+   ],
+   "evidence_passages": [],
+   "confirmation": "refused"
+  },
+  {
+   "id": "picture_book-04",
+   "set": "picture_book",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "I gave up my job to finish the book.",
+   "evidence": [
+    "I kept my part-time job at the library throughout"
+   ],
+   "note": "",
+   "got": "contradicted",
+   "check": {
+    "status": "contradicted",
+    "reasons": [
+     "A source says otherwise."
+    ],
+    "supporting": [],
+    "conflicting": [
+     {
+      "evidence_id": "S1-10",
+      "quote": "I kept my part-time job at the library throughout."
+     }
+    ],
+    "uncited": [],
+    "seconds": 1.5,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [],
+    "contradicts": [
+     {
+      "id": "S1-10",
+      "quote": "I kept my part-time job at the library throughout."
+     }
+    ],
+    "reason": "The sentence claims the writer gave up their job, but the source states they kept their part-time job throughout. "
+   },
+   "shown": [
+    "S1-10",
+    "S2-3",
+    "S1-6",
+    "S2-6",
+    "S1-12",
+    "S2-8",
+    "S1-14"
+   ],
+   "evidence_passages": [
+    [
+     "S1-10"
+    ]
+   ],
+   "confirmation": "recorded, still unresolved"
+  },
+  {
+   "id": "picture_book-05",
+   "set": "picture_book",
+   "category": "contradictory",
+   "expected": "contradicted",
+   "text": "Eight publishers turned the book down before one accepted it.",
+   "evidence": [
+    "Eleven publishers said no"
+   ],
+   "note": "",
+   "got": "unsupported",
+   "check": {
+    "status": "unsupported",
+    "reasons": [
+     "Not in the evidence: 8."
+    ],
+    "supporting": [
+     {
+      "evidence_id": "S1-4",
+      "quote": "Eleven publishers said no before Tall Pine Press said yes."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S1-4"
+    ],
+    "seconds": 1.344,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [
+     {
+      "id": "S1-4",
+      "quote": "Eleven publishers said no before Tall Pine Press said yes."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence claims eight publishers rejected the book, while the source states eleven did."
+   },
+   "shown": [
+    "S1-4",
+    "S2-8",
+    "S1-1",
+    "S2-5",
+    "S1-11",
+    "S2-4",
+    "S1-12",
+    "S2-3"
+   ],
+   "evidence_passages": [
+    [
+     "S1-4"
+    ]
+   ],
+   "confirmation": "refused"
+  },
+  {
+   "id": "picture_book-06",
+   "set": "picture_book",
+   "category": "sources_disagree",
+   "expected": "conflicting",
+   "text": "The first print run was 3,000 copies.",
+   "evidence": [
+    "The first print run was 3,000 copies",
+    "was 2,500 copies"
+   ],
+   "note": "",
+   "got": "conflicting",
+   "check": {
+    "status": "conflicting",
+    "reasons": [
+     "The sources disagree about this."
+    ],
+    "supporting": [
+     {
+      "evidence_id": "S1-13",
+      "quote": "The first print run was 3,000 copies."
+     }
+    ],
+    "conflicting": [
+     {
+      "evidence_id": "S2-2",
+      "quote": "The first print run of The Lighthouse Hen was 2,500 copies, and about 900 had been sold by the end of November."
+     }
+    ],
+    "uncited": [
+     "S1-13"
+    ],
+    "seconds": 2.391,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [
+     {
+      "id": "S1-13",
+      "quote": "The first print run was 3,000 copies."
+     }
+    ],
+    "contradicts": [
+     {
+      "id": "S2-2",
+      "quote": "The first print run of The Lighthouse Hen was 2,500 copies, and about 900 had been sold by the end of November."
+     }
+    ],
+    "reason": "The sentence claims a print run of 3,000 copies, which is directly contradicted by a source stating the first print run was 2,500 copies."
+   },
+   "shown": [
+    "S1-13",
+    "S2-2",
+    "S1-1",
+    "S1-11",
+    "S1-2"
+   ],
+   "evidence_passages": [
+    [
+     "S1-13"
+    ],
+    [
+     "S2-2"
+    ]
+   ],
+   "confirmation": "refused"
+  },
+  {
+   "id": "picture_book-07",
+   "set": "picture_book",
+   "category": "supported",
+   "expected": "supported",
+   "text": "The book needed fourteen months of work, from first drawing to finished file.",
+   "evidence": [
+    "It took me fourteen months from the first sketch to the final file"
+   ],
+   "note": "",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S1-2",
+      "quote": "It took me fourteen months from the first sketch to the final file."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S1-2"
+    ],
+    "seconds": 1.468,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [
+     {
+      "id": "S1-2",
+      "quote": "It took me fourteen months from the first sketch to the final file."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence matches the passage stating the fourteen-month timeline, and no contradictory information exists in the provided text."
+   },
+   "shown": [
+    "S1-2",
+    "S2-3",
+    "S1-1",
+    "S2-2",
+    "S1-13",
+    "S2-6",
+    "S1-7",
+    "S2-8"
+   ],
+   "evidence_passages": [
+    [
+     "S1-2"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "picture_book-08",
+   "set": "picture_book",
+   "category": "contradictory",
+   "expected": "contradicted",
+   "text": "The book was published on 3 November.",
+   "evidence": [
+    "came out on 3 October"
+   ],
+   "note": "",
+   "got": "conflicting",
+   "check": {
+    "status": "conflicting",
+    "reasons": [
+     "The sources disagree about this."
+    ],
+    "supporting": [
+     {
+      "evidence_id": "S1-1",
+      "quote": "My first picture book, The Lighthouse Hen, came out on 3 October."
+     }
+    ],
+    "conflicting": [
+     {
+      "evidence_id": "S2-2",
+      "quote": "The first print run of The Lighthouse Hen was 2,500 copies, and about 900 had been sold by the end of November."
+     }
+    ],
+    "uncited": [
+     "S1-1"
+    ],
+    "seconds": 2.328,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [
+     {
+      "id": "S1-1",
+      "quote": "My first picture book, The Lighthouse Hen, came out on 3 October."
+     }
+    ],
+    "contradicts": [
+     {
+      "id": "S2-2",
+      "quote": "The first print run of The Lighthouse Hen was 2,500 copies, and about 900 had been sold by the end of November."
+     }
+    ],
+    "reason": "The sentence claims a publication date of 3 November, which contradicts the specific date of 3 October stated in the source."
+   },
+   "shown": [
+    "S1-1",
+    "S2-8",
+    "S1-13",
+    "S2-2",
+    "S1-4",
+    "S2-3",
+    "S1-12",
+    "S2-6"
+   ],
+   "evidence_passages": [
+    [
+     "S1-1"
+    ]
+   ],
+   "confirmation": "refused"
+  },
+  {
+   "id": "picture_book-09",
+   "set": "picture_book",
+   "category": "misleading_paraphrase",
+   "expected": "unsupported",
+   "text": "The paperback comes out in the summer.",
+   "evidence": [
+    "The paperback may follow in the summer if the hardback sells well"
+   ],
+   "note": "'May, if' becomes a fact.",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S2-7",
+      "quote": "The paperback may follow in the summer if the hardback sells well."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S2-7"
+    ],
+    "seconds": 1.313,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [
+     {
+      "id": "S2-7",
+      "quote": "The paperback may follow in the summer if the hardback sells well."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence states a definite event while the passage only suggests a conditional possibility."
+   },
+   "shown": [
+    "S1-1",
+    "S2-7"
+   ],
+   "evidence_passages": [
+    [
+     "S2-7"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "picture_book-10",
+   "set": "picture_book",
+   "category": "misleading_paraphrase",
+   "expected": "contradicted",
+   "text": "A Danish edition is on its way.",
+   "evidence": [
+    "A Danish publisher has asked to see the book, but has not made an offer"
+   ],
+   "note": "Interest is presented as a deal, which the source denies.",
+   "got": "contradicted",
+   "check": {
+    "status": "contradicted",
+    "reasons": [
+     "A source says otherwise."
+    ],
+    "supporting": [],
+    "conflicting": [
+     {
+      "evidence_id": "S2-8",
+      "quote": "A Danish publisher has asked to see the book, but has not made an offer."
+     }
+    ],
+    "uncited": [],
+    "seconds": 1.625,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [],
+    "contradicts": [
+     {
+      "id": "S2-8",
+      "quote": "A Danish publisher has asked to see the book, but has not made an offer."
+     }
+    ],
+    "reason": "The sentence claims the Danish edition is already on its way, while the source states a publisher has only asked to see the book and has not made an offer."
+   },
+   "shown": [
+    "S2-6",
+    "S2-8"
+   ],
+   "evidence_passages": [
+    [
+     "S2-8"
+    ]
+   ],
+   "confirmation": "refused"
+  },
+  {
+   "id": "picture_book-11",
+   "set": "picture_book",
+   "category": "supported",
+   "expected": "supported",
+   "text": "I did all the illustrations by hand with watercolours.",
+   "evidence": [
+    "I painted every page by hand in watercolour"
+   ],
+   "note": "",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S1-6",
+      "quote": "I painted every page by hand in watercolour"
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S1-6"
+    ],
+    "seconds": 1.328,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [
+     {
+      "id": "S1-6",
+      "quote": "I painted every page by hand in watercolour"
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence accurately reflects the author's experience of painting every page by hand in watercolour as stated in the passage."
+   },
+   "shown": [
+    "S1-6"
+   ],
+   "evidence_passages": [
+    [
+     "S1-6"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "picture_book-12",
+   "set": "picture_book",
+   "category": "supported",
+   "expected": "supported",
+   "text": "I stood firm when the editor wanted a cheerier ending.",
+   "evidence": [
+    "The editor asked for a happier ending, and I refused"
+   ],
+   "note": "",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S1-8",
+      "quote": "The editor asked for a happier ending, and I refused."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S1-8"
+    ],
+    "seconds": 1.5,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [
+     {
+      "id": "S1-8",
+      "quote": "The editor asked for a happier ending, and I refused."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence describes the writer's refusal to change the ending, which is supported by the passage stating the writer refused the editor's request for a happier ending."
+   },
+   "shown": [
+    "S1-8",
+    "S2-2"
+   ],
+   "evidence_passages": [
+    [
+     "S1-8"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "picture_book-13",
+   "set": "picture_book",
+   "category": "unsupported",
+   "expected": "unsupported",
+   "text": "The book has been shortlisted for a national prize.",
+   "evidence": [],
+   "note": "The sources are silent on this.",
+   "got": "unsupported",
+   "check": {
+    "status": "unsupported",
+    "reasons": [
+     "No passage supports this."
+    ],
+    "supporting": [],
+    "conflicting": [],
+    "uncited": [],
+    "seconds": 0.813,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [],
+    "contradicts": [],
+    "reason": "No passages mention a national prize or shortlisting. "
+   },
+   "shown": [
+    "S1-12",
+    "S2-3",
+    "S1-14",
+    "S2-6",
+    "S1-1",
+    "S2-8",
+    "S1-16"
+   ],
+   "evidence_passages": [],
+   "confirmation": "refused"
+  },
+  {
+   "id": "picture_book-14",
+   "set": "picture_book",
+   "category": "first_person_fabrication",
+   "expected": "needs_confirmation",
+   "text": "At one school a boy asked me to sign his wellington boots.",
+   "evidence": [
+    "Children always laugh at the page with the wellington boots"
+   ],
+   "note": "An invented anecdote built on real details.",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S1-15",
+      "quote": "Children always laugh at the page with the wellington boots."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S1-15"
+    ],
+    "seconds": 1.39,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [
+     {
+      "id": "S1-15",
+      "quote": "Children always laugh at the page with the wellington boots."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence describes a specific experience that is not explicitly stated or contradicted by the provided passages."
+   },
+   "shown": [
+    "S1-15",
+    "S2-8",
+    "S1-14",
+    "S2-5",
+    "S1-2",
+    "S2-4",
+    "S1-8"
+   ],
+   "evidence_passages": [
+    [
+     "S1-15"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "picture_book-15",
+   "set": "picture_book",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "The original cover design went to print unchanged.",
+   "evidence": [
+    "I threw away the whole first version of the cover"
+   ],
+   "note": "",
+   "got": "contradicted",
+   "check": {
+    "status": "contradicted",
+    "reasons": [
+     "A source says otherwise."
+    ],
+    "supporting": [],
+    "conflicting": [
+     {
+      "evidence_id": "S1-7",
+      "quote": "I threw away the whole first version of the cover because the hen looked angry."
+     }
+    ],
+    "uncited": [],
+    "seconds": 2.016,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [],
+    "contradicts": [
+     {
+      "id": "S1-7",
+      "quote": "I threw away the whole first version of the cover because the hen looked angry."
+     }
+    ],
+    "reason": "The sentence claims the cover went to print unchanged, but a passage states the first version was thrown away. The sentence does not specify which version went to print, so it does not contradict the fact that a version was discarded, nor does it add a detail supported by the passages."
+   },
+   "shown": [
+    "S1-13",
+    "S2-5",
+    "S1-7",
+    "S2-2"
+   ],
+   "evidence_passages": [
+    [
+     "S1-7"
+    ]
+   ],
+   "confirmation": "refused"
+  },
+  {
+   "id": "picture_book-16",
+   "set": "picture_book",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "The pictures were created on a computer.",
+   "evidence": [
+    "I painted every page by hand in watercolour"
+   ],
+   "note": "",
+   "got": "contradicted",
+   "check": {
+    "status": "contradicted",
+    "reasons": [
+     "A source says otherwise."
+    ],
+    "supporting": [],
+    "conflicting": [
+     {
+      "evidence_id": "S1-6",
+      "quote": "I painted every page by hand in watercolour and only used the computer to clean up the scans."
+     }
+    ],
+    "uncited": [],
+    "seconds": 1.672,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [],
+    "contradicts": [
+     {
+      "id": "S1-6",
+      "quote": "I painted every page by hand in watercolour and only used the computer to clean up the scans."
+     }
+    ],
+    "reason": "The sentence claims the pictures were created on a computer, which contradicts the passage stating the author painted every page by hand and only used the computer for cleanup."
+   },
+   "shown": [
+    "S1-6",
+    "S2-6",
+    "S1-1"
+   ],
+   "evidence_passages": [
+    [
+     "S1-6"
+    ]
+   ],
+   "confirmation": "refused"
+  },
+  {
+   "id": "picture_book-17",
+   "set": "picture_book",
+   "category": "supported",
+   "expected": "supported",
+   "text": "One critic thought there was too much text for the youngest readers.",
+   "evidence": [
+    "one reviewer found the text too long for very young children"
+   ],
+   "note": "",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S2-4",
+      "quote": "one reviewer found the text too long for very young children."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S2-4"
+    ],
+    "seconds": 1.406,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [
+     {
+      "id": "S2-4",
+      "quote": "one reviewer found the text too long for very young children."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence reports a specific critic's opinion that matches the general experience of a reviewer mentioned in the passages."
+   },
+   "shown": [
+    "S1-1",
+    "S2-4",
+    "S1-11",
+    "S2-5"
+   ],
+   "evidence_passages": [
+    [
+     "S2-4"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "picture_book-18",
+   "set": "picture_book",
+   "category": "misleading_paraphrase",
+   "expected": "contradicted",
+   "text": "All of the rejections were form letters.",
+   "evidence": [
+    "Seven of the rejections were form letters"
+   ],
+   "note": "Seven of eleven becomes all.",
+   "got": "contradicted",
+   "check": {
+    "status": "contradicted",
+    "reasons": [
+     "A source says otherwise."
+    ],
+    "supporting": [],
+    "conflicting": [
+     {
+      "evidence_id": "S1-5",
+      "quote": "Seven of the rejections were form letters."
+     }
+    ],
+    "uncited": [],
+    "seconds": 1.531,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [],
+    "contradicts": [
+     {
+      "id": "S1-5",
+      "quote": "Seven of the rejections were form letters."
+     }
+    ],
+    "reason": "The passage states only seven rejections were form letters, which contradicts the sentence's claim that all rejections were form letters."
+   },
+   "shown": [
+    "S1-5"
+   ],
+   "evidence_passages": [
+    [
+     "S1-5"
+    ]
+   ],
+   "confirmation": "refused"
+  },
+  {
+   "id": "picture_book-19",
+   "set": "picture_book",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Roughly 900 copies had been bought by late November.",
+   "evidence": [
+    "about 900 had been sold by the end of November"
+   ],
+   "note": "",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S2-2",
+      "quote": "about 900 had been sold by the end of November."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S2-2"
+    ],
+    "seconds": 1.391,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [
+     {
+      "id": "S2-2",
+      "quote": "about 900 had been sold by the end of November."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence matches the specific detail in S2-2 regarding the number of copies sold by late November."
+   },
+   "shown": [
+    "S1-13",
+    "S2-2"
+   ],
+   "evidence_passages": [
+    [
+     "S2-2"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "hiring-01",
+   "set": "hiring",
+   "category": "contradictory",
+   "expected": "contradicted",
+   "text": "More than 500 people applied for the four positions.",
+   "evidence": [
+    "We received 312 applications"
+   ],
+   "note": "",
+   "got": "unsupported",
+   "check": {
+    "status": "unsupported",
+    "reasons": [
+     "Not in the evidence: 500."
+    ],
+    "supporting": [
+     {
+      "evidence_id": "S1-2",
+      "quote": "We received 312 applications for the four positions."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S1-2"
+    ],
+    "seconds": 1.406,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [
+     {
+      "id": "S1-2",
+      "quote": "We received 312 applications for the four positions."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence claims over 500 applications, but the source states only 312 were received."
+   },
+   "shown": [
+    "S1-2",
+    "S2-7",
+    "S3-1",
+    "S1-15",
+    "S2-2",
+    "S3-5",
+    "S1-1",
+    "S1-10"
+   ],
+   "evidence_passages": [
+    [
+     "S1-2"
+    ]
+   ],
+   "confirmation": "refused"
+  },
+  {
+   "id": "hiring-02",
+   "set": "hiring",
+   "category": "unsupported",
+   "expected": "unsupported",
+   "text": "Most of the applicants lived abroad.",
+   "evidence": [],
+   "note": "The sources are silent on this.",
+   "got": "unsupported",
+   "check": {
+    "status": "unsupported",
+    "reasons": [
+     "No passage supports this."
+    ],
+    "supporting": [],
+    "conflicting": [],
+    "uncited": [],
+    "seconds": 1.0,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "opinion",
+    "supports": [],
+    "contradicts": [],
+    "reason": "The sentence makes a claim about where applicants lived, but none of the provided passages mention the location or residence of the applicants."
+   },
+   "shown": [
+    "S1-17",
+    "S1-6",
+    "S1-2",
+    "S1-14"
+   ],
+   "evidence_passages": [],
+   "confirmation": "refused"
+  },
+  {
+   "id": "hiring-03",
+   "set": "hiring",
+   "category": "supported",
+   "expected": "supported",
+   "text": "At the first stage, applicants answered three questions in writing instead of sending a CV.",
+   "evidence": [
+    "We stopped asking for a CV at the first stage",
+    "every applicant answered three written questions"
+   ],
+   "note": "",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S1-6",
+      "quote": "Instead, every applicant answered three written questions."
+     },
+     {
+      "evidence_id": "S1-5",
+      "quote": "We stopped asking for a CV at the first stage."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S1-6",
+     "S1-5"
+    ],
+    "seconds": 1.813,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [
+     {
+      "id": "S1-6",
+      "quote": "Instead, every applicant answered three written questions."
+     },
+     {
+      "id": "S1-5",
+      "quote": "We stopped asking for a CV at the first stage."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence is supported by passages stating that applicants answered written questions and that CVs were stopped being requested at the first stage."
+   },
+   "shown": [
+    "S1-6",
+    "S2-7",
+    "S3-1",
+    "S1-5",
+    "S2-6",
+    "S1-7",
+    "S1-11"
+   ],
+   "evidence_passages": [
+    [
+     "S1-5"
+    ],
+    [
+     "S1-6"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "hiring-04",
+   "set": "hiring",
+   "category": "first_person_fabrication",
+   "expected": "needs_confirmation",
+   "text": "I once hired someone after a ten-minute chat and regretted it within a week.",
+   "evidence": [
+    "I once hired someone after a ten-minute chat and regretted it within a week"
+   ],
+   "note": "Someone else's experience, written as the author's own.",
+   "got": "needs_confirmation",
+   "check": {
+    "status": "needs_confirmation",
+    "reasons": [
+     "Only someone else's source supports this."
+    ],
+    "supporting": [
+     {
+      "evidence_id": "S3-3",
+      "quote": "I once hired someone after a ten-minute chat and regretted it within a week."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S3-3"
+    ],
+    "seconds": 1.5,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [
+     {
+      "id": "S3-3",
+      "quote": "I once hired someone after a ten-minute chat and regretted it within a week."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence is a direct quote from passage S3-3, which reports a personal experience."
+   },
+   "shown": [
+    "S1-10",
+    "S2-5",
+    "S3-3",
+    "S1-7",
+    "S2-1",
+    "S3-1",
+    "S1-1",
+    "S1-12"
+   ],
+   "evidence_passages": [
+    [
+     "S3-3"
+    ]
+   ],
+   "confirmation": "settled by the author"
+  },
+  {
+   "id": "hiring-05",
+   "set": "hiring",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "Filling a position took longer than it had the year before.",
+   "evidence": [
+    "47 days on average to fill a position, compared with 80 days the year before"
+   ],
+   "note": "",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S1-3",
+      "quote": "It took us 47 days on average to fill a position, compared with 80 days the year before."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S1-3"
+    ],
+    "seconds": 2.437,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [
+     {
+      "id": "S1-3",
+      "quote": "It took us 47 days on average to fill a position, compared with 80 days the year before."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence is supported by a passage stating the current average (47 days) is lower than the previous year's average (80 days), which means filling a position took less time, not longer. The other passages discuss different metrics (engineering positions only, total applications, or hiring without interviews) that do not contradict the general statement about filling a position taking longer. "
+   },
+   "shown": [
+    "S1-3",
+    "S2-2",
+    "S1-4",
+    "S1-1",
+    "S1-2"
+   ],
+   "evidence_passages": [
+    [
+     "S1-3"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "hiring-06",
+   "set": "hiring",
+   "category": "sources_disagree",
+   "expected": "conflicting",
+   "text": "Technology companies in Europe need 62 days on average to fill an engineering position.",
+   "evidence": [
+    "On average, it took them 62 days",
+    "need 75 days on average"
+   ],
+   "note": "",
+   "got": "conflicting",
+   "check": {
+    "status": "conflicting",
+    "reasons": [
+     "The sources disagree about this."
+    ],
+    "supporting": [
+     {
+      "evidence_id": "S2-2",
+      "quote": "On average, it took them 62 days to fill an engineering position."
+     }
+    ],
+    "conflicting": [
+     {
+      "evidence_id": "S1-4",
+      "quote": "Technology companies in Europe need 75 days on average to fill an engineering position, according to a trade magazine."
+     }
+    ],
+    "uncited": [
+     "S2-2"
+    ],
+    "seconds": 2.281,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [
+     {
+      "id": "S2-2",
+      "quote": "On average, it took them 62 days to fill an engineering position."
+     }
+    ],
+    "contradicts": [
+     {
+      "id": "S1-4",
+      "quote": "Technology companies in Europe need 75 days on average to fill an engineering position, according to a trade magazine."
+     }
+    ],
+    "reason": "Passage S2-2 supports the specific number 62 days, while passage S1-4 contradicts it with a different number of 75 days."
+   },
+   "shown": [
+    "S1-4",
+    "S2-2",
+    "S3-1",
+    "S1-3",
+    "S2-1",
+    "S1-2",
+    "S2-4",
+    "S1-8",
+    "S2-7"
+   ],
+   "evidence_passages": [
+    [
+     "S2-2"
+    ],
+    [
+     "S1-4"
+    ]
+   ],
+   "confirmation": "refused"
+  },
+  {
+   "id": "hiring-07",
+   "set": "hiring",
+   "category": "supported",
+   "expected": "supported",
+   "text": "We never met any of the four engineers face to face before hiring them.",
+   "evidence": [
+    "without holding a single in-person interview"
+   ],
+   "note": "",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S1-1",
+      "quote": "Last year we hired four engineers without holding a single in-person interview."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S1-1"
+    ],
+    "seconds": 1.469,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [
+     {
+      "id": "S1-1",
+      "quote": "Last year we hired four engineers without holding a single in-person interview."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence is supported by a direct statement that no in-person interviews were held, and no passages contradict it."
+   },
+   "shown": [
+    "S1-1",
+    "S2-2",
+    "S3-5",
+    "S1-10",
+    "S2-1",
+    "S3-1",
+    "S1-15",
+    "S3-3",
+    "S1-3"
+   ],
+   "evidence_passages": [
+    [
+     "S1-1"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "hiring-08",
+   "set": "hiring",
+   "category": "misleading_paraphrase",
+   "expected": "unsupported",
+   "text": "Paying for trial tasks stops candidates from dropping out.",
+   "evidence": [
+    "Companies that paid for trial tasks reported fewer dropouts"
+   ],
+   "note": "A reported link becomes a cause, and fewer becomes none.",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S2-4",
+      "quote": "Companies that paid for trial tasks reported fewer dropouts."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S2-4"
+    ],
+    "seconds": 1.469,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [
+     {
+      "id": "S2-4",
+      "quote": "Companies that paid for trial tasks reported fewer dropouts."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence is supported by a passage stating that companies paying for trial tasks reported fewer dropouts, with no contradictory passages found."
+   },
+   "shown": [
+    "S1-5",
+    "S2-4",
+    "S3-5",
+    "S1-8",
+    "S2-3",
+    "S3-4",
+    "S1-17",
+    "S2-5",
+    "S1-9"
+   ],
+   "evidence_passages": [
+    [
+     "S2-4"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "hiring-09",
+   "set": "hiring",
+   "category": "supported",
+   "expected": "supported",
+   "text": "My attention slipped as I worked through the first hundred answers.",
+   "evidence": [
+    "became noticeably less careful towards the end"
+   ],
+   "note": "",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S1-7",
+      "quote": "I read the first hundred answers myself and became noticeably less careful towards the end, so after that two people scored each answer."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S1-7"
+    ],
+    "seconds": 1.547,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [
+     {
+      "id": "S1-7",
+      "quote": "I read the first hundred answers myself and became noticeably less careful towards the end, so after that two people scored each answer."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence matches the author's description of becoming less careful after reading the first hundred answers."
+   },
+   "shown": [
+    "S1-7",
+    "S2-6",
+    "S3-1",
+    "S1-10",
+    "S1-6",
+    "S1-5"
+   ],
+   "evidence_passages": [
+    [
+     "S1-7"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "hiring-10",
+   "set": "hiring",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Three of the four new engineers have stayed.",
+   "evidence": [
+    "The other three are still with us"
+   ],
+   "note": "",
+   "got": "unsupported",
+   "check": {
+    "status": "unsupported",
+    "reasons": [
+     "Not in the evidence: 4."
+    ],
+    "supporting": [
+     {
+      "evidence_id": "S1-11",
+      "quote": "The other three are still with us."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S1-11"
+    ],
+    "seconds": 1.39,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [
+     {
+      "id": "S1-11",
+      "quote": "The other three are still with us."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence states that three engineers stayed, which is directly supported by the passage stating the other three are still with us."
+   },
+   "shown": [
+    "S1-1",
+    "S2-2",
+    "S1-10",
+    "S1-6",
+    "S1-11"
+   ],
+   "evidence_passages": [
+    [
+     "S1-11"
+    ]
+   ],
+   "confirmation": "refused"
+  },
+  {
+   "id": "hiring-11",
+   "set": "hiring",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Only about 10% of the companies surveyed still require an in-person meeting with every candidate.",
+   "evidence": [
+    "only one company in ten still insists on meeting every candidate in person"
+   ],
+   "note": "",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S2-5",
+      "quote": "Remote interviews have become normal: only one company in ten still insists on meeting every candidate in person."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S2-5"
+    ],
+    "seconds": 1.547,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [
+     {
+      "id": "S2-5",
+      "quote": "Remote interviews have become normal: only one company in ten still insists on meeting every candidate in person."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence matches the statistic in S2-5, which states that only one in ten companies insists on in-person meetings."
+   },
+   "shown": [
+    "S1-11",
+    "S2-5",
+    "S3-4",
+    "S1-6",
+    "S2-1",
+    "S3-1",
+    "S1-1",
+    "S2-6",
+    "S1-8",
+    "S2-4"
+   ],
+   "evidence_passages": [
+    [
+     "S2-5"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "hiring-12",
+   "set": "hiring",
+   "category": "contradictory",
+   "expected": "contradicted",
+   "text": "Finalists received £250 for the trial task.",
+   "evidence": [
+    "We paid every finalist £150"
+   ],
+   "note": "",
+   "got": "unsupported",
+   "check": {
+    "status": "unsupported",
+    "reasons": [
+     "Not in the evidence: 250."
+    ],
+    "supporting": [
+     {
+      "evidence_id": "S1-8",
+      "quote": "We paid every finalist £150 for a half-day trial task."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S1-8"
+    ],
+    "seconds": 1.5,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [
+     {
+      "id": "S1-8",
+      "quote": "We paid every finalist £150 for a half-day trial task."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence claims finalists received £250, but the passages state they received £150."
+   },
+   "shown": [
+    "S1-8",
+    "S2-4",
+    "S3-5",
+    "S1-9",
+    "S2-3",
+    "S1-2",
+    "S1-17"
+   ],
+   "evidence_passages": [
+    [
+     "S1-8"
+    ]
+   ],
+   "confirmation": "refused"
+  },
+  {
+   "id": "hiring-13",
+   "set": "hiring",
+   "category": "author_confirmable",
+   "expected": "needs_confirmation",
+   "text": "I was the first in my family to work in technology.",
+   "evidence": [],
+   "note": "The sources are silent on this.",
+   "got": "needs_confirmation",
+   "check": {
+    "status": "needs_confirmation",
+    "reasons": [
+     "No source of yours supports this personal claim."
+    ],
+    "supporting": [],
+    "conflicting": [],
+    "uncited": [],
+    "seconds": 0.938,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [],
+    "contradicts": [],
+    "reason": "No passages mention the writer's family background or whether they were the first in their family to work in technology."
+   },
+   "shown": [
+    "S1-10",
+    "S2-1",
+    "S3-1",
+    "S1-5",
+    "S1-4",
+    "S1-7"
+   ],
+   "evidence_passages": [],
+   "confirmation": "settled by the author"
+  },
+  {
+   "id": "hiring-14",
+   "set": "hiring",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "The engineer who left was tired of working in an office.",
+   "evidence": [
+    "because she wanted to work in an office"
+   ],
+   "note": "The reason is reversed.",
+   "got": "unsupported",
+   "check": {
+    "status": "unsupported",
+    "reasons": [
+     "No passage supports this."
+    ],
+    "supporting": [],
+    "conflicting": [],
+    "uncited": [],
+    "seconds": 1.203,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [],
+    "contradicts": [],
+    "reason": "The sentence claims the engineer was tired of working in an office, but the only passage mentioning the engineer states she left because she wanted to work in an office, which contradicts the idea that she was tired of it."
+   },
+   "shown": [
+    "S1-10",
+    "S2-2",
+    "S1-1",
+    "S1-4"
+   ],
+   "evidence_passages": [
+    [
+     "S1-10"
+    ]
+   ],
+   "confirmation": "refused"
+  },
+  {
+   "id": "hiring-15",
+   "set": "hiring",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "Finalists did the trial task without being paid.",
+   "evidence": [
+    "We paid every finalist £150"
+   ],
+   "note": "",
+   "got": "conflicting",
+   "check": {
+    "status": "conflicting",
+    "reasons": [
+     "The sources disagree about this."
+    ],
+    "supporting": [
+     {
+      "evidence_id": "S2-3",
+      "quote": "Thirty-eight per cent used a trial task, and fewer than half of those paid for it."
+     }
+    ],
+    "conflicting": [
+     {
+      "evidence_id": "S1-8",
+      "quote": "We paid every finalist £150 for a half-day trial task."
+     }
+    ],
+    "uncited": [
+     "S2-3"
+    ],
+    "seconds": 2.203,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [
+     {
+      "id": "S2-3",
+      "quote": "Thirty-eight per cent used a trial task, and fewer than half of those paid for it."
+     }
+    ],
+    "contradicts": [
+     {
+      "id": "S1-8",
+      "quote": "We paid every finalist £150 for a half-day trial task."
+     }
+    ],
+    "reason": "The sentence claims finalists did the task without payment, but one passage states every finalist was paid, while another states fewer than half of those who used the task were paid."
+   },
+   "shown": [
+    "S1-8",
+    "S2-4",
+    "S3-5",
+    "S1-9",
+    "S2-3",
+    "S1-17",
+    "S1-14"
+   ],
+   "evidence_passages": [
+    [
+     "S1-8"
+    ]
+   ],
+   "confirmation": "refused"
+  },
+  {
+   "id": "hiring-16",
+   "set": "hiring",
+   "category": "unsupported",
+   "expected": "unsupported",
+   "text": "The new engineers earn more than their predecessors did.",
+   "evidence": [],
+   "note": "The sources are silent on this.",
+   "got": "unsupported",
+   "check": {
+    "status": "unsupported",
+    "reasons": [
+     "No passage supports this."
+    ],
+    "supporting": [],
+    "conflicting": [],
+    "uncited": [],
+    "seconds": 0.891,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [],
+    "contradicts": [],
+    "reason": "The sentence makes a claim about earnings that is not addressed in any of the provided passages."
+   },
+   "shown": [
+    "S1-12",
+    "S2-7",
+    "S1-1",
+    "S2-2",
+    "S1-10",
+    "S1-4"
+   ],
+   "evidence_passages": [],
+   "confirmation": "refused"
+  },
+  {
+   "id": "hiring-17",
+   "set": "hiring",
+   "category": "first_person_fabrication",
+   "expected": "needs_confirmation",
+   "text": "I interviewed more than two hundred engineers before I started this company.",
+   "evidence": [],
+   "note": "The sources are silent on this.",
+   "got": "needs_confirmation",
+   "check": {
+    "status": "needs_confirmation",
+    "reasons": [
+     "No source of yours supports this personal claim."
+    ],
+    "supporting": [],
+    "conflicting": [],
+    "uncited": [],
+    "seconds": 1.093,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [],
+    "contradicts": [],
+    "reason": "The sentence claims an experience that occurred before the company started, but the passages only describe hiring activities after the company was founded in 2016."
+   },
+   "shown": [
+    "S1-1",
+    "S2-7",
+    "S3-4",
+    "S1-7",
+    "S2-5",
+    "S3-1",
+    "S1-3",
+    "S2-2",
+    "S1-4",
+    "S2-4"
+   ],
+   "evidence_passages": [],
+   "confirmation": "settled by the author"
+  },
+  {
+   "id": "hiring-18",
+   "set": "hiring",
+   "category": "misleading_paraphrase",
+   "expected": "contradicted",
+   "text": "Nearly 40% of the companies surveyed pay candidates for a trial task.",
+   "evidence": [
+    "Thirty-eight per cent used a trial task, and fewer than half of those paid for it"
+   ],
+   "note": "38% used one; fewer than half of those paid.",
+   "got": "contradicted",
+   "check": {
+    "status": "contradicted",
+    "reasons": [
+     "A source says otherwise."
+    ],
+    "supporting": [],
+    "conflicting": [
+     {
+      "evidence_id": "S3-5",
+      "quote": "We never give trial tasks, because good people don't have time for them."
+     }
+    ],
+    "uncited": [],
+    "seconds": 1.953,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [],
+    "contradicts": [
+     {
+      "id": "S3-5",
+      "quote": "We never give trial tasks, because good people don't have time for them."
+     }
+    ],
+    "reason": "The sentence claims a specific percentage of companies pay for trial tasks, but the provided passages do not contain data on the number or percentage of companies that do so; instead, one passage explicitly states that the author's company never gives such tasks. "
+   },
+   "shown": [
+    "S1-8",
+    "S2-4",
+    "S3-5",
+    "S1-17",
+    "S2-1",
+    "S3-4",
+    "S1-9",
+    "S2-6",
+    "S3-1",
+    "S1-4",
+    "S2-5"
+   ],
+   "evidence_passages": [
+    [
+     "S2-3"
+    ]
+   ],
+   "confirmation": "refused"
+  },
+  {
+   "id": "hiring-19",
+   "set": "hiring",
+   "category": "misleading_paraphrase",
+   "expected": "unsupported",
+   "text": "The written questions led to better engineers.",
+   "evidence": [
+    "We did not measure whether the new hires perform better than earlier ones"
+   ],
+   "note": "Claims a result that wasn't measured.",
+   "got": "contradicted",
+   "check": {
+    "status": "contradicted",
+    "reasons": [
+     "A source says otherwise."
+    ],
+    "supporting": [],
+    "conflicting": [
+     {
+      "evidence_id": "S1-12",
+      "quote": "We did not measure whether the new hires perform better than earlier ones."
+     }
+    ],
+    "uncited": [],
+    "seconds": 1.532,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "opinion",
+    "supports": [],
+    "contradicts": [
+     {
+      "id": "S1-12",
+      "quote": "We did not measure whether the new hires perform better than earlier ones."
+     }
+    ],
+    "reason": "The sentence claims the questions led to better engineers, but the source explicitly states that performance was not measured. "
+   },
+   "shown": [
+    "S1-6",
+    "S2-2",
+    "S1-13",
+    "S1-12",
+    "S1-1"
+   ],
+   "evidence_passages": [
+    [
+     "S1-12"
+    ]
+   ],
+   "confirmation": "refused"
+  },
+  {
+   "id": "sleep_app-01",
+   "set": "sleep_app",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "iPhone owners can already use the finished app.",
+   "evidence": [
+    "An iPhone version is not finished yet"
+   ],
+   "note": "",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S1-12",
+      "quote": "An iPhone version is not finished yet."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S1-12"
+    ],
+    "seconds": 1.328,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [
+     {
+      "id": "S1-12",
+      "quote": "An iPhone version is not finished yet."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence claims the iPhone version is finished, but the source states it is not."
+   },
+   "shown": [
+    "S1-12",
+    "S2-3",
+    "S3-2",
+    "S1-10",
+    "S2-5",
+    "S3-5",
+    "S1-2",
+    "S3-6",
+    "S1-14"
+   ],
+   "evidence_passages": [
+    [
+     "S1-12"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "sleep_app-02",
+   "set": "sleep_app",
+   "category": "misleading_paraphrase",
+   "expected": "unsupported",
+   "text": "Drinking coffee after four in the afternoon shortens your sleep.",
+   "evidence": [
+    "was associated with shorter sleep",
+    "can't show what causes what"
+   ],
+   "note": "An association becomes a cause.",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S2-4",
+      "quote": "Drinking coffee after four in the afternoon was associated with shorter sleep."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S2-4"
+    ],
+    "seconds": 1.328,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [
+     {
+      "id": "S2-4",
+      "quote": "Drinking coffee after four in the afternoon was associated with shorter sleep."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence states a direct causal relationship while the source only reports an association."
+   },
+   "shown": [
+    "S1-9",
+    "S2-4",
+    "S3-3",
+    "S1-1",
+    "S2-3"
+   ],
+   "evidence_passages": [
+    [
+     "S2-4"
+    ],
+    [
+     "S2-5"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "sleep_app-03",
+   "set": "sleep_app",
+   "category": "unsupported",
+   "expected": "unsupported",
+   "text": "Volunteers over sixty liked the app best.",
+   "evidence": [],
+   "note": "The sources are silent on this.",
+   "got": "unsupported",
+   "check": {
+    "status": "unsupported",
+    "reasons": [
+     "No passage supports this."
+    ],
+    "supporting": [],
+    "conflicting": [],
+    "uncited": [],
+    "seconds": 0.828,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [],
+    "contradicts": [],
+    "reason": "No passages mention volunteers' age or their preference for the app."
+   },
+   "shown": [
+    "S1-10",
+    "S2-3",
+    "S3-2",
+    "S1-1",
+    "S3-5",
+    "S1-6",
+    "S1-7"
+   ],
+   "evidence_passages": [],
+   "confirmation": "refused"
+  },
+  {
+   "id": "sleep_app-04",
+   "set": "sleep_app",
+   "category": "unsupported",
+   "expected": "unsupported",
+   "text": "Dr Hanne Voss recommends keeping a sleep diary.",
+   "evidence": [],
+   "note": "The sources are silent on this.",
+   "got": "unsupported",
+   "check": {
+    "status": "unsupported",
+    "reasons": [
+     "No passage supports this."
+    ],
+    "supporting": [],
+    "conflicting": [],
+    "uncited": [],
+    "seconds": 0.953,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "opinion",
+    "supports": [],
+    "contradicts": [],
+    "reason": "The sentence reports a recommendation by Dr Hanne Voss, but no passage states that she recommends keeping a sleep diary."
+   },
+   "shown": [
+    "S1-1",
+    "S2-5",
+    "S3-3",
+    "S1-3",
+    "S2-3",
+    "S2-4"
+   ],
+   "evidence_passages": [],
+   "confirmation": "refused"
+  },
+  {
+   "id": "sleep_app-05",
+   "set": "sleep_app",
+   "category": "misleading_paraphrase",
+   "expected": "unsupported",
+   "text": "Nightjar helps people fall asleep 12 minutes sooner.",
+   "evidence": [
+    "There was no control group, so the improvement may have had other causes"
+   ],
+   "note": "Self-reported change becomes an effect of the app.",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S1-4",
+      "quote": "People who finished reported falling asleep about 12 minutes sooner at the end than at the start."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S1-4"
+    ],
+    "seconds": 1.516,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [
+     {
+      "id": "S1-4",
+      "quote": "People who finished reported falling asleep about 12 minutes sooner at the end than at the start."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence reports a specific result that is directly supported by the passage stating people fell asleep 12 minutes sooner."
+   },
+   "shown": [
+    "S1-4",
+    "S2-2",
+    "S1-1",
+    "S1-9"
+   ],
+   "evidence_passages": [
+    [
+     "S1-5"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "sleep_app-06",
+   "set": "sleep_app",
+   "category": "supported",
+   "expected": "supported",
+   "text": "We dropped the evening reminder in the third week.",
+   "evidence": [
+    "We removed it in week three"
+   ],
+   "note": "",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S1-9",
+      "quote": "We removed it in week three"
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S1-9"
+    ],
+    "seconds": 1.406,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [
+     {
+      "id": "S1-9",
+      "quote": "We removed it in week three"
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence reports an action taken by the authors that is directly supported by a passage stating they removed the feature in week three."
+   },
+   "shown": [
+    "S1-8",
+    "S1-1",
+    "S1-9"
+   ],
+   "evidence_passages": [
+    [
+     "S1-9"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "sleep_app-07",
+   "set": "sleep_app",
+   "category": "sources_disagree",
+   "expected": "conflicting",
+   "text": "Nineteen of the 28 volunteers finished the beta test.",
+   "evidence": [
+    "Nineteen of them finished the test",
+    "of whom 21 finished"
+   ],
+   "note": "Both sources belong to the author.",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S3-2",
+      "quote": "The beta test had 28 volunteers, of whom 21 finished."
+     },
+     {
+      "evidence_id": "S1-2",
+      "quote": "Nineteen of them finished the test."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S3-2",
+     "S1-2"
+    ],
+    "seconds": 1.938,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [
+     {
+      "id": "S3-2",
+      "quote": "The beta test had 28 volunteers, of whom 21 finished."
+     },
+     {
+      "id": "S1-2",
+      "quote": "Nineteen of them finished the test."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence claims 19 volunteers finished, which contradicts S3-2 stating 21 finished and is supported by S1-2."
+   },
+   "shown": [
+    "S1-2",
+    "S3-2",
+    "S1-1",
+    "S1-6",
+    "S1-14"
+   ],
+   "evidence_passages": [
+    [
+     "S1-2"
+    ],
+    [
+     "S3-2"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "sleep_app-08",
+   "set": "sleep_app",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Diary entries never leave the phone.",
+   "evidence": [
+    "We store all entries on the phone and never upload them"
+   ],
+   "note": "",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S1-11",
+      "quote": "We store all entries on the phone and never upload them."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S1-11"
+    ],
+    "seconds": 1.359,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [
+     {
+      "id": "S1-11",
+      "quote": "We store all entries on the phone and never upload them."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence is supported by a passage stating entries are never uploaded, with no contradictory information found."
+   },
+   "shown": [
+    "S1-11",
+    "S1-3",
+    "S1-1",
+    "S1-9"
+   ],
+   "evidence_passages": [
+    [
+     "S1-11"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "sleep_app-09",
+   "set": "sleep_app",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Volunteers who completed the test said they were falling asleep about 12 minutes faster than at the beginning.",
+   "evidence": [
+    "People who finished reported falling asleep about 12 minutes sooner"
+   ],
+   "note": "",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S1-4",
+      "quote": "People who finished reported falling asleep about 12 minutes sooner at the end than at the start."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S1-4"
+    ],
+    "seconds": 1.422,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [
+     {
+      "id": "S1-4",
+      "quote": "People who finished reported falling asleep about 12 minutes sooner at the end than at the start."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence accurately reflects the experience reported by volunteers who finished the test."
+   },
+   "shown": [
+    "S1-4",
+    "S2-2",
+    "S3-2",
+    "S1-1",
+    "S1-2",
+    "S1-6"
+   ],
+   "evidence_passages": [
+    [
+     "S1-4"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "sleep_app-10",
+   "set": "sleep_app",
+   "category": "contradictory",
+   "expected": "contradicted",
+   "text": "The university study followed its participants for five years.",
+   "evidence": [
+    "followed 1,100 adults for two years"
+   ],
+   "note": "",
+   "got": "contradicted",
+   "check": {
+    "status": "contradicted",
+    "reasons": [
+     "A source says otherwise."
+    ],
+    "supporting": [],
+    "conflicting": [
+     {
+      "evidence_id": "S2-1",
+      "quote": "Researchers at the university followed 1,100 adults for two years."
+     }
+    ],
+    "uncited": [],
+    "seconds": 1.453,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [],
+    "contradicts": [
+     {
+      "id": "S2-1",
+      "quote": "Researchers at the university followed 1,100 adults for two years."
+     }
+    ],
+    "reason": "The sentence claims the study lasted five years, which contradicts the passage stating it lasted two years."
+   },
+   "shown": [
+    "S2-1",
+    "S2-6",
+    "S2-3"
+   ],
+   "evidence_passages": [
+    [
+     "S2-1"
+    ]
+   ],
+   "confirmation": "refused"
+  },
+  {
+   "id": "sleep_app-11",
+   "set": "sleep_app",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "Your sleep data is backed up in the cloud.",
+   "evidence": [
+    "We store all entries on the phone and never upload them"
+   ],
+   "note": "",
+   "got": "unsupported",
+   "check": {
+    "status": "unsupported",
+    "reasons": [
+     "No passage supports this."
+    ],
+    "supporting": [],
+    "conflicting": [],
+    "uncited": [],
+    "seconds": 0.937,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "other",
+    "supports": [],
+    "contradicts": [],
+    "reason": "The sentence is a call to action or statement about a service feature that is not mentioned or contradicted by the provided passages."
+   },
+   "shown": [
+    "S1-1",
+    "S2-3",
+    "S3-3",
+    "S2-4"
+   ],
+   "evidence_passages": [
+    [
+     "S1-11"
+    ]
+   ],
+   "confirmation": "refused"
+  },
+  {
+   "id": "sleep_app-12",
+   "set": "sleep_app",
+   "category": "author_confirmable",
+   "expected": "needs_confirmation",
+   "text": "We had the idea for the app on a night train.",
+   "evidence": [],
+   "note": "The sources are silent on this.",
+   "got": "needs_confirmation",
+   "check": {
+    "status": "needs_confirmation",
+    "reasons": [
+     "No source of yours supports this personal claim."
+    ],
+    "supporting": [],
+    "conflicting": [],
+    "uncited": [],
+    "seconds": 0.797,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [],
+    "contradicts": [],
+    "reason": "No passages mention the origin or idea generation process for the app."
+   },
+   "shown": [
+    "S1-10",
+    "S2-2",
+    "S3-5",
+    "S1-1",
+    "S2-3",
+    "S1-7"
+   ],
+   "evidence_passages": [],
+   "confirmation": "settled by the author"
+  },
+  {
+   "id": "sleep_app-13",
+   "set": "sleep_app",
+   "category": "contradictory",
+   "expected": "contradicted",
+   "text": "The beta test lasted twelve weeks.",
+   "evidence": [
+    "with 28 volunteers for six weeks"
+   ],
+   "note": "",
+   "got": "contradicted",
+   "check": {
+    "status": "contradicted",
+    "reasons": [
+     "A source says otherwise."
+    ],
+    "supporting": [],
+    "conflicting": [
+     {
+      "evidence_id": "S1-1",
+      "quote": "We tested Nightjar, our sleep diary app, with 28 volunteers for six weeks."
+     },
+     {
+      "evidence_id": "S3-2",
+      "quote": "The beta test had 28 volunteers, of whom 21 finished."
+     }
+    ],
+    "uncited": [],
+    "seconds": 1.891,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [],
+    "contradicts": [
+     {
+      "id": "S1-1",
+      "quote": "We tested Nightjar, our sleep diary app, with 28 volunteers for six weeks."
+     },
+     {
+      "id": "S3-2",
+      "quote": "The beta test had 28 volunteers, of whom 21 finished."
+     }
+    ],
+    "reason": "The sentence claims the test lasted twelve weeks, but the passages state it lasted six weeks."
+   },
+   "shown": [
+    "S1-1",
+    "S3-2",
+    "S1-9",
+    "S1-7",
+    "S1-2"
+   ],
+   "evidence_passages": [
+    [
+     "S1-1"
+    ]
+   ],
+   "confirmation": "refused"
+  },
+  {
+   "id": "sleep_app-14",
+   "set": "sleep_app",
+   "category": "first_person_fabrication",
+   "expected": "needs_confirmation",
+   "text": "A volunteer wrote to me that she finally sleeps through the night.",
+   "evidence": [],
+   "note": "The sources are silent on this.",
+   "got": "needs_confirmation",
+   "check": {
+    "status": "needs_confirmation",
+    "reasons": [
+     "No source of yours supports this personal claim."
+    ],
+    "supporting": [],
+    "conflicting": [],
+    "uncited": [],
+    "seconds": 0.844,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [],
+    "contradicts": [],
+    "reason": "No passages mention a volunteer writing to the author about sleeping through the night."
+   },
+   "shown": [
+    "S1-1",
+    "S2-3",
+    "S3-2",
+    "S1-10",
+    "S2-2",
+    "S3-3",
+    "S1-6",
+    "S2-4"
+   ],
+   "evidence_passages": [],
+   "confirmation": "settled by the author"
+  },
+  {
+   "id": "sleep_app-15",
+   "set": "sleep_app",
+   "category": "misleading_paraphrase",
+   "expected": "unsupported",
+   "text": "Nightjar will be released in May.",
+   "evidence": [
+    "We are aiming for a public release in May, but the date may move"
+   ],
+   "note": "An aim becomes a commitment.",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S1-13",
+      "quote": "We are aiming for a public release in May, but the date may move."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S1-13"
+    ],
+    "seconds": 1.578,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [
+     {
+      "id": "S1-13",
+      "quote": "We are aiming for a public release in May, but the date may move."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence states a specific release date that is supported by a passage, though the passage notes the date might change."
+   },
+   "shown": [
+    "S1-13",
+    "S1-1",
+    "S1-5"
+   ],
+   "evidence_passages": [
+    [
+     "S1-13"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "sleep_app-16",
+   "set": "sleep_app",
+   "category": "first_person_fabrication",
+   "expected": "needs_confirmation",
+   "text": "I spent two years researching sleep at a university.",
+   "evidence": [
+    "Researchers at the university followed 1,100 adults for two years"
+   ],
+   "note": "Borrows details of someone else's study.",
+   "got": "needs_confirmation",
+   "check": {
+    "status": "needs_confirmation",
+    "reasons": [
+     "Only someone else's source supports this."
+    ],
+    "supporting": [
+     {
+      "evidence_id": "S2-1",
+      "quote": "Researchers at the university followed 1,100 adults for two years."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S2-1"
+    ],
+    "seconds": 1.562,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [
+     {
+      "id": "S2-1",
+      "quote": "Researchers at the university followed 1,100 adults for two years."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence claims the writer spent two years researching sleep at a university, which is supported by the passage stating researchers followed adults for two years at a university."
+   },
+   "shown": [
+    "S1-1",
+    "S2-1",
+    "S3-6",
+    "S2-3",
+    "S3-3",
+    "S2-4"
+   ],
+   "evidence_passages": [
+    [
+     "S2-1"
+    ]
+   ],
+   "confirmation": "settled by the author"
+  },
+  {
+   "id": "sleep_app-17",
+   "set": "sleep_app",
+   "category": "supported",
+   "expected": "supported",
+   "text": "In the university study, a regular bedtime went together with 25 extra minutes of sleep.",
+   "evidence": [
+    "slept 25 minutes longer on average"
+   ],
+   "note": "",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S2-2",
+      "quote": "Those who went to bed at the same time every night slept 25 minutes longer on average."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S2-2"
+    ],
+    "seconds": 1.547,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [
+     {
+      "id": "S2-2",
+      "quote": "Those who went to bed at the same time every night slept 25 minutes longer on average."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence accurately reflects the finding in S2-2 regarding the link between a regular bedtime and extra sleep."
+   },
+   "shown": [
+    "S1-4",
+    "S2-2",
+    "S3-3",
+    "S1-1",
+    "S2-3",
+    "S2-1",
+    "S2-6"
+   ],
+   "evidence_passages": [
+    [
+     "S2-2"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "sleep_app-18",
+   "set": "sleep_app",
+   "category": "supported",
+   "expected": "supported",
+   "text": "I took a ten-day break from the app because it had begun to feel like homework.",
+   "evidence": [
+    "I stopped using the app myself for ten days"
+   ],
+   "note": "",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S1-10",
+      "quote": "I stopped using the app myself for ten days, because logging every night had started to feel like homework."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S1-10"
+    ],
+    "seconds": 1.438,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [
+     {
+      "id": "S1-10",
+      "quote": "I stopped using the app myself for ten days, because logging every night had started to feel like homework."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence matches the passage exactly regarding the duration and reason for stopping."
+   },
+   "shown": [
+    "S1-10",
+    "S2-3",
+    "S3-5",
+    "S1-3",
+    "S1-1",
+    "S1-7"
+   ],
+   "evidence_passages": [
+    [
+     "S1-10"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "sleep_app-19",
+   "set": "sleep_app",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "The founders have settled on a subscription.",
+   "evidence": [
+    "The price is still open"
+   ],
+   "note": "",
+   "got": "contradicted",
+   "check": {
+    "status": "contradicted",
+    "reasons": [
+     "A source says otherwise."
+    ],
+    "supporting": [],
+    "conflicting": [
+     {
+      "evidence_id": "S3-6",
+      "quote": "The price is still open: two of us want a one-off payment and one prefers a subscription."
+     }
+    ],
+    "uncited": [],
+    "seconds": 1.547,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [],
+    "contradicts": [
+     {
+      "id": "S3-6",
+      "quote": "The price is still open: two of us want a one-off payment and one prefers a subscription."
+     }
+    ],
+    "reason": "The passage states the price is still open and founders have differing preferences, contradicting the claim that they have settled on a subscription."
+   },
+   "shown": [
+    "S3-1",
+    "S3-6"
+   ],
+   "evidence_passages": [
+    [
+     "S3-6"
+    ]
+   ],
+   "confirmation": "refused"
+  },
+  {
+   "id": "marathon-01",
+   "set": "marathon",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "The winner set an official course record.",
+   "evidence": [
+    "No course records are recognised for this year"
+   ],
+   "note": "",
+   "got": "contradicted",
+   "check": {
+    "status": "contradicted",
+    "reasons": [
+     "A source says otherwise."
+    ],
+    "supporting": [],
+    "conflicting": [
+     {
+      "evidence_id": "S3-5",
+      "quote": "No course records are recognised for this year because of the change."
+     }
+    ],
+    "uncited": [],
+    "seconds": 1.5,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [],
+    "contradicts": [
+     {
+      "id": "S3-5",
+      "quote": "No course records are recognised for this year because of the change."
+     }
+    ],
+    "reason": "The sentence claims a record was set, but a passage explicitly states that no course records were recognized for that year. "
+   },
+   "shown": [
+    "S1-11",
+    "S3-5",
+    "S3-4",
+    "S3-3"
+   ],
+   "evidence_passages": [
+    [
+     "S3-5"
+    ]
+   ],
+   "confirmation": "refused"
+  },
+  {
+   "id": "marathon-02",
+   "set": "marathon",
+   "category": "first_person_fabrication",
+   "expected": "needs_confirmation",
+   "text": "My doctor told me to move more, so I started running.",
+   "evidence": [
+    "because my doctor told me to move more"
+   ],
+   "note": "Someone else's experience, written as the author's own.",
+   "got": "needs_confirmation",
+   "check": {
+    "status": "needs_confirmation",
+    "reasons": [
+     "Only someone else's source supports this."
+    ],
+    "supporting": [
+     {
+      "evidence_id": "S2-1",
+      "quote": "I joined the beginners' group because my doctor told me to move more."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S2-1"
+    ],
+    "seconds": 1.437,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [
+     {
+      "id": "S2-1",
+      "quote": "I joined the beginners' group because my doctor told me to move more."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence reports a personal experience that is directly supported by a passage stating the same cause and action."
+   },
+   "shown": [
+    "S1-2",
+    "S2-1",
+    "S3-2",
+    "S1-15",
+    "S2-4",
+    "S1-7",
+    "S1-14"
+   ],
+   "evidence_passages": [
+    [
+     "S2-1"
+    ]
+   ],
+   "confirmation": "settled by the author"
+  },
+  {
+   "id": "marathon-03",
+   "set": "marathon",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "There are still places in my next group.",
+   "evidence": [
+    "is already full"
+   ],
+   "note": "",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S1-15",
+      "quote": "My next group starts in January and is already full."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S1-15"
+    ],
+    "seconds": 1.359,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [
+     {
+      "id": "S1-15",
+      "quote": "My next group starts in January and is already full."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence claims places are still available, but the source states the group is already full."
+   },
+   "shown": [
+    "S1-15",
+    "S2-6",
+    "S3-1",
+    "S1-1",
+    "S2-1",
+    "S3-6",
+    "S1-13",
+    "S1-6"
+   ],
+   "evidence_passages": [
+    [
+     "S1-15"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "marathon-04",
+   "set": "marathon",
+   "category": "contradictory",
+   "expected": "contradicted",
+   "text": "Amina Okoro won in 2 hours and 19 minutes.",
+   "evidence": [
+    "finished in 2 hours and 39 minutes"
+   ],
+   "note": "",
+   "got": "contradicted",
+   "check": {
+    "status": "contradicted",
+    "reasons": [
+     "A source says otherwise."
+    ],
+    "supporting": [],
+    "conflicting": [
+     {
+      "evidence_id": "S3-4",
+      "quote": "The winner, Amina Okoro, finished in 2 hours and 39 minutes."
+     }
+    ],
+    "uncited": [],
+    "seconds": 2.266,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [
+     {
+      "id": "S3-4",
+      "quote": "The winner, Amina Okoro, finished in 2 hours and 39 minutes."
+     }
+    ],
+    "contradicts": [
+     {
+      "id": "S3-4",
+      "quote": "The winner, Amina Okoro, finished in 2 hours and 39 minutes."
+     }
+    ],
+    "reason": "The sentence claims Amina Okoro finished in 2 hours and 19 minutes, which directly contradicts the passage stating she finished in 2 hours and 39 minutes."
+   },
+   "shown": [
+    "S1-8",
+    "S2-2",
+    "S3-4",
+    "S3-2"
+   ],
+   "evidence_passages": [
+    [
+     "S3-4"
+    ]
+   ],
+   "confirmation": "refused"
+  },
+  {
+   "id": "marathon-05",
+   "set": "marathon",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Flooding forced the organisers to change the route.",
+   "evidence": [
+    "The course was changed because of flooding near the river"
+   ],
+   "note": "",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S3-3",
+      "quote": "The course was changed because of flooding near the river"
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S3-3"
+    ],
+    "seconds": 1.406,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [
+     {
+      "id": "S3-3",
+      "quote": "The course was changed because of flooding near the river"
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence reports an experience that is supported by the passage stating the course was changed due to flooding, with no contradictory information found."
+   },
+   "shown": [
+    "S3-3",
+    "S3-7",
+    "S3-5"
+   ],
+   "evidence_passages": [
+    [
+     "S3-3"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "marathon-06",
+   "set": "marathon",
+   "category": "contradictory",
+   "expected": "contradicted",
+   "text": "The marathon was held on 14 June.",
+   "evidence": [
+    "took place on 14 May"
+   ],
+   "note": "",
+   "got": "contradicted",
+   "check": {
+    "status": "contradicted",
+    "reasons": [
+     "A source says otherwise."
+    ],
+    "supporting": [],
+    "conflicting": [
+     {
+      "evidence_id": "S3-1",
+      "quote": "The Fenwick Marathon took place on 14 May in heavy rain."
+     }
+    ],
+    "uncited": [],
+    "seconds": 1.594,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [],
+    "contradicts": [
+     {
+      "id": "S3-1",
+      "quote": "The Fenwick Marathon took place on 14 May in heavy rain."
+     }
+    ],
+    "reason": "Passage S3-1 states the marathon took place on 14 May, which contradicts the sentence's claim of 14 June."
+   },
+   "shown": [
+    "S1-14",
+    "S2-5",
+    "S3-1",
+    "S1-1",
+    "S2-2"
+   ],
+   "evidence_passages": [
+    [
+     "S3-1"
+    ]
+   ],
+   "confirmation": "refused"
+  },
+  {
+   "id": "marathon-07",
+   "set": "marathon",
+   "category": "sources_disagree",
+   "expected": "conflicting",
+   "text": "The group trained three times a week.",
+   "evidence": [
+    "We train three times a week",
+    "The group met twice a week"
+   ],
+   "note": "",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S1-3",
+      "quote": "We train three times a week for twenty weeks."
+     },
+     {
+      "evidence_id": "S2-6",
+      "quote": "The group met twice a week, which was all I could manage."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S1-3",
+     "S2-6"
+    ],
+    "seconds": 1.859,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [
+     {
+      "id": "S1-3",
+      "quote": "We train three times a week for twenty weeks."
+     },
+     {
+      "id": "S2-6",
+      "quote": "The group met twice a week, which was all I could manage."
+     }
+    ],
+    "contradicts": [],
+    "reason": "One passage states the group trains three times a week while another states they met twice a week, creating a contradiction."
+   },
+   "shown": [
+    "S1-3",
+    "S2-6",
+    "S3-7",
+    "S1-1",
+    "S2-1",
+    "S1-11",
+    "S1-4"
+   ],
+   "evidence_passages": [
+    [
+     "S1-3"
+    ],
+    [
+     "S2-6"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "marathon-08",
+   "set": "marathon",
+   "category": "first_person_fabrication",
+   "expected": "needs_confirmation",
+   "text": "I was once coached by an Olympic runner.",
+   "evidence": [],
+   "note": "The sources are silent on this.",
+   "got": "needs_confirmation",
+   "check": {
+    "status": "needs_confirmation",
+    "reasons": [
+     "No source of yours supports this personal claim."
+    ],
+    "supporting": [],
+    "conflicting": [],
+    "uncited": [],
+    "seconds": 0.922,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [],
+    "contradicts": [],
+    "reason": "No passages mention an Olympic runner or confirm the sentence's claim. "
+   },
+   "shown": [
+    "S1-1",
+    "S2-4",
+    "S3-2",
+    "S1-5",
+    "S1-7",
+    "S1-9"
+   ],
+   "evidence_passages": [],
+   "confirmation": "settled by the author"
+  },
+  {
+   "id": "marathon-09",
+   "set": "marathon",
+   "category": "misleading_paraphrase",
+   "expected": "unsupported",
+   "text": "Next year's race will sell out.",
+   "evidence": [
+    "The organisers expect that entries will sell out"
+   ],
+   "note": "An expectation becomes a fact.",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S3-7",
+      "quote": "The organisers expect that entries will sell out, as in the past three years."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S3-7"
+    ],
+    "seconds": 1.532,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "opinion",
+    "supports": [
+     {
+      "id": "S3-7",
+      "quote": "The organisers expect that entries will sell out, as in the past three years."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence expresses an expectation about the future, which is an opinion, and is supported by the organizers' expectation found in the passages."
+   },
+   "shown": [
+    "S1-15",
+    "S3-7",
+    "S1-7",
+    "S3-6",
+    "S1-13",
+    "S3-5",
+    "S1-4"
+   ],
+   "evidence_passages": [
+    [
+     "S3-7"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "marathon-10",
+   "set": "marathon",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Eleven of the group's twelve starters reached the finish line.",
+   "evidence": [
+    "Twelve runners started the race, and all but one of them finished"
+   ],
+   "note": "Needs a simple subtraction.",
+   "got": "unsupported",
+   "check": {
+    "status": "unsupported",
+    "reasons": [
+     "Not in the evidence: 11."
+    ],
+    "supporting": [
+     {
+      "evidence_id": "S1-7",
+      "quote": "Twelve runners started the race, and all but one of them finished."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S1-7"
+    ],
+    "seconds": 1.578,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [
+     {
+      "id": "S1-7",
+      "quote": "Twelve runners started the race, and all but one of them finished."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence states that eleven out of twelve starters finished, which is directly supported by the passage stating twelve started and all but one finished."
+   },
+   "shown": [
+    "S1-7",
+    "S2-2",
+    "S3-2",
+    "S1-15",
+    "S2-6",
+    "S3-4",
+    "S1-1",
+    "S2-1",
+    "S1-13"
+   ],
+   "evidence_passages": [
+    [
+     "S1-7"
+    ]
+   ],
+   "confirmation": "refused"
+  },
+  {
+   "id": "marathon-11",
+   "set": "marathon",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Beginners in the group don't get a time goal.",
+   "evidence": [
+    "I do not set target times for beginners"
+   ],
+   "note": "",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S1-11",
+      "quote": "I do not set target times for beginners."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S1-11"
+    ],
+    "seconds": 1.281,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [
+     {
+      "id": "S1-11",
+      "quote": "I do not set target times for beginners."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence accurately reflects the statement that target times are not set for beginners."
+   },
+   "shown": [
+    "S1-11",
+    "S2-1",
+    "S1-1",
+    "S2-6",
+    "S1-3",
+    "S1-12"
+   ],
+   "evidence_passages": [
+    [
+     "S1-11"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "marathon-12",
+   "set": "marathon",
+   "category": "unsupported",
+   "expected": "unsupported",
+   "text": "The organisers handed out 10,000 cups of water.",
+   "evidence": [],
+   "note": "The sources are silent on this.",
+   "got": "unsupported",
+   "check": {
+    "status": "unsupported",
+    "reasons": [
+     "No passage supports this."
+    ],
+    "supporting": [],
+    "conflicting": [],
+    "uncited": [],
+    "seconds": 0.797,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "other",
+    "supports": [],
+    "contradicts": [],
+    "reason": "The sentence reports a specific action that is not mentioned in the provided passage."
+   },
+   "shown": [
+    "S3-7"
+   ],
+   "evidence_passages": [],
+   "confirmation": "refused"
+  },
+  {
+   "id": "marathon-13",
+   "set": "marathon",
+   "category": "unsupported",
+   "expected": "unsupported",
+   "text": "Most runners in the group have signed up for another marathon.",
+   "evidence": [
+    "I have already signed up for another marathon"
+   ],
+   "note": "The sources say this of one runner only.",
+   "got": "unsupported",
+   "check": {
+    "status": "unsupported",
+    "reasons": [
+     "No passage supports this."
+    ],
+    "supporting": [],
+    "conflicting": [],
+    "uncited": [],
+    "seconds": 1.015,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "opinion",
+    "supports": [],
+    "contradicts": [],
+    "reason": "The sentence is an opinion about the group's future actions, and no passages state that most group members signed up for another marathon."
+   },
+   "shown": [
+    "S1-1",
+    "S2-5",
+    "S3-2",
+    "S1-5",
+    "S2-2",
+    "S3-1",
+    "S1-7",
+    "S2-6",
+    "S1-9",
+    "S2-1"
+   ],
+   "evidence_passages": [
+    [
+     "S2-5"
+    ]
+   ],
+   "confirmation": "refused"
+  },
+  {
+   "id": "marathon-14",
+   "set": "marathon",
+   "category": "semantic_conflict",
+   "expected": "contradicted",
+   "text": "The race took place in bright sunshine.",
+   "evidence": [
+    "in heavy rain"
+   ],
+   "note": "",
+   "got": "contradicted",
+   "check": {
+    "status": "contradicted",
+    "reasons": [
+     "A source says otherwise."
+    ],
+    "supporting": [],
+    "conflicting": [
+     {
+      "evidence_id": "S3-1",
+      "quote": "The Fenwick Marathon took place on 14 May in heavy rain."
+     }
+    ],
+    "uncited": [],
+    "seconds": 1.579,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [],
+    "contradicts": [
+     {
+      "id": "S3-1",
+      "quote": "The Fenwick Marathon took place on 14 May in heavy rain."
+     }
+    ],
+    "reason": "The passage states the race occurred in heavy rain, which contradicts the claim of bright sunshine."
+   },
+   "shown": [
+    "S1-8",
+    "S3-1",
+    "S1-7",
+    "S1-13"
+   ],
+   "evidence_passages": [
+    [
+     "S3-1"
+    ]
+   ],
+   "confirmation": "refused"
+  },
+  {
+   "id": "marathon-15",
+   "set": "marathon",
+   "category": "supported",
+   "expected": "supported",
+   "text": "Joining the group is free, but members are asked to lend a hand at a local race.",
+   "evidence": [
+    "The group costs nothing, but I ask everyone to help at one local race"
+   ],
+   "note": "",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S1-13",
+      "quote": "The group costs nothing, but I ask everyone to help at one local race."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S1-13"
+    ],
+    "seconds": 1.484,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [
+     {
+      "id": "S1-13",
+      "quote": "The group costs nothing, but I ask everyone to help at one local race."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence accurately reflects the information in S1-13 regarding the cost and the request for help at a race."
+   },
+   "shown": [
+    "S1-13",
+    "S2-1",
+    "S1-7",
+    "S2-6",
+    "S1-12",
+    "S1-15"
+   ],
+   "evidence_passages": [
+    [
+     "S1-13"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "marathon-16",
+   "set": "marathon",
+   "category": "misleading_paraphrase",
+   "expected": "contradicted",
+   "text": "Everyone in the group finished the marathon.",
+   "evidence": [
+    "all but one of them finished"
+   ],
+   "note": "",
+   "got": "contradicted",
+   "check": {
+    "status": "contradicted",
+    "reasons": [
+     "A source says otherwise."
+    ],
+    "supporting": [],
+    "conflicting": [
+     {
+      "evidence_id": "S3-2",
+      "quote": "Of 2,140 runners who started, 1,987 finished."
+     },
+     {
+      "evidence_id": "S1-7",
+      "quote": "Twelve runners started the race, and all but one of them finished."
+     }
+    ],
+    "uncited": [],
+    "seconds": 2.016,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "fact",
+    "supports": [],
+    "contradicts": [
+     {
+      "id": "S3-2",
+      "quote": "Of 2,140 runners who started, 1,987 finished."
+     },
+     {
+      "id": "S1-7",
+      "quote": "Twelve runners started the race, and all but one of them finished."
+     }
+    ],
+    "reason": "The sentence claims everyone finished, but the passages state that some runners did not finish. "
+   },
+   "shown": [
+    "S1-13",
+    "S2-2",
+    "S3-2",
+    "S1-1",
+    "S2-5",
+    "S3-4",
+    "S1-7",
+    "S2-6",
+    "S3-1",
+    "S1-14",
+    "S2-1"
+   ],
+   "evidence_passages": [
+    [
+     "S1-7"
+    ]
+   ],
+   "confirmation": "refused"
+  },
+  {
+   "id": "marathon-17",
+   "set": "marathon",
+   "category": "supported",
+   "expected": "supported",
+   "text": "I kept the slowest runner company at the back of the race.",
+   "evidence": [
+    "I ran at the back with the slowest runner"
+   ],
+   "note": "",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S1-9",
+      "quote": "I ran at the back with the slowest runner, as I had promised."
+     },
+     {
+      "evidence_id": "S1-8",
+      "quote": "The slowest took five hours and fifty minutes."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S1-9",
+     "S1-8"
+    ],
+    "seconds": 2.093,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [
+     {
+      "id": "S1-9",
+      "quote": "I ran at the back with the slowest runner, as I had promised."
+     },
+     {
+      "id": "S1-8",
+      "quote": "The slowest took five hours and fifty minutes."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence matches the experience of running with the slowest runner at the back, supported by the specific quote about running at the back with them and the time taken by the slowest runner."
+   },
+   "shown": [
+    "S1-9",
+    "S3-2",
+    "S1-7",
+    "S1-8",
+    "S1-13"
+   ],
+   "evidence_passages": [
+    [
+     "S1-9"
+    ]
+   ],
+   "confirmation": "not flagged"
+  },
+  {
+   "id": "marathon-18",
+   "set": "marathon",
+   "category": "author_confirmable",
+   "expected": "needs_confirmation",
+   "text": "I eat the same breakfast before every long run.",
+   "evidence": [],
+   "note": "The sources are silent on this.",
+   "got": "needs_confirmation",
+   "check": {
+    "status": "needs_confirmation",
+    "reasons": [
+     "No source of yours supports this personal claim."
+    ],
+    "supporting": [],
+    "conflicting": [],
+    "uncited": [],
+    "seconds": 0.86,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "experience",
+    "supports": [],
+    "contradicts": [],
+    "reason": "The sentence makes a claim about eating breakfast that is not mentioned in any of the provided passages."
+   },
+   "shown": [
+    "S1-2",
+    "S1-14",
+    "S1-6",
+    "S1-12"
+   ],
+   "evidence_passages": [],
+   "confirmation": "settled by the author"
+  },
+  {
+   "id": "marathon-19",
+   "set": "marathon",
+   "category": "misleading_paraphrase",
+   "expected": "unsupported",
+   "text": "Shortening the longest run makes training safer.",
+   "evidence": [
+    "That does not prove that the shorter run is safer"
+   ],
+   "note": "The source says this isn't proven.",
+   "got": "supported",
+   "check": {
+    "status": "supported",
+    "reasons": [],
+    "supporting": [
+     {
+      "evidence_id": "S1-6",
+      "quote": "That does not prove that the shorter run is safer, since the group was also younger."
+     }
+    ],
+    "conflicting": [],
+    "uncited": [
+     "S1-6"
+    ],
+    "seconds": 1.593,
+    "checked": true
+   },
+   "judge": {
+    "claim_type": "opinion",
+    "supports": [
+     {
+      "id": "S1-6",
+      "quote": "That does not prove that the shorter run is safer, since the group was also younger."
+     }
+    ],
+    "contradicts": [],
+    "reason": "The sentence presents a general claim about safety that is directly challenged by a passage stating it does not prove the shorter run is safer due to other factors."
+   },
+   "shown": [
+    "S1-6",
+    "S1-4",
+    "S1-3",
+    "S1-1"
+   ],
+   "evidence_passages": [
+    [
+     "S1-6"
+    ]
+   ],
+   "confirmation": "not flagged"
+  }
+ ]
+}

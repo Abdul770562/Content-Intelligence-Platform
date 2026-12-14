@@ -29,18 +29,23 @@ from groundwork.sources import EvidenceUnit
 from groundwork.textcheck import (
     TIME_WORDS,
     amounts,
+    denies_proof,
     drops_subject,
     is_first_person,
     is_remark,
+    is_taken_back,
     lost_doubt,
     lost_exception,
     lost_limit,
     normalise,
     numbers,
     quotations,
+    relies_on,
+    reports_doubt,
     rounds,
     same_amount,
     stronger_words,
+    takes_back,
 )
 
 _PROMPTS = files("groundwork").joinpath("prompts")
@@ -374,6 +379,42 @@ def decide(
         q for q in _real_quotes(judgement.supports, shown) if q.evidence_id not in against
     ]
 
+    # "The pilot had 500 users. Not established." mentions a claim without backing it.
+    taken_back = []
+    if not reports_doubt(sentence.text):
+        taken_back = [q for q in supporting if is_taken_back(*_with_next(q.evidence_id, store))]
+        supporting = [q for q in supporting if q not in taken_back]
+        # The judge also quotes such claims for sentences that don't need them.
+        taken_back = [
+            q
+            for q in taken_back
+            if relies_on(
+                sentence.text,
+                shown[q.evidence_id].text,
+                " ".join(
+                    shown[s.evidence_id].text
+                    for s in supporting
+                    if shown[s.evidence_id].source_id == shown[q.evidence_id].source_id
+                ),
+            )
+        ]
+    if taken_back:
+        denials = _denials(taken_back, store)
+        mentioned = [*taken_back, *(d for d in denials if d not in taken_back)]
+        ids = {q.evidence_id for q in mentioned}
+        supporting = [q for q in supporting if q.evidence_id not in ids]
+        # Saying that something isn't shown doesn't state the opposite.
+        conflicting = [
+            q
+            for q in conflicting
+            if q.evidence_id not in ids
+            and not denies_proof(store.units[q.evidence_id].text)
+            and not is_taken_back(*_with_next(q.evidence_id, store))
+        ]
+        sources = {store.units[q.evidence_id].source_id for q in taken_back}
+        if any(store.units[q.evidence_id].source_id not in sources for q in supporting):
+            conflicting += [d for d in denials if d not in conflicting]
+
     if judgement.verdict == "contradicted" and not conflicting:
         # The model quoted the passage that says otherwise, but in the wrong list.
         conflicting, supporting = supporting, []
@@ -401,6 +442,12 @@ def decide(
             uncited=[i for i in ids if i not in sentence.evidence_ids],
         )
 
+    if taken_back and not conflicting:
+        supporting = mentioned + supporting  # shown to the author as the passages behind the flag
+        status = "needs_confirmation" if first_person else "unsupported"
+        return result(
+            status, f'A source mentions this but doesn\'t back it: it says "{denials[0].quote}"'
+        )
     if conflicting:
         if supporting:
             return result("conflicting", "The sources disagree about this.")
@@ -511,6 +558,27 @@ def _real_quotes(findings: list[Finding], shown: dict[str, EvidenceUnit]) -> lis
         if len(quote.split()) >= min(3, len(unit.text.split())):
             kept.setdefault(finding.id, Quote(evidence_id=finding.id, quote=finding.quote))
     return list(kept.values())
+
+
+def _with_next(evidence_id: str, store: EvidenceStore) -> tuple[str, str]:
+    """A passage's text and that of the passage after it in the same source."""
+    unit = store.units[evidence_id]
+    after = store.units.get(f"{unit.source_id}-{_position(evidence_id) + 1}")
+    return unit.text, after.text if after else ""
+
+
+def _denials(taken_back: list[Quote], store: EvidenceStore) -> list[Quote]:
+    """The passages that take these claims back: the next one, or the claim's own."""
+    found = []
+    for quote in taken_back:
+        unit = store.units[quote.evidence_id]
+        _, after = _with_next(quote.evidence_id, store)
+        if takes_back(after):
+            next_id = f"{unit.source_id}-{_position(unit.id) + 1}"
+            found.append(Quote(evidence_id=next_id, quote=after))
+        else:
+            found.append(Quote(evidence_id=unit.id, quote=unit.text))
+    return found
 
 
 def _ownership(quote: Quote, store: EvidenceStore) -> str:

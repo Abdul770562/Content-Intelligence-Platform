@@ -31,6 +31,7 @@ Don't rewrite an accepted decision; add a new one that replaces it. Library comp
 | D-021 | The judge compares first and gives one verdict | Accepted for the MVP; extended by D-022 |
 | D-022 | A second look before a flag | Accepted for the MVP with its known limits; Gate B stays inconclusive until the labels are checked |
 | D-023 | A small interface without extra tooling | Accepted |
+| D-024 | A claim that its source takes back isn't support | Accepted |
 
 ## Accepted on 2026-12-13
 
@@ -145,6 +146,13 @@ Don't rewrite an accepted decision; add a new one that replaces it. Library comp
 **Alternatives:** Tailwind and types generated from the API schema, both proposed earlier.
 **Why:** There are two screens and about a dozen types. The workflow has many states, so browser tests cost less than repeating it by hand.
 **Trade-off:** A change to the API's fields must be copied to `frontend/src/types.ts`; only the browser tests would notice a miss.
+
+### D-024: A claim that its source takes back isn't support
+
+**Decision:** Code no longer counts a passage as support if the passage itself, or the next one, says that the claim isn't established, verified, confirmed or proven. The sentence becomes unsupported, or needs confirmation if it is personal. It stays contradicted if a passage states the opposite, and becomes conflicting if another source backs it. The rule is skipped if the sentence doesn't rely on that claim, or itself says that something isn't established. It can only make a result stricter.
+**Alternatives:** Another instruction in the judge's prompt, which already says that a later passage may limit an earlier one; joining table rows during extraction, which changes evidence IDs and helps only with tables.
+**Why:** The model's answers to these cases changed from run to run, even at temperature 0, so only code gives a steady result ([evidence](../evals/verification/POST-GATE-B.md)).
+**Trade-off:** It knows a short list of English phrases. "Claims we can't support:" above a plain list isn't recognised.
 
 ## Unresolved
 
