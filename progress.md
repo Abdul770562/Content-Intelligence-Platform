@@ -48,7 +48,26 @@ Built: M1 to M12. PDF and DOCX evidence opens as text with its page or paragraph
 
 ## Next action
 
-Day 11: write a separate test set (sources, 60 statements, 8 tasks), run it once on the frozen version, compare with a single prompt, and write the final report.
+**Day 11, final evaluation.** First step: write the test set in a new file beside the development set, `evals/mvp/content_final.py`: new fictional sources for text, PDF, audio and images, 60 statements and 8 tasks in the same proportions. The audio source is [script 2](evals/mvp/VOICE-NOTES.md). Fix its labels and record the file's hash before anything runs.
+
+Then: run it **once** on the frozen version; write a post for each task from one prompt and compare; write the report, including failures.
+
+### Handover, 2026-12-14
+
+- **Code:** branch `main`, pushed. The last code change is commit `bd72e1b`; only documentation changed after it.
+- **Application:** works in the browser for all input types. To start it, follow [Run it](README.md#run-it).
+- **Outstanding for the MVP:** Day 11, then Day 12 (release preparation: clean-install test, README, recorded demo). Gate B stays inconclusive.
+- **Known issues:** listed in the [development results](evals/mvp/RESULTS-DEV.md#remaining-limitations). None blocks Day 11.
+- **GitHub sidebar:** it still listed Claude as a contributor on 2026-12-14, because of two replaced commits (`4db2167`, `6651ed2`) that are on no branch. `main` has no such attribution, so rewriting history wouldn't help. If it doesn't clear by itself, the owner can ask GitHub Support.
+
+Must stay unchanged:
+
+- Prompts, rules, limits and models are frozen until the test set has run (D-030). It runs once, and nothing is tuned on it.
+- The test must differ from the development set. Neither set's labels are changed after a run.
+- Every report says that the AI assistant wrote the labels and that no person checked them.
+- Results, datasets and labels of Gate A and Gate B aren't changed.
+- Nothing is downloaded, committed or pushed without the owner's approval. Raw reports, recordings, photos and the second AI model's label file stay out of Git.
+- Tone analysis and tone adaptation wait until after the MVP release ([scope](docs/PRODUCT_SPEC.md#deferred-until-after-the-mvp)).
 
 ### Manual PDF test, 2026-12-13
 
@@ -93,3 +112,4 @@ Two technical questions are unresolved: the speech model's size and the input li
 | 2026-12-14 | Compared the transcript with the owner's script: 4.76% of words wrong. Fixed five wrong verification results from the agent runs (D-027), each with tests. 508 backend and evaluation tests and 10 browser tests pass. Gate A repeated, 24 of 24. |
 | 2026-12-14 | Sentences about what an image shows are now compared with the original image (D-028), and notes cover every person. 534 backend and evaluation tests and 10 browser tests pass. Gate A not repeated: text sources take the same path as before |
 | 2026-12-14 | Day 10: wrote fictional sources, 60 labelled statements, eight tasks and two voice-note scripts; ran them on the real model. Fixed a hidden instruction that counted as evidence and a rule that made the agent drop the author's own figure (D-029), then froze the settings (D-030). Tried one more prompt line over three seeds and dropped it. Gate A repeated, 23 of 24. 559 backend and evaluation tests and 10 browser tests pass |
+| 2026-12-14 | Committed and pushed Day 10. Reviewed the documents, corrected outdated statements and wrote the handover. No code changed |

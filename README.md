@@ -2,7 +2,7 @@
 
 Turn your own notes, documents, images and recordings into publishable content, without invented facts or made-up personal experiences.
 
-> **Status: early development.** The agent reads text, PDF and DOCX files, images and English recordings, drafts a post, has each sentence checked and revises what fails. You can edit the result and confirm personal claims. This works in the browser on your own computer, and the agent passed its first [benchmark](docs/TECH_STACK.md#gate-a-result). Images and audio are new and tested on only five images and one short recording; the original is shown or played beside each passage so that you can compare. **Checking still makes mistakes:** in the latest [evaluation](evals/verification/gate_b/RESULTS-3.md) it caught 75 of 78 problem statements and wrongly flagged 14 of 96 correct ones. Those labels haven't been independently checked yet. A flag means "please review", not "this is false", and a sentence without a flag can still be wrong. The next two sections describe the intended product. Current state: [progress.md](progress.md).
+> **Status: early development.** The agent reads text, PDF and DOCX files, images and English recordings, drafts a post, has each sentence checked and revises what fails. You can edit the result and confirm personal claims. This works in the browser on your own computer, and the agent passed its first [benchmark](docs/TECH_STACK.md#gate-a-result). Images and recordings have been tested on only a few files; the original is shown or played beside each passage so that you can compare. **Checking still makes mistakes.** In the largest [test](evals/verification/gate_b/RESULTS-3.md), on text, it caught 75 of 78 problem statements and wrongly flagged 14 of 96 correct ones. In the smaller [development evaluation](evals/mvp/RESULTS-DEV.md), with all input types except DOCX, it caught 32 of 32 and wrongly flagged 3 of 28, but 3 of 143 sentences in the agent's drafts were misleading without a flag. No person has independently checked the labels of either test, and the final evaluation hasn't been run yet. A flag means "please review", not "this is false", and a sentence without a flag can still be wrong. The next two sections describe the intended product. Current state: [progress.md](progress.md).
 
 ## The problem
 
@@ -62,13 +62,14 @@ The tests need no model or GPU. The browser tests use the installed Microsoft Ed
 cd backend
 uv sync
 uv run pytest                      # offline, no model needed
-uv run pytest ../evals/gate_a      # checks the benchmark's graders
+uv run pytest ../evals             # checks the evaluation material and graders
 cd ../frontend
 npm test                           # builds the interface, then browser tests
 npm run dev                        # live reload; needs the app running too
 cd ..
 uv run --project backend python evals/gate_a/run.py           # needs Ollama
 uv run --project backend python evals/verification/dev.py     # needs Ollama
+uv run --project backend python evals/mvp/run.py              # needs Ollama
 ```
 
 The API is described at http://127.0.0.1:8000/docs while the app runs.

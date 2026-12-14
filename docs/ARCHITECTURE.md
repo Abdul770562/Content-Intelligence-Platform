@@ -1,6 +1,6 @@
 # Architecture
 
-The design for the MVP. Built so far: text, PDF, DOCX, image and audio ingestion, SQLite storage, the agent loop with six tools, verification, revision, author decisions, length limits, the HTTP API and the interface for these. The rest is planned ([status](../progress.md)). Items marked **unresolved** are tracked in [DECISIONS.md](DECISIONS.md#unresolved).
+The design of the MVP. All of it is built: text, PDF, DOCX, image and audio ingestion, SQLite storage, the agent loop with six tools, verification, revision, author decisions, length limits, the HTTP API and the interface for these ([status](../progress.md)). Items marked **unresolved** are tracked in [DECISIONS.md](DECISIONS.md#unresolved).
 
 ## Overview
 
@@ -97,7 +97,7 @@ The list may shrink if testing shows a small model works better with fewer tools
 
 Frozen after the development evaluation ([D-030](DECISIONS.md#d-030-settings-frozen-for-the-final-evaluation)). They live in configuration and are enforced by the runner, outside the model.
 
-| Limit | Starting value |
+| Limit | Value |
 |---|---|
 | Steps per run | 20 |
 | Evidence searches | 8 |
@@ -128,7 +128,7 @@ Final verification has its own time allowance, so a run that uses all its time i
 
 Ollama's documentation [recommends at least 64K tokens for agents](https://docs.ollama.com/context-length) but defaults to 4K on GPUs with less than 24 GB, and the development GPU has 8 GB.
 
-The design therefore doesn't rely on an ever-growing conversation. At each step the runner rebuilds the conversation from the run record: the objective, the current draft, remaining limits and the newest results in full. When these no longer fit, older results shrink to their evidence IDs, and the agent may repeat the call. This worked in [Gate A](TECH_STACK.md#gate-a-result) on short sources; long ones are untested.
+The design therefore doesn't rely on an ever-growing conversation. At each step the runner rebuilds the conversation from the run record: the objective, the current draft, remaining limits and the newest results in full. When these no longer fit, older results shrink to their evidence IDs, and the agent may repeat the call. This worked in [Gate A](TECH_STACK.md#gate-a-result) on short sources, and in the [development evaluation](../evals/mvp/RESULTS-DEV.md) on a 10-page PDF; longer ones are untested.
 
 ### Framework
 
@@ -152,7 +152,7 @@ A sentence is left unchecked only if the agent and the judge both call it an opi
 
 Code can downgrade a "supported" result but never upgrade one. The agent and the judge use the same model, so they may share blind spots ([D-030](DECISIONS.md#d-030-settings-frozen-for-the-final-evaluation)). The code checks and the labelled evaluation exist to limit and measure that.
 
-The judge can answer the same question differently, even at temperature 0, depending on what the model processed before. Known weaknesses ([measured](../evals/verification/gate_b/RESULTS-3.md)): about one correct sentence in seven is still flagged, mostly for using other words than the source. The judge sometimes sees a contradiction in an unrelated figure. The second look can clear a sentence whose contradiction the judge missed. Search matches words, not meaning, so a conflict worded very differently can be missed. Sentences with several facts, and correct calculations such as "twice as long", can be flagged wrongly.
+The judge can answer the same question differently, even at temperature 0, depending on what the model processed before. Known weaknesses ([measured](../evals/verification/gate_b/RESULTS-3.md)): about one correct sentence in seven is still flagged, mostly for using other words than the source. The judge sometimes sees a contradiction in an unrelated figure. The second look can clear a sentence whose contradiction the judge missed. Search matches words, not meaning, so a conflict worded very differently can be missed. Sentences with several facts, and correct calculations such as "twice as long", can be flagged wrongly. Each sentence is checked alone, so a word such as "since then" can point to the wrong thing without a flag ([development evaluation](../evals/mvp/RESULTS-DEV.md#remaining-limitations)).
 
 ### Revision
 

@@ -107,7 +107,7 @@ In this order:
 
 ### Deferred until after the MVP
 
-Voice profile, learning from edits, web research, more output formats, scanned PDFs, slide files, speaker identification, languages other than English, login, public deployment, publishing to social networks and video.
+Tone analysis and tone adaptation, voice profile, learning from edits, web research, more output formats, scanned PDFs, slide files, speaker identification, languages other than English, login, public deployment, publishing to social networks and video.
 
 ### Will not build
 
