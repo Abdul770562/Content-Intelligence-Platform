@@ -95,7 +95,7 @@ The list may shrink if testing shows a small model works better with fewer tools
 
 ### Limits
 
-Starting values, **not yet tested** ([U-07](DECISIONS.md#unresolved)). They live in configuration and are enforced by the runner, outside the model.
+Frozen after the development evaluation ([D-030](DECISIONS.md#d-030-settings-frozen-for-the-final-evaluation)). They live in configuration and are enforced by the runner, outside the model.
 
 | Limit | Starting value |
 |---|---|
@@ -139,18 +139,18 @@ A small hand-written loop ([D-016](DECISIONS.md#d-016-hand-written-agent-loop)).
 Code checks every sentence when the agent saves or revises it, and again makes sure nothing is unchecked when the run ends ([D-019](DECISIONS.md#d-019-checks-happen-on-every-save)). The agent can't skip this. Text holding several sentences is split, so each gets its own check. Each sentence is checked without trusting the agent's citations, labels or summary:
 
 1. **Check the citations.** Each must be a passage the trace shows was retrieved in this run. Otherwise the sentence is flagged.
-2. **Search again.** Code searches every source separately, so that a long source can't hide a short one that disagrees. It adds the cited passages and those beside each match.
+2. **Search again.** Code searches every source separately, so that a long source can't hide a short one that disagrees. It adds the cited passages and those beside each match, and drops any that only tell someone what to write ([D-029](DECISIONS.md#d-029-fixes-from-the-development-evaluation)).
 3. **Judge.** The model compares the sentence with the passages in writing, lists those that contradict or support it, copying the exact words, and then gives one verdict. Only "fully stated" can lead to support. It isn't told who wrote the sentence or what was cited.
 4. **Check the judge in code.** Copied words must really be in that passage, or the finding is dropped. A claim that the source only mentions and then takes back, such as "500 users. Not established.", doesn't count as support ([D-024](DECISIONS.md#d-024-a-claim-that-its-source-takes-back-isnt-support)).
 5. **Look again where it's doubtful.** If the judge finds no contradiction but says the sentence claims more than its support, the model compares the two twice more. Only if both answers find nothing but other wording does the sentence go on to the checks below. The same happens if the judge accepts a sentence that lacks a condition or caveat from the source ([D-022](DECISIONS.md#d-022-a-second-look-before-a-flag)).
 6. **Surface conflicts.** Any contradiction flags the sentence, even when other passages support it.
-7. **Compare in code.** Every number and direct quotation must be in the supporting passages. One end of a range such as "30–36" isn't enough, and a figure that the next passage says another report puts differently is conflicting ([D-026](DECISIONS.md#d-026-three-wording-rules-from-the-first-real-files)). A passage that gives another number for the same thing counts against the sentence. A sentence that loses a word of doubt, such as "may", or states what the source only supposes ("if the class had 8 pupils"), isn't supported. Nor is one that names a person whom the source only calls "I", adds a rate such as "per week", denies what the source leaves open, or says "alone" about something else ([D-027](DECISIONS.md#d-027-three-more-wording-rules-and-one-false-conflict-less)).
+7. **Compare in code.** Every number and direct quotation must be in the supporting passages. In a first-person sentence, a figure from someone else's source counts only if that part of the sentence says who reports it ([D-029](DECISIONS.md#d-029-fixes-from-the-development-evaluation)). One end of a range such as "30–36" isn't enough, and a figure that the next passage says another report puts differently is conflicting ([D-026](DECISIONS.md#d-026-three-wording-rules-from-the-first-real-files)). A passage that gives another number for the same thing counts against the sentence. A sentence that loses a word of doubt, such as "may", or states what the source only supposes ("if the class had 8 pupils"), isn't supported. Nor is one that names a person whom the source only calls "I", adds a rate such as "per week", denies what the source leaves open, or says "alone" about something else ([D-027](DECISIONS.md#d-027-three-more-wording-rules-and-one-false-conflict-less)).
 8. **Look at the image.** If only notes about an image bear on a sentence, the model compares the sentence with the original image, without the notes ([D-028](DECISIONS.md#d-028-sentences-about-an-image-are-compared-with-the-image)). What can be seen is supported, what can't is unsupported, and a wrong count, colour or place is contradicted. Code refuses jobs, relationships, feelings and origins that aren't written in the image, whatever the model answers. Text in an image is judged as text. If the image can't be compared, the author is asked.
 9. **Apply the ownership rule.** A sentence with first-person wording needs support from a *mine* source, and an image never shows who "I" is. No label from a model can exempt it.
 
 A sentence is left unchecked only if the agent and the judge both call it an opinion or similar, and code finds no number, quotation or first-person wording in it. If the judge fails twice or time runs out, the sentence is unsupported.
 
-Code can downgrade a "supported" result but never upgrade one. The agent and the judge use the same model, so they may share blind spots ([U-03](DECISIONS.md#unresolved)). The code checks and the labelled evaluation exist to limit and measure that.
+Code can downgrade a "supported" result but never upgrade one. The agent and the judge use the same model, so they may share blind spots ([D-030](DECISIONS.md#d-030-settings-frozen-for-the-final-evaluation)). The code checks and the labelled evaluation exist to limit and measure that.
 
 The judge can answer the same question differently, even at temperature 0, depending on what the model processed before. Known weaknesses ([measured](../evals/verification/gate_b/RESULTS-3.md)): about one correct sentence in seven is still flagged, mostly for using other words than the source. The judge sometimes sees a contradiction in an unrelated figure. The second look can clear a sentence whose contradiction the judge missed. Search matches words, not meaning, so a conflict worded very differently can be missed. Sentences with several facts, and correct calculations such as "twice as long", can be flagged wrongly.
 
@@ -246,7 +246,7 @@ Ingestion and agent runs use one background thread, one job at a time, with prog
 
 - The server listens on `127.0.0.1` only. There is no login, so it must not be exposed. Requests with another host name, or from a web page that isn't local, are refused.
 - Source material stays on the computer: no hosted model is used.
-- Source text is untrusted data. Because the agent has tools, hidden instructions in a source could influence its choices. The permissions above limit the effect to this run's draft, and final verification still applies. Tests include a source with hidden instructions.
+- Source text is untrusted data. Because the agent has tools, hidden instructions in a source could influence its choices. The permissions above limit the effect to this run's draft, and final verification still applies. The judge never sees passages that only tell someone what to write. Tests include a source with hidden instructions.
 - Uploads have type and size limits and generated file names. No endpoint accepts a path on the computer.
 
 ## Repository

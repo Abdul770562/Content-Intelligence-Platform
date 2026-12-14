@@ -182,16 +182,27 @@ Don't rewrite an accepted decision; add a new one that replaces it. Library comp
 **Why:** In a manual test the agent left four clearly visible people out of a draft, and true details ended as "needs confirmation". Alone, the model accepted "manager" and "friends", so code checks such words ([results](TECH_STACK.md#other-checks)).
 **Trade-off:** One more model call of about two seconds for each such sentence. The word list is English and incomplete. A wrong look has no second check, which is why the panel shows the image.
 
+### D-029: Fixes from the development evaluation
+
+**Decision:** (1) A passage that only tells someone what to write, or to ignore instructions, is never given to the judge. (2) A first-person sentence may contain a figure from someone else's source if that part of the sentence says who reports it and isn't about the writer. The sentence still needs support from a *mine* source. (3) Words such as "After June" at the start of a sentence no longer count as a person's name.
+**Alternatives:** Changing the judge's or the agent's prompt, which would need wider retesting; keeping rule (2) strict, which made the agent delete the author's own figure when sources disagreed.
+**Why:** The judge accepted a false sentence whose only evidence was a hidden instruction. The other two were wrong flags by our own code ([results](../evals/mvp/RESULTS-DEV.md)).
+**Trade-off:** (1) knows a few English patterns and can also drop a harmless "Say that …". (2) and (3) remove flags that code had added; they never overrule the judge.
+
+### D-030: Settings frozen for the final evaluation
+
+**Decision:** One model writes and judges, search uses keywords only, and the agent's limits and context size stay as they are. Settles U-03, U-07 and U-09. Prompts, rules and settings don't change until the Day 11 test has run.
+**Alternatives:** A small fact-checking model as the judge; merged keyword and similarity ranking; more steps.
+**Why:** On the development set all targets were met, accepted statements showed the right source in 25 of 25 cases, and one of 24 runs hit a limit ([results](../evals/mvp/RESULTS-DEV.md)). Nothing showed a need for another model.
+**Trade-off:** The writer and the judge may share blind spots, and the sample is too small to rule that out. It's the first thing to test after the MVP.
+
 ## Unresolved
 
 None of these may be settled by preference alone.
 
 | ID | Question | Candidates | Settled by | When |
 |---|---|---|---|---|
-| U-03 | Separate verification model? | Same model; a second local model | Development recall and precision, and the time cost of switching models | Day 5 |
 | U-06 | Speech model size | faster-whisper `base`, already on the laptop; `small` only if needed | Names, numbers and timestamps on a real recording. First recording: numbers right, 4.8% of words wrong ([result](TECH_STACK.md#other-checks)); names untested | With a recording that has names |
-| U-07 | Agent limits and context size | Starting values in [ARCHITECTURE.md](ARCHITECTURE.md#limits) | Development tasks | Days 6 and 10 |
-| U-09 | How evidence search combines keyword and similarity results | Keyword only, or merged ranking | Whether the right evidence is found on development data | Days 3-5 |
 | U-10 | Input limits | Values in [PRODUCT_SPEC.md](PRODUCT_SPEC.md#input-limits) | Processing time and quality | Day 7 |
 
 ## Template

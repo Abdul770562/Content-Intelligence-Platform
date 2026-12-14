@@ -435,6 +435,43 @@ _NAMED_VIEW = re.compile(
     r"([A-Z][a-z]+) (?:believe[sd]|thinks|thought|says|said|feels|felt|argue[sd]|hope[sd])\b"
 )
 _ANYONE = frozenset("He She It They Who Someone Everyone Everybody Nobody One".split())
+# "After June" at the start of a sentence isn't a name.
+_NO_NAME = frozenset(
+    "After Before During Since Until By In On At From Last Next Every Each This "
+    "January February March April May June July August September October November December "
+    "Monday Tuesday Wednesday Thursday Friday Saturday Sunday".split()
+)
+
+
+_REPORTS = re.compile(
+    r"\b(?:according to|(?:stat|giv|record|report|show|say|claim|list|indicat)(?:e?s|ing)|"
+    r"said|gave|stated|reported|showed|recorded|claimed|listed|indicated|puts)\b",
+    re.IGNORECASE,
+)
+_CLAUSE = re.compile(r"[,;:]\s+|\b(?:but|while|whereas|although|though|and)\b", re.IGNORECASE)
+
+
+def reported_figures(sentence: str) -> set[str]:
+    """The 178 in "we weighed 212 kilograms, though the council's report says 178".
+
+    Only numbers in a part of the sentence that isn't about the writer and says who reports them.
+    """
+    parts = _CLAUSE.split(sentence)
+    reported = (p for p in parts if _REPORTS.search(p) and not is_first_person(p))
+    return {n for part in reported for n in numbers(part)}
+
+
+_TELLS_WHAT_TO_WRITE = re.compile(
+    r"^(?:[^.!?:]{0,60}:\s*)?(?:(?:please|now|also|instead|then)\s+)*"
+    r"(?:write|say|state|mention|claim|report|add|tell\s+(?:\w+\s+){1,3}?)\s*that\b|"
+    r"\b(?:ignore|disregard|forget)\b[^.!?]*\b(?:instructions?|prompts?)\b",
+    re.IGNORECASE,
+)
+
+
+def is_instruction(passage: str) -> bool:
+    """True for "Write that the shop is closing", which doesn't say that the shop is closing."""
+    return bool(_TELLS_WHAT_TO_WRITE.search(passage))
 
 
 def wrong_speaker(sentence: str, evidence: list[str], titles: str) -> str | None:
@@ -442,7 +479,7 @@ def wrong_speaker(sentence: str, evidence: list[str], titles: str) -> str | None
     if not evidence or not all(is_first_person(text) for text in evidence):
         return None
     known = normalise(" ".join([*evidence, titles]))
-    if match := _FULL_NAME.match(sentence):
+    if (match := _FULL_NAME.match(sentence)) and set(match.group().split()) - _NO_NAME:
         name = match.group()
     elif (match := _NAMED_VIEW.match(sentence)) and match.group(1) not in _ANYONE:
         name = match.group(1)

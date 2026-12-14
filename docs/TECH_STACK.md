@@ -31,12 +31,12 @@ Planned technology for the MVP. The agent model and runtime have been [benchmark
 |---|---|---|
 | Agent loop | Hand-written loop | Decided ([D-016](DECISIONS.md#d-016-hand-written-agent-loop)) |
 | Agent and writing model | Qwen3.5 4B | Decided ([D-017](DECISIONS.md#d-017-qwen35-4b-on-ollama-with-built-in-tool-calling)) |
-| Verification model | The same model, or a second one | Unresolved (U-03) |
+| Verification model | The same model | Proposed ([D-030](DECISIONS.md#d-030-settings-frozen-for-the-final-evaluation)) |
 | Reading images | Qwen3.5 4B, the same model | Decided ([D-025](DECISIONS.md#d-025-the-agents-model-reads-images-whisper-base-hears-recordings)) |
 | Model runtime | Ollama 0.40.22, started with `scripts/start-ollama.ps1` | Decided (D-017) |
 | Speech recognition | faster-whisper, `base` model, on the CPU | In use; size not settled (U-06) |
-| Embeddings | bge-small-en-v1.5 through fastembed, on the CPU | Proposed; not built or tested, search uses keywords only |
-| Similarity search | NumPy | Proposed |
+| Embeddings | bge-small-en-v1.5 through fastembed, on the CPU | Not used in the MVP (D-030): search uses keywords only |
+| Similarity search | NumPy | Not used in the MVP (D-030) |
 
 ### Model candidates
 

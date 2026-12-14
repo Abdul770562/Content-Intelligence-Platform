@@ -3,8 +3,8 @@
 The single source of truth for project status. Other documents describe plans, not progress.
 
 **Last updated:** 2026-12-14
-**Phase:** implementation, ahead of schedule: Days 1 to 4, 7 and 8 finished, most of Days 5, 6 and 9
-**State:** The complete workflow runs in the browser for text, documents, images and recordings: add sources, run the agent, watch its steps, read the checked draft and its evidence, save edits that are checked again, and confirm or reject flagged claims. Drafts are measured against word limits set per run. The agent revises flagged sentences within limits. Images and speech are tested on only five images and one 74-second recording. The verifier is frozen again after the rules in D-024 and D-026 to D-028. Gate A last passed 24 of 24, with the current code. Most raw evaluation reports and the second AI model's label file are kept on the owner's computer, not in Git, so links to them don't open on GitHub.
+**Phase:** evaluation, ahead of schedule: Days 1 to 10 finished, except that Gate B stays inconclusive. **Features and settings are frozen**
+**State:** The complete workflow runs in the browser for text, documents, images and recordings: add sources, run the agent, watch its steps, read the checked draft and its evidence, save edits that are checked again, and confirm or reject flagged claims. Drafts are measured against word limits set per run. The agent revises flagged sentences within limits. The development evaluation met its targets on a small set whose labels nobody has checked ([results](evals/mvp/RESULTS-DEV.md)). Gate A last passed with 23 of 24 tasks, with the current code. Most raw evaluation reports and the second AI model's label file are kept on the owner's computer, not in Git, so links to them don't open on GitHub.
 
 ## Completed
 
@@ -24,16 +24,16 @@ Day 1 is the calendar day the owner authorizes implementation. Details: [ROADMAP
 | 4 | Agent researches and drafts | Done 2026-12-13 |
 | 5 | Claim verification and first-person protection | Built and evaluated 2026-12-13; meets its targets on unchecked labels |
 | 6 | Agent revises; limits and permissions (**Gate B**) | Built 2026-12-13; **Gate B inconclusive**: failed twice, then met all six criteria; the owner's label check is missing. The owner accepted the documented limits for the MVP on 2026-12-13 ([results](evals/verification/gate_b/RESULTS-3.md)) |
-| 7 | Audio and images | Done 2026-12-14 with the owner's files ([results](docs/TECH_STACK.md#other-checks)). Development statements for both aren't labelled |
+| 7 | Audio and images | Done 2026-12-14 with the owner's files ([results](docs/TECH_STACK.md#other-checks)). Development statements for both were added on Day 10 |
 | 8 | Interface: sources, live agent activity, draft | Done 2026-12-13 |
-| 9 | Interface: review workflow (**Gate C**), then feature freeze | Review workflow done 2026-12-13 for text and documents, and 2026-12-14 for images and audio; **Gate C open**: not assessed yet |
-| 10 | Development evaluation and fixes | Not started |
+| 9 | Interface: review workflow (**Gate C**), then feature freeze | Done 2026-12-14; **Gate C passed**: the owner completed the whole workflow in the browser, including a recording, playing its evidence, editing and confirming a sentence, and copying the post |
+| 10 | Development evaluation and fixes | Done 2026-12-14: targets met, two serious problems fixed ([results](evals/mvp/RESULTS-DEV.md)). Labels not independently checked |
 | 11 | Final evaluation and report | Not started |
 | 12 | Clean-install test, README and demo | Not started |
 
 ## Must-have features
 
-Built: M1 to M12. PDF and DOCX evidence opens as text with its page or paragraph, not as a picture of the page. Verification awaits the owner's label check in Gate B. Partly built: M13, whose final evaluation is planned for Day 11. Definitions: [PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md#must-have).
+Built: M1 to M12. PDF and DOCX evidence opens as text with its page or paragraph, not as a picture of the page. Verification was measured only on labels that no person has checked independently. Partly built: M13, whose final evaluation is planned for Day 11. Definitions: [PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md#must-have).
 
 ## Blockers: needed from the owner
 
@@ -42,12 +42,13 @@ Built: M1 to M12. PDF and DOCX evidence opens as text with its page or paragraph
 - [x] 2026-12-13: pypdfium2, python-docx and faster-whisper authorized. **The faster-whisper `small` model is not**: use the cached `base` model first, and ask only if tests show it's needed
 - [x] 2026-12-13: interface authorized, reusing the planned stack; installed React, Vite, TypeScript and Playwright inside `frontend/`
 - [ ] Confirm the hours available each day (the plan assumes about five)
-- [ ] By Day 5: set aside five to six hours for labelling, spread over Days 5 to 11
-- [ ] By Day 5: provide or choose test sources that can be published, including two voice notes
+- [x] 2026-12-14: no labelling by the owner. Labels are fixed when the statements are written, and every report says that nobody has checked them
+- [ ] Optional, for Day 11: record [script 2](evals/mvp/VOICE-NOTES.md) and allow its publication. Otherwise a synthetic voice is used. All other evaluation sources are fictional
+- [ ] For Day 11: judge the eight final drafts, or leave that to the AI assistant, which the report would then say
 
 ## Next action
 
-The owner tries images and the recording in the browser, then assess Gate C and prepare the Day 10 development evaluation.
+Day 11: write a separate test set (sources, 60 statements, 8 tasks), run it once on the frozen version, compare with a single prompt, and write the final report.
 
 ### Manual PDF test, 2026-12-13
 
@@ -67,11 +68,9 @@ One run by the owner in the browser, with a fictional two-page PDF marked *mine*
 - **40% and 500 users:** fixed by D-024; both are now unsupported. Extraction and retrieval were right. The judge quoted the claim that the PDF takes back as support, and code accepted that.
 - **30 and 36 hours:** not changed. Either figure alone is flagged as conflicting. Only sentences that report both are accepted, as D-020 and the judge's prompt intend. The owner confirmed this.
 
-Waiting for the owner: the labels in `evals/verification/gate_b/owner-labels-3.csv` (a partial check, starting with the disagreements in the [cross-review](evals/verification/gate_b/CROSS-REVIEW-3.md), is already useful); whether the five images and the recording may be published, or which files to use for the published evaluation instead.
-
 ## Open questions
 
-Five technical questions are unresolved. They are listed with their deciding tests in [DECISIONS.md](docs/DECISIONS.md#unresolved).
+Two technical questions are unresolved: the speech model's size and the input limits. They are listed with their deciding tests in [DECISIONS.md](docs/DECISIONS.md#unresolved).
 
 ## Session log
 
@@ -93,3 +92,4 @@ Five technical questions are unresolved. They are listed with their deciding tes
 | 2026-12-14 | Added images and recordings from upload to evidence (D-025), tested with the owner's five images and one recording, including six agent runs. Added three stricter wording rules (D-026). 483 backend and evaluation tests and 10 browser tests pass. Gate A repeated, 24 of 24. One run during which the laptop slept ended at its time limit, and later runs worked |
 | 2026-12-14 | Compared the transcript with the owner's script: 4.76% of words wrong. Fixed five wrong verification results from the agent runs (D-027), each with tests. 508 backend and evaluation tests and 10 browser tests pass. Gate A repeated, 24 of 24. |
 | 2026-12-14 | Sentences about what an image shows are now compared with the original image (D-028), and notes cover every person. 534 backend and evaluation tests and 10 browser tests pass. Gate A not repeated: text sources take the same path as before |
+| 2026-12-14 | Day 10: wrote fictional sources, 60 labelled statements, eight tasks and two voice-note scripts; ran them on the real model. Fixed a hidden instruction that counted as evidence and a rule that made the agent drop the author's own figure (D-029), then froze the settings (D-030). Tried one more prompt line over three seeds and dropped it. Gate A repeated, 23 of 24. 559 backend and evaluation tests and 10 browser tests pass |

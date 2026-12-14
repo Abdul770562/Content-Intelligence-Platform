@@ -38,6 +38,7 @@ from groundwork.textcheck import (
     earlier_figures,
     inferred_from_looks,
     is_first_person,
+    is_instruction,
     is_remark,
     is_taken_back,
     lost_doubt,
@@ -50,6 +51,7 @@ from groundwork.textcheck import (
     other_thing_alone,
     quotations,
     relies_on,
+    reported_figures,
     reports_doubt,
     reports_other_figure,
     rounds,
@@ -255,7 +257,11 @@ class Verifier:
     def _unseen(self, passages: list[EvidenceUnit], limit: int = 24) -> list[EvidenceUnit]:
         """All other passages, unless there are too many for one question."""
         shown = {p.id for p in passages}
-        rest = [u for u in self._store.units.values() if u.id not in shown]
+        rest = [
+            u
+            for u in self._store.units.values()
+            if u.id not in shown and not is_instruction(u.text)
+        ]
         return rest if len(rest) <= limit else []
 
     def _look_again(
@@ -415,7 +421,8 @@ def find_passages(
 
     Searching each source separately stops a long source from crowding out a short one that
     disagrees with it. The passages next to each of them are added, because a condition or a
-    contradiction often stands beside the sentence that has the matching words.
+    contradiction often stands beside the sentence that has the matching words. A passage that only
+    tells someone what to write is left out, because it isn't evidence of anything.
     """
     found = {i: store.units[i] for i in cited}
     by_source = [store.search(text, source_id, limit=4) for source_id in store.sources]
@@ -429,7 +436,7 @@ def find_passages(
             near = store.units.get(f"{unit.source_id}-{_position(unit.id) + step}")
             if near and len(found) < total:
                 found.setdefault(near.id, near)
-    return list(found.values())
+    return [u for u in found.values() if not is_instruction(u.text)]
 
 
 def _remarks_after(evidence_ids: list[str], store: EvidenceStore) -> list[str]:
@@ -622,6 +629,10 @@ def decide(
     if rate := added_rate(sentence.text, evidence):
         return result("unsupported", f'The sources don\'t say "{rate}".')
     stated = numbers(evidence)
+    if personal:
+        # "We weighed 212, though their report says 178" may take the 178 from their report.
+        theirs = " ".join(shown[q.evidence_id].text for q in supporting if q not in usable)
+        stated |= reported_figures(sentence.text) & numbers(theirs)
     missing = {
         n
         for n in counted - stated
