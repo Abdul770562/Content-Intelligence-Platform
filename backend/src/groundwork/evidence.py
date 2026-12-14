@@ -27,6 +27,11 @@ class EvidenceStore:
     def source_units(self, source_id: str) -> list[EvidenceUnit]:
         return [u for u in self.units.values() if u.source_id == source_id]
 
+    def picture(self, source_id: str) -> bytes | None:
+        """The original image behind a source, if it is one."""
+        source = self.sources[source_id]
+        return self._db.picture(source) if source.kind == "image" else None
+
     def search(
         self, query: str, source_id: str | None = None, limit: int = 5
     ) -> list[EvidenceUnit]:

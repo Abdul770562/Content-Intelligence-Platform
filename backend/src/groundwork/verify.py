@@ -4,6 +4,7 @@ For each sentence, code searches every source again, a model compares the senten
 passages found, and code checks the model's answer. Code can only make a result stricter.
 """
 
+import base64
 import json
 import re
 import time
@@ -11,7 +12,7 @@ from collections.abc import Callable, Collection
 from functools import partial
 from importlib.resources import files
 from itertools import chain, zip_longest
-from typing import Literal, Protocol
+from typing import Literal, NamedTuple, Protocol
 
 from pydantic import BaseModel, Field
 
@@ -25,6 +26,7 @@ from groundwork.agent.records import (
 )
 from groundwork.evidence import EvidenceStore
 from groundwork.llm import JsonModel, ModelError, ModelTimeout
+from groundwork.media import VALUE_NOTE
 from groundwork.sources import EvidenceUnit
 from groundwork.textcheck import (
     TIME_WORDS,
@@ -34,12 +36,14 @@ from groundwork.textcheck import (
     denies_what_is_unknown,
     drops_subject,
     earlier_figures,
+    inferred_from_looks,
     is_first_person,
     is_remark,
     is_taken_back,
     lost_doubt,
     lost_exception,
     lost_limit,
+    mentions_picture,
     normalise,
     numbers,
     one_end,
@@ -58,6 +62,7 @@ from groundwork.textcheck import (
 _PROMPTS = files("groundwork").joinpath("prompts")
 PROMPT = _PROMPTS.joinpath("judge.md").read_text(encoding="utf-8")
 SECOND_LOOK_PROMPT = _PROMPTS.joinpath("second_look.md").read_text(encoding="utf-8")
+LOOK_PROMPT = _PROMPTS.joinpath("look.md").read_text(encoding="utf-8")
 
 
 class Finding(BaseModel):
@@ -94,9 +99,17 @@ class Difference(BaseModel):
     kind: Literal["same", "cause", "certainty", "scope", "quantity", "detail", "opposite"]
 
 
+class Look(BaseModel):
+    """What the model sees when it compares a sentence with the original image."""
+
+    seen: str = Field(max_length=800)
+    beyond: str = Field(max_length=600)
+    verdict: Literal["visible", "beyond", "wrong"]
+
+
 class Judge(Protocol):
-    """A judge may also have a `compare` method like the one below. Without it, the first answer
-    stands."""
+    """A judge may also have the `compare` and `look` methods below. Without `compare`, the first
+    answer stands. Without `look`, what only an image shows needs the author's confirmation."""
 
     def __call__(
         self, sentence: str, passages: list[EvidenceUnit], timeout_s: float
@@ -133,6 +146,16 @@ class ModelJudge:
         messages = _question(SECOND_LOOK_PROMPT, shown, sentence)
         return self._model.ask_json(messages, Difference, timeout_s)
 
+    def look(self, sentence: str, picture: bytes, timeout_s: float) -> Look:
+        """Compare a sentence with an image, without any passage or note."""
+        question = {
+            "role": "user",
+            "content": f"Sentence:\n{json.dumps(sentence, ensure_ascii=False)}",
+            "images": [base64.b64encode(picture).decode()],
+        }
+        messages = [{"role": "system", "content": LOOK_PROMPT}, question]
+        return self._model.ask_json(messages, Look, timeout_s)
+
 
 def _in_reading_order(passages: list[EvidenceUnit]) -> dict[str, list[EvidenceUnit]]:
     """Grouped by source, so that "this doesn't prove it" follows what it is about."""
@@ -147,6 +170,11 @@ def _question(prompt: str, shown: str, sentence: str) -> list[dict[str, str]]:
     return [{"role": "system", "content": prompt}, {"role": "user", "content": content}]
 
 
+class Sight(NamedTuple):
+    source_id: str
+    look: Look | None  # None if the image couldn't be compared
+
+
 class _Earlier(BaseModel):
     """What was already found about one text in this run."""
 
@@ -154,6 +182,7 @@ class _Earlier(BaseModel):
     supports: set[str] = set()
     contradicts: dict[str, Finding] = {}
     experience: bool = False
+    looks: dict[str, Look] = {}  # by source
 
 
 # The judge sometimes names something added and then accepts the sentence anyway.
@@ -213,7 +242,8 @@ class Verifier:
             else:
                 judgement = self._look_again(sentence.text, passages, judgement, deadline)
             judgement = _keep_earlier(earlier, judgement, passages)
-            check = decide(sentence, valid, passages, judgement, self._store)
+            sight = self._look_at_image(sentence, valid, passages, judgement, earlier, deadline)
+            check = decide(sentence, valid, passages, judgement, self._store, sight)
             for q in check.conflicting:  # some are found by code, after the model's answer
                 earlier.contradicts.setdefault(
                     q.evidence_id, Finding(id=q.evidence_id, quote=q.quote)
@@ -268,6 +298,50 @@ class Verifier:
                 "reason": judgement.reason if same else reason,
             }
         )
+
+    def _look_at_image(
+        self,
+        sentence: Sentence,
+        cited: list[str],
+        passages: list[EvidenceUnit],
+        judgement: Judgement,
+        earlier: _Earlier,
+        deadline: float,
+    ) -> Sight | None:
+        """Compare a sentence about what can be seen with the original image.
+
+        The notes about an image are only an AI's summary, so they don't decide this. Text
+        written in an image is judged like any other text, and a picture can't back "I" or "we".
+        """
+        if not hasattr(self._judge, "look") or is_first_person(sentence.text):
+            return None
+        units = self._store.units
+        shown = {p.id: p for p in passages}
+        quotes = _real_quotes([*judgement.supports, *judgement.contradicts], shown)
+        if any(units[q.evidence_id].kind != "ai_description" for q in quotes):
+            return None
+        if quotes:
+            source_id = units[quotes[0].evidence_id].source_id
+        else:
+            # The notes leave things out, so finding nothing in them isn't an answer.
+            images = [s.id for s in self._store.list_sources() if s.kind == "image"]
+            images = [i for i in images if i in {units[c].source_id for c in cited}] or images
+            if len(images) != 1:
+                return None
+            source_id = images[0]
+            texts = any(u.kind == "visible_text" for u in self._store.source_units(source_id))
+            about = mentions_picture(sentence.text)
+            if not about and (texts or not any(units[c].source_id == source_id for c in cited)):
+                return None
+        if source_id not in earlier.looks:
+            picture = self._store.picture(source_id)
+            if picture is None:
+                return Sight(source_id, None)
+            look = self._ask(partial(self._judge.look, sentence.text, picture), deadline)
+            if look is None:
+                return Sight(source_id, None)
+            earlier.looks[source_id] = look
+        return Sight(source_id, earlier.looks[source_id])
 
     def _ask[T](self, question: Callable[[float], T], deadline: float) -> T | None:
         """Try twice, as long as there is time."""
@@ -376,6 +450,7 @@ def decide(
     passages: list[EvidenceUnit],
     judgement: Judgement,
     store: EvidenceStore,
+    sight: Sight | None = None,
 ) -> SentenceCheck:
     """Turn the model's answer into a status. Every rule here can only make it stricter."""
     shown = {p.id: p for p in passages}
@@ -465,6 +540,12 @@ def decide(
             uncited=[i for i in ids if i not in sentence.evidence_ids],
         )
 
+    if sight:
+        notes = _notes_about(sight.source_id, judgement, sentence, store)
+        status, reason = _decide_by_image(sentence.text, sight, notes, store)
+        supporting, conflicting = ([], notes) if status == "contradicted" else (notes, [])
+        return result(status, *([reason] if reason else []))
+
     if taken_back and not conflicting:
         supporting = mentioned + supporting  # shown to the author as the passages behind the flag
         status = "needs_confirmation" if first_person else "unsupported"
@@ -513,6 +594,14 @@ def decide(
             return result("needs_confirmation", "Only someone else's source supports this.")
     if all(shown[q.evidence_id].kind == "ai_description" for q in usable):
         return result("needs_confirmation", "Only an AI description of an image supports this.")
+    if any(shown[q.evidence_id].kind == "ai_description" for q in usable):
+        written = [
+            shown[q.evidence_id].text
+            for q in usable
+            if shown[q.evidence_id].kind != "ai_description"
+        ]
+        if word := inferred_from_looks(sentence.text, " ".join(written)):
+            return result("unsupported", _CANNOT_SHOW.format(word))
 
     if doubt := lost_doubt(sentence.text, [shown[q.evidence_id].text for q in usable]):
         return result("unsupported", f'The source is less certain: it says "{doubt}".')
@@ -545,6 +634,49 @@ def decide(
     if missing := [q for q in quoted if q not in normalise(evidence)]:
         return result("unsupported", f"Not a quotation from the evidence: {missing[0]!r}.")
     return result("supported")
+
+
+_CANNOT_SHOW = 'An image alone can\'t show "{}". Describe what can be seen instead.'
+
+
+def _notes_about(
+    source_id: str, judgement: Judgement, sentence: Sentence, store: EvidenceStore
+) -> list[Quote]:
+    """Passages that lead the author to the image: those the judge named, those cited, or the
+    first note."""
+    units = {u.id: u for u in store.source_units(source_id)}
+    named = [f.id for f in (*judgement.supports, *judgement.contradicts) if f.id in units]
+    cited = [i for i in sentence.evidence_ids if i in units]
+    notes = [i for i, u in units.items() if u.kind == "ai_description"]
+    ids = list(dict.fromkeys(named or cited or notes[:1] or list(units)[:1]))
+    return [Quote(evidence_id=i, quote=units[i].text) for i in ids]
+
+
+def _decide_by_image(
+    text: str, sight: Sight, notes: list[Quote], store: EvidenceStore
+) -> tuple[CheckStatus, str]:
+    """The model says what it sees. Code refuses what no image can show, and uncounted numbers."""
+    units = store.source_units(sight.source_id)
+    written = " ".join(u.text for u in units if u.kind == "visible_text")
+    if word := inferred_from_looks(text, written):
+        return "unsupported", _CANNOT_SHOW.format(word)
+    look = sight.look
+    if look is None:
+        return "needs_confirmation", "This couldn't be compared with the original image."
+    if look.verdict == "wrong":
+        return "contradicted", f"The image shows something else. {look.seen}"
+    if look.verdict == "beyond":
+        return "unsupported", f"The image doesn't show all of this. {look.beyond}"
+    known = " ".join([look.seen, *(u.text for u in units)])
+    # The look counts people and objects. Anything above ten has to be written somewhere.
+    large = {n for n in numbers(text) if float(n) > 10}
+    if missing := sorted(large - numbers(known)):
+        return "unsupported", f"Not seen in the image: {', '.join(missing)}."
+    shown = {u.id: u for u in units}
+    values = [q.evidence_id for q in notes if q.quote.startswith(VALUE_NOTE)]
+    if any(_other_amount(text, i, shown, store, True) for i in values):
+        return "contradicted", "A value in the image is different."
+    return "supported", ""
 
 
 def _other_amount(

@@ -572,6 +572,49 @@ def earlier_figures(sentence: str, evidence: str) -> set[str]:
     }
 
 
+# What a picture can't show about people, however likely it looks.
+_INFERRED = re.compile(
+    r"\b(?:teams?|team ?mates?|colleagues?|co-?workers?|employees?|staff|workers?|managers?|"
+    r"boss(?:es)?|leaders?|executives?|directors?|founders?|owners?|entrepreneurs?|engineers?|developers?|"
+    r"programmers?|designers?|analysts?|consultants?|accountants?|lawyers?|doctors?|nurses?|"
+    r"scientists?|researchers?|teachers?|students?|interns?|experts?|specialists?|professionals|"
+    r"clients?|customers?|friends?|couples?|famil(?:y|ies)|husbands?|wi(?:fe|ves)|brothers?|sisters?|"
+    r"siblings?|mothers?|fathers?|parents?|married|related|experienced|qualified|skilled|"
+    r"successful|talented|senior|junior|graduates?|degrees?|careers?|"
+    r"stock (?:photo\w*|images?|pictures?)|"
+    r"thoughtful(?:ly)?|happy|happily|proud(?:ly)?|excited(?:ly)?|worried|stressed|confident(?:ly)?|"
+    r"passionate(?:ly)?|collaborat\w+|brainstorm\w*|discuss\w*|asian|african|european|american|"
+    r"indian|chinese|arab|hispanic|latin[ao]|hindu|muslim|christian|jewish)\b",
+    re.IGNORECASE,
+)
+_NOT_SHOWN = re.compile(
+    r"\b(?:not|cannot|\w+n't|nothing|no)\b[^.;]{0,40}\b(?:show\w*|tell|say|identif\w+|reveal\w*|"
+    r"indicate\w*|establish\w*|known|clear|visible|evidence|information)\b",
+    re.IGNORECASE,
+)
+_PICTURE = re.compile(
+    r"\b(?:photo\w*|pictures?|pictured|images?|screenshots?|charts?|graphs?|diagrams?|"
+    r"infographics?|illustrations?|foreground|background)\b",
+    re.IGNORECASE,
+)
+
+
+def inferred_from_looks(sentence: str, written: str) -> str | None:
+    """A job, relationship, feeling or origin that a sentence about an image states, unless it is
+    written somewhere. Saying that the image doesn't show it is fine."""
+    if _NOT_SHOWN.search(normalise(sentence)):
+        return None
+    known = {_stem(word) for word in re.findall(r"[A-Za-z]+", written)}
+    for match in _INFERRED.finditer(sentence):
+        if _stem(match.group()) not in known:
+            return match.group()
+    return None
+
+
+def mentions_picture(sentence: str) -> bool:
+    return bool(_PICTURE.search(sentence))
+
+
 def stronger_words(sentence: str, evidence: list[str]) -> bool:
     """True if the sentence says "all", "never" or "because" and nothing like it is in the
     evidence."""

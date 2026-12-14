@@ -49,9 +49,9 @@ Units from images and recordings also carry a kind, which the agent and the auth
 |---|---|---|
 | `visible_text` | Words read from an image | Yes |
 | `speech` | Words heard in a recording | Yes |
-| `ai_description` | What the model says an image shows, and label and value pairs it read from a chart | No: the sentence needs the author's confirmation |
+| `ai_description` | The model's notes on what can be seen, and label and value pairs it read from a chart | No. They lead to the image, and the sentence is compared with the image itself |
 
-The model is told not to name people, jobs or feelings. Code drops descriptions with digits, and label and value pairs that aren't both in the visible text. A unit says what a source contains, not that it is true. The file's content must match its type, and nothing in a file can open another file or address.
+The notes cover every person and the main objects. The model is told not to name people, jobs or feelings, and puts guesses in a separate field that isn't stored. Code drops descriptions with digits, and label and value pairs that aren't both in the visible text. A unit says what a source contains, not that it is true. The file's content must match its type, and nothing in a file can open another file or address.
 
 ## The agent
 
@@ -145,7 +145,8 @@ Code checks every sentence when the agent saves or revises it, and again makes s
 5. **Look again where it's doubtful.** If the judge finds no contradiction but says the sentence claims more than its support, the model compares the two twice more. Only if both answers find nothing but other wording does the sentence go on to the checks below. The same happens if the judge accepts a sentence that lacks a condition or caveat from the source ([D-022](DECISIONS.md#d-022-a-second-look-before-a-flag)).
 6. **Surface conflicts.** Any contradiction flags the sentence, even when other passages support it.
 7. **Compare in code.** Every number and direct quotation must be in the supporting passages. One end of a range such as "30–36" isn't enough, and a figure that the next passage says another report puts differently is conflicting ([D-026](DECISIONS.md#d-026-three-wording-rules-from-the-first-real-files)). A passage that gives another number for the same thing counts against the sentence. A sentence that loses a word of doubt, such as "may", or states what the source only supposes ("if the class had 8 pupils"), isn't supported. Nor is one that names a person whom the source only calls "I", adds a rate such as "per week", denies what the source leaves open, or says "alone" about something else ([D-027](DECISIONS.md#d-027-three-more-wording-rules-and-one-false-conflict-less)).
-8. **Apply the ownership rule.** A sentence with first-person wording needs support from a *mine* source. No label from a model can exempt it.
+8. **Look at the image.** If only notes about an image bear on a sentence, the model compares the sentence with the original image, without the notes ([D-028](DECISIONS.md#d-028-sentences-about-an-image-are-compared-with-the-image)). What can be seen is supported, what can't is unsupported, and a wrong count, colour or place is contradicted. Code refuses jobs, relationships, feelings and origins that aren't written in the image, whatever the model answers. Text in an image is judged as text. If the image can't be compared, the author is asked.
+9. **Apply the ownership rule.** A sentence with first-person wording needs support from a *mine* source, and an image never shows who "I" is. No label from a model can exempt it.
 
 A sentence is left unchecked only if the agent and the judge both call it an opinion or similar, and code finds no number, quotation or first-person wording in it. If the judge fails twice or time runs out, the sentence is unsupported.
 

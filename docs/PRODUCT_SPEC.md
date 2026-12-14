@@ -66,7 +66,7 @@ Each sentence is checked, because sentences are what the author reads and edits.
 | Status | Meaning |
 |---|---|
 | Supported | Evidence found and shown |
-| Needs confirmation | Personal claim without support from a *mine* source, or support that rests only on an AI image description |
+| Needs confirmation | Personal claim without support from a *mine* source, or something only an image shows that couldn't be compared with the image |
 | Unsupported | No sufficient evidence found |
 | Contradicted | Evidence says otherwise |
 | Conflicting | Some evidence supports it and some says otherwise |

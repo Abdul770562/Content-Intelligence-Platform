@@ -257,8 +257,14 @@ test("images and recordings are evidence that can be seen and heard", async ({ p
     .poll(() => image.evaluate((i: HTMLImageElement) => i.naturalWidth))
     .toBeGreaterThan(0);
 
-  await add("The tent stands on grass.", "Needs your confirmation");
-  await expect(evidence(page)).toContainText("This isn't written in it");
+  await add("The tent stands on grass.", "Supported");
+  await expect(evidence(page)).toContainText("seen in the image");
+  await expect(evidence(page)).toContainText("The original image is the evidence");
+  await expect(image).toBeVisible();
+
+  await add("The tent on the grass belongs to a manager.", "No support found");
+  await expect(evidence(page)).toContainText("An image alone can't show");
+  await expect(image).toBeVisible();
 
   await add("I painted the sign myself.", "Supported");
   await expect(evidence(page)).toContainText("note, 0:01 to 0:02");

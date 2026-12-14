@@ -18,6 +18,7 @@ from sqlalchemy import (
     UniqueConstraint,
     create_engine,
     event,
+    func,
     select,
     text,
     update,
@@ -36,7 +37,7 @@ from groundwork.agent.records import (
     outcome,
 )
 from groundwork.ingest import Extracted, IngestError, extract, extract_text, sha256
-from groundwork.media import MediaReader
+from groundwork.media import IMAGE_READING, IMAGES, MediaReader, prepare_image
 from groundwork.sources import EvidenceUnit, Ownership, Source
 
 SCHEMA_VERSION = 2  # 2: word limits and author decisions
@@ -261,9 +262,12 @@ class Database:
         with self._adding:
             digest = sha256(data)
             if media and media.reads(name):
-                if old := self._existing(digest, ownership):  # reading takes a while
-                    return old
+                old = self._existing(digest, ownership)
+                if old and (old.kind != "image" or old.details.get("reading") == IMAGE_READING):
+                    return old  # reading takes a while
                 extracted = media.read(data, name)
+                if old:
+                    return self._add_notes(old, extracted)
             else:
                 extracted = extract(data, name)
             source = self._add(extracted, digest, ownership, title or Path(name).stem, name)
@@ -281,6 +285,41 @@ class Database:
         if not self.files or not source.file_name:
             return None
         return self.files / f"{source.sha256}{Path(source.file_name).suffix.lower()}"
+
+    def picture(self, source: Source) -> bytes | None:
+        """The original image, in the size and format that the model reads."""
+        path = self.file_path(source)
+        if not path or path.suffix not in IMAGES or not path.is_file():
+            return None
+        return prepare_image(path.read_bytes(), IMAGES[path.suffix])[0]
+
+    def _add_notes(self, source: Source, extracted: Extracted) -> Source:
+        """Add the notes of a newer reading of an image. Existing passages keep their IDs."""
+        known = {u.text for u in self.evidence([source.id])}
+        with Session(self.engine) as session, session.begin():
+            row = session.get_one(SourceRow, _number(source.id))
+            last = session.scalar(
+                select(func.max(EvidenceRow.position)).where(EvidenceRow.source_id == row.id)
+            )
+            notes = [
+                p for p in extracted.passages if p.kind == "ai_description" and p.text not in known
+            ]
+            for position, note in enumerate(notes, start=(last or 0) + 1):
+                start = len(row.text)
+                row.text += note.text + "\n\n"
+                session.add(
+                    EvidenceRow(
+                        id=f"S{row.id}-{position}",
+                        source_id=row.id,
+                        position=position,
+                        text=note.text,
+                        kind=note.kind,
+                        char_start=start,
+                        char_end=start + len(note.text),
+                    )
+                )
+            row.details = extracted.details
+            return _source(row)
 
     def _existing(self, digest: str, ownership: Ownership) -> Source | None:
         with Session(self.engine) as session:

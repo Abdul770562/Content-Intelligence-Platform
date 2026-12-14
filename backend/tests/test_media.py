@@ -20,8 +20,15 @@ from groundwork.db import Database
 from groundwork.evidence import EvidenceStore
 from groundwork.ingest import IngestError
 from groundwork.llm import ModelError, ModelTimeout
-from groundwork.media import MAX_SIDE, ImageReading, MediaReader, Word, prepare_image
-from groundwork.verify import Finding, Judgement, Verifier
+from groundwork.media import (
+    IMAGE_READING,
+    MAX_SIDE,
+    ImageReading,
+    MediaReader,
+    Word,
+    prepare_image,
+)
+from groundwork.verify import Finding, Judgement, Look, ModelJudge, Verifier
 
 
 def png(width=40, height=20):
@@ -95,7 +102,10 @@ def db(tmp_path):
 
 def test_written_text_and_description_are_kept_apart(db):
     source = db.add_file(png(), "page.png", "someone_else", media=reader())
-    assert (source.kind, source.details) == ("image", {"width": 40, "height": 20})
+    assert (source.kind, source.details) == (
+        "image",
+        {"width": 40, "height": 20, "reading": IMAGE_READING},
+    )
     assert [(u.kind, u.text) for u in db.evidence([source.id])] == [
         ("visible_text", "Key Findings"),
         ("visible_text", "60 50"),  # an axis, not a claim
@@ -253,7 +263,7 @@ def test_the_agent_is_told_what_a_passage_is(db):
     [spoken] = call("search_evidence", query="trial")["passages"]
     assert "recording" in spoken["note"]
     [described] = call("search_evidence", query="printed page")["passages"]
-    assert "can't support a fact" in described["note"]
+    assert "Never add who people are" in described["note"]
 
 
 def test_text_in_an_image_can_support_a_fact_but_a_description_cannot(db):
@@ -429,4 +439,194 @@ def test_the_five_wrong_results(source, text, status):
 
 
 def test_the_schema_puts_text_before_the_description():
-    assert list(ImageReading.model_fields) == ["visible_text", "labelled_values", "description"]
+    assert list(ImageReading.model_fields) == [
+        "visible_text",
+        "labelled_values",
+        "description",
+        "guesses",
+    ]
+
+
+# --- sentences about what an image shows are compared with the image itself
+
+PHOTO = {
+    "visible_text": [],
+    "labelled_values": [],
+    "description": ["Three people stand around a bicycle.", "A person in a blue coat kneels."],
+    "guesses": ["They may be repairing it."],
+}
+
+
+class Eyes:
+    """A judge that finds support in the notes with `quote`, and looks with a fixed answer."""
+
+    def __init__(self, store, quote, verdict="visible", seen="Three people.", against=False):
+        self.store, self.quote, self.against = store, quote, against
+        self.answer = Look(seen=seen, beyond="A part isn't visible.", verdict=verdict)
+        self.pictures = []
+
+    def __call__(self, *_):
+        found = [
+            Finding(id=u.id, quote=u.text)
+            for u in self.store.units.values()
+            if self.quote and self.quote in u.text
+        ]
+        return Judgement(
+            reason="",
+            claim_type="fact",
+            contradicts=found if self.against else [],
+            supports=[] if self.against else found,
+            verdict="contradicted" if self.against else "fully_stated",
+        )
+
+    def look(self, sentence, picture, timeout_s):
+        self.pictures.append(picture)
+        return self.answer
+
+
+@pytest.fixture
+def photo(db):
+    db.add_file(png(), "photo.png", "someone_else", media=reader(PHOTO))
+    return EvidenceStore(db, ["S1"])
+
+
+def see(store, text, quote="people", cites=("S1-1",), **look):
+    eyes = Eyes(store, quote, **look)
+    sentence = Sentence(text=text, kind="fact", evidence_ids=list(cites))
+    return Verifier(store, eyes).check(sentence, store.units, 5), eyes
+
+
+def test_guesses_are_never_stored(photo):
+    assert [u.text for u in photo.units.values()] == PHOTO["description"]
+
+
+def test_what_the_image_shows_is_supported_by_the_image(photo):
+    result, eyes = see(photo, "The photo shows three people around a bicycle.")
+    assert (result.status, result.reasons) == ("supported", [])
+    assert [q.evidence_id for q in result.supporting] == ["S1-1"]  # leads to the image
+    assert eyes.pictures == [png()]  # the original, not the notes
+
+
+def test_a_visible_detail_that_the_notes_leave_out_is_supported(photo):
+    result, _ = see(photo, "One person in the photo holds a pump.", quote="")
+    assert result.status == "supported"
+    assert result.supporting[0].evidence_id == "S1-1"
+
+
+def test_the_image_decides_when_a_note_is_wrong(photo):
+    result, _ = see(photo, "The photo shows three people.", against=True)
+    assert result.status == "supported"
+
+
+@pytest.mark.parametrize(
+    ("verdict", "status"), [("wrong", "contradicted"), ("beyond", "unsupported")]
+)
+def test_the_notes_cannot_outvote_the_image(photo, verdict, status):
+    result, _ = see(photo, "Three people stand around a bicycle.", verdict=verdict)
+    assert result.status == status
+
+
+def test_a_number_that_nobody_counted_is_not_supported(photo):
+    result, _ = see(photo, "The photo shows 50 people.")
+    assert (result.status, result.reasons) == ("unsupported", ["Not seen in the image: 50."])
+
+
+def test_a_count_is_left_to_the_look_at_the_image(photo):
+    assert see(photo, "One person kneels while two stand.")[0].status == "supported"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Three engineers stand around a bicycle.",
+        "The photo shows a team around a bicycle.",
+        "The manager in the photo kneels.",
+        "Three friends stand around a bicycle.",
+        "The photo shows an experienced person with a bicycle.",
+        "The photo shows three proud people.",
+        "The people in the photo discuss a repair.",
+        "The photo shows three European people.",
+        "This is a stock photo of three people.",
+    ],
+)
+def test_who_people_are_is_never_supported_by_how_they_look(photo, text):
+    result, _ = see(photo, text)  # although the model says that all of it is visible
+    assert result.status == "unsupported"
+    assert "can't show" in result.reasons[0]
+
+
+@pytest.mark.parametrize("text", ["I stand around a bicycle.", "The photo shows our bicycle."])
+def test_an_image_does_not_back_i_or_we(photo, text):
+    result, eyes = see(photo, text)
+    assert result.status == "needs_confirmation"
+    assert not eyes.pictures
+
+
+def test_saying_what_the_image_does_not_show_is_fine(photo):
+    text = "The photo doesn't show whether they are colleagues or friends."
+    assert see(photo, text, quote="")[0].status == "supported"
+
+
+def test_a_job_that_is_written_in_the_image_can_be_named(db):
+    db.add_file(
+        png(),
+        "badge.png",
+        "someone_else",
+        media=reader(PHOTO | {"visible_text": ["CREW: MANAGER"]}),
+    )
+    store = EvidenceStore(db, ["S1"])
+    assert see(store, "The photo shows a manager.", cites=("S1-2",))[0].status == "supported"
+
+
+def test_claims_beyond_the_image_do_not_reach_it(db):
+    db.add_file(png(), "page.png", "someone_else", media=reader())
+    store = EvidenceStore(db, ["S1"])
+    result, eyes = see(store, "Everyone gained from this.", quote="", cites=("S1-3",))
+    assert (result.status, eyes.pictures) == ("unsupported", [])
+    result, eyes = see(store, "The gain is established.", quote="The gain", verdict="visible")
+    assert not eyes.pictures  # text in an image is judged as text
+
+
+def test_without_the_file_the_author_is_asked(db, photo):
+    db.file_path(photo.sources["S1"]).unlink()
+    result, _ = see(photo, "The photo shows three people.")
+    assert result.status == "needs_confirmation"
+
+
+def test_the_first_look_stands(photo):
+    eyes = Eyes(photo, "people", verdict="wrong")
+    verifier = Verifier(photo, eyes)
+    for cites in (["S1-1"], ["S1-2"]):
+        sentence = Sentence(text="The photo shows three people.", kind="fact", evidence_ids=cites)
+        assert verifier.check(sentence, photo.units, 5).status == "contradicted"
+        eyes.answer = Look(seen="", beyond="", verdict="visible")
+    assert len(eyes.pictures) == 1
+
+
+def test_the_real_judge_sends_only_the_image_and_the_sentence():
+    model = ImageModel({"seen": "A cat.", "beyond": "Nothing.", "verdict": "visible"})
+    assert ModelJudge(model).look("A cat sits.", b"picture", 5).verdict == "visible"
+    [[_, question]] = model.asked
+    assert (question["content"], question["images"]) == (
+        'Sentence:\n"A cat sits."',
+        ["cGljdHVyZQ=="],
+    )
+
+
+def test_adding_an_image_again_updates_old_notes_and_keeps_ids(db, monkeypatch):
+    monkeypatch.setattr("groundwork.media.IMAGE_READING", 1)
+    db.add_file(png(), "photo.png", "mine", media=reader(PHOTO))
+    monkeypatch.undo()
+    better = PHOTO | {"description": [PHOTO["description"][0], "A dog sits on the left."]}
+    media = reader(better)
+    for _ in range(2):
+        assert db.add_file(png(), "photo.png", "mine", media=media).id == "S1"
+    assert len(media._model.asked) == 1  # up to date after the first time
+    units = db.evidence(["S1"])
+    assert [(u.id, u.text) for u in units] == [
+        ("S1-1", PHOTO["description"][0]),
+        ("S1-2", PHOTO["description"][1]),
+        ("S1-3", "A dog sits on the left."),
+    ]
+    assert db.source_text("S1")[units[2].char_start : units[2].char_end] == units[2].text
+    assert db.search("dog", ["S1"], 5) == ["S1-3"]

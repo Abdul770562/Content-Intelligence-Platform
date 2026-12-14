@@ -19,7 +19,7 @@ from groundwork.config import SpeechSettings
 from groundwork.db import Database
 from groundwork.llm import ModelError, ModelReply, ToolCall
 from groundwork.media import MediaReader, Word
-from groundwork.verify import Finding, Judgement
+from groundwork.verify import Finding, Judgement, Look
 
 
 def call(name, **arguments):
@@ -112,6 +112,13 @@ def judge(text, passages, timeout_s):
     if "worth a visit" in text:
         return answer("not_mentioned", claim_type="opinion")
     return answer("not_mentioned")
+
+
+def look(text, picture, timeout_s):
+    return Look(seen="A white tent on grass.", beyond="Nothing.", verdict="visible")
+
+
+judge.look = look
 
 
 def main() -> None:

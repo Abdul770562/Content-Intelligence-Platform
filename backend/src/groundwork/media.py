@@ -1,7 +1,8 @@
 """Turns images and recordings into passages, with the local models.
 
-The text of an image, what an AI says is shown in it, and speech are kept as different kinds of
-evidence. All of it is what a model read or heard, so it can contain mistakes.
+The text of an image, an AI's notes on what it shows, and speech are kept as different kinds of
+passages. All of it is what a model read or heard, so it can contain mistakes. The notes only help
+to find an image: a sentence about what can be seen is compared with the image itself.
 """
 
 import base64
@@ -44,6 +45,8 @@ MEDIA_TYPES = {
 MAX_PIXELS = 50_000_000
 MAX_SIDE = 1_600  # larger images are scaled down, so that they fit into the model's context
 IMAGE_SECONDS = 90
+VALUE_NOTE = "The image shows the value"  # starts the note about a labelled value
+IMAGE_READING = 2  # raised when images are described better, so that adding one again updates it
 _RATE = 16_000  # samples per second that the speech model expects
 
 
@@ -53,11 +56,12 @@ class LabelledValue(BaseModel):
 
 
 class ImageReading(BaseModel):
-    """The model fills this in from top to bottom: first what is written, then what is shown."""
+    """The model fills this in from top to bottom: what is written, shown, and only guessed."""
 
     visible_text: list[str] = Field(max_length=200)
     labelled_values: list[LabelledValue] = Field(max_length=60)
-    description: list[str] = Field(max_length=6)
+    description: list[str] = Field(max_length=12)
+    guesses: list[str] = Field(default=[], max_length=6)  # a place to put them, never stored
 
 
 class Word(NamedTuple):
@@ -105,7 +109,8 @@ class MediaReader:
         text, passages = image_passages(reading)
         if not passages:
             raise IngestError("The local model found nothing to describe in the image.")
-        return Extracted("image", text, passages, {"width": size[0], "height": size[1]})
+        details = {"width": size[0], "height": size[1], "reading": IMAGE_READING}
+        return Extracted("image", text, passages, details)
 
     def _read_recording(self, data: bytes, kind: str) -> Extracted:
         sound = decode_sound(data, kind, self._speech.max_seconds)
@@ -157,7 +162,7 @@ def image_passages(reading: ImageReading) -> tuple[str, list[Passage]]:
     written = _blocks(reading.visible_text)
     seen = normalise(" ".join(written))
     described = [
-        f'The image shows the value "{v.value.strip()}" for "{v.label.strip()}".'
+        f'{VALUE_NOTE} "{v.value.strip()}" for "{v.label.strip()}".'
         for v in reading.labelled_values
         # A label or value that isn't in the text was made up.
         if all(part.strip() and normalise(part.strip()) in seen for part in (v.label, v.value))

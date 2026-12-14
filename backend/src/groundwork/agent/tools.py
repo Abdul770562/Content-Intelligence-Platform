@@ -20,8 +20,9 @@ from groundwork.verify import Verifier
 _NOTES = {
     "visible_text": "Written in an image.",
     "speech": "Spoken in a recording.",
-    "ai_description": "An AI's description of an image, not a statement in it. On its own it "
-    "can't support a fact.",
+    "ai_description": "A note on what can be seen in the image. The checker compares your sentence "
+    "with the image itself. Write what it shows, with the main subjects first. Never add who "
+    "people are, their jobs, relationships, feelings or past.",
 }
 
 

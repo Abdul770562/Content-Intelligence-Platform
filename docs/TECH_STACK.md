@@ -160,6 +160,8 @@ The samples are the owner's and aren't in Git: an article screenshot, a bar char
 
 With all six files, 17 of 17 hand-written test sentences were judged as expected in three different orders. These sentences were also used to write the rules in D-026, so this isn't an independent result. In six agent runs, the agent used both images and the recording, declined to write about the people in the photo, and when the objective asked for an overstated claim, gave it only as the study's claim with its limits, or left it out. Of 24 final sentences, three marked supported weren't exact (an added rate, a doubt turned into a denial, a swapped cause), and two correct ones were flagged as conflicting. D-027 fixes these five.
 
+Sentences about what can be seen (D-028) were tried on three of the images: 38 hand-written sentences, 16 true and 22 false or beyond the image, in two orders. All were judged as expected, after two number rules were narrowed because they had flagged two true sentences. One photo supplied 31 of them, so this shows that the check works, not how often it fails. In eight agent runs no job, name or relationship was written. One sentence called the bars of a chart "time periods", which they aren't, and was accepted.
+
 A first speech trial used two synthetic Windows voices reading a 425-word script, not a person. The cached `base` model ran about 20 times faster than real time on the CPU with 0.5 GB of RAM. All names and numbers were right on clean audio; with heavy added noise, one of two recordings lost a name and a number. `small` wasn't downloaded or compared.
 
 ## Deferred

@@ -175,6 +175,13 @@ Don't rewrite an accepted decision; add a new one that replaces it. Library comp
 **Why:** In the first drafts about the owner's files, the judge accepted the first three every time, and the number check caused two wrong conflicts. The last change removes a flag that code had added by mistake. It never turns a model's objection into support, and a starting figure that the source doesn't have is still flagged.
 **Trade-off:** Again a few English patterns: "the AI caused it", without "alone", depends on the judge. Replaying the recorded Gate A and Gate B answers changed no result.
 
+### D-028: Sentences about an image are compared with the image
+
+**Decision:** The original image is the evidence for what can be seen. The stored notes only help the agent and the search. When nothing but notes bears on a sentence, Qwen3.5 4B looks at the image again and says whether all of the sentence is visible, goes beyond the image or is wrong. Its answer also replaces the judge's opinion of the notes. Replaces the part of D-025 that always asked the author.
+**Alternatives:** Trusting the notes, which makes an AI's text its own proof; asking the author about every visible detail, which made photos useless as sources.
+**Why:** In a manual test the agent left four clearly visible people out of a draft, and true details ended as "needs confirmation". Alone, the model accepted "manager" and "friends", so code checks such words ([results](TECH_STACK.md#other-checks)).
+**Trade-off:** One more model call of about two seconds for each such sentence. The word list is English and incomplete. A wrong look has no second check, which is why the panel shows the image.
+
 ## Unresolved
 
 None of these may be settled by preference alone.

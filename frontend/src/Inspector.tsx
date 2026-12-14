@@ -145,14 +145,15 @@ const clock = (seconds: number) =>
 function placeOf(p: Passage): string {
   if (p.kind === "speech") return `${clock(p.start_seconds ?? 0)} to ${clock(p.end_seconds ?? 0)}`;
   if (p.kind === "visible_text") return "text in the image";
-  if (p.kind === "ai_description") return "what an AI sees in the image";
+  if (p.kind === "ai_description") return "seen in the image";
   return p.page ? `page ${p.page}` : `paragraph ${p.paragraph ?? p.position}`;
 }
 
 const READ_BY_AI = {
   text: "",
   visible_text: "An AI read this text. Compare it with the image.",
-  ai_description: "An AI described the image. This isn't written in it and proves nothing by itself.",
+  ai_description:
+    "The original image is the evidence. The line above is only an AI's note about it, so compare them.",
   speech: "An AI wrote down what it heard. Listen to check the words.",
 };
 
