@@ -78,7 +78,7 @@ class ImageModel:
         self.asked.append(messages)
         if isinstance(self.answer, Exception):
             raise self.answer
-        return schema.model_validate(self.answer)
+        return schema.model_validate({"kind": "other"} | self.answer)
 
 
 def speaks(text=SPEECH, language="en"):
@@ -104,7 +104,7 @@ def test_written_text_and_description_are_kept_apart(db):
     source = db.add_file(png(), "page.png", "someone_else", media=reader())
     assert (source.kind, source.details) == (
         "image",
-        {"width": 40, "height": 20, "reading": IMAGE_READING},
+        {"width": 40, "height": 20, "reading": IMAGE_READING, "image_kind": "other"},
     )
     assert [(u.kind, u.text) for u in db.evidence([source.id])] == [
         ("visible_text", "Key Findings"),
@@ -440,6 +440,7 @@ def test_the_five_wrong_results(source, text, status):
 
 def test_the_schema_puts_text_before_the_description():
     assert list(ImageReading.model_fields) == [
+        "kind",
         "visible_text",
         "labelled_values",
         "description",

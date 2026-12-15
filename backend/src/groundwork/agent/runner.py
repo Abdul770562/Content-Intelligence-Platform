@@ -14,6 +14,7 @@ from groundwork.config import Limits, WordLimits
 from groundwork.evidence import EvidenceStore
 from groundwork.llm import ChatModel, ModelError, ModelReply, ModelTimeout, UnreadableReply
 from groundwork.verify import Verifier
+from groundwork.writer import Writer
 
 SYSTEM_PROMPT = files("groundwork").joinpath("prompts/agent.md").read_text(encoding="utf-8")
 
@@ -25,6 +26,7 @@ def run_agent(
     limits: Limits | None = None,
     *,
     verifier: Verifier | None = None,
+    writer: Writer | None = None,
     word_limits: WordLimits | None = None,
     history_chars: int = 30_000,
     on_step: Callable[[Step], None] | None = None,
@@ -51,8 +53,9 @@ def run_agent(
         verifier,
         lambda: limits.max_run_seconds - (clock() - started),
         record.word_limits,
+        writer,
+        objective,
     )
-    tools = toolbox.definitions()
     succeeded: dict[str, int] = {}  # call -> step number
     invalid_in_a_row = 0
 
@@ -72,7 +75,7 @@ def run_agent(
         messages, shortened = _messages(record, history_chars)
         call_started = clock()
         try:
-            reply = model.chat(messages, tools, time_left)
+            reply = model.chat(messages, toolbox.definitions(), time_left)
         except ModelTimeout as error:
             record.stop_reason, record.error = "limit_reached", str(error)
             record.limit_hit = "model_call_time"
@@ -104,9 +107,13 @@ def run_agent(
             model_seconds=round(tool_started - call_started, 3),
             tool_seconds=round(clock() - tool_started, 3),
             revision=toolbox.revision if status == "ok" else None,
+            repairs=toolbox.repaired if status == "ok" else [],
         )
         record.steps.append(step)
-        if status == "ok":
+        if status == "ok" and name in _WHOLE_DRAFT:
+            # The sentences have new numbers, so the same revision is another one now.
+            succeeded = {k: n for k, n in succeeded.items() if not k.startswith("revise_sentence:")}
+        if status == "ok" and name != "repair_draft":  # a second repair works on what is left
             succeeded[_key(name, toolbox.parse(name, arguments))] = step.number
         if on_step:
             on_step(step)
@@ -119,6 +126,9 @@ def run_agent(
     record.draft = toolbox.draft
     record.seconds = round(clock() - started, 3)
     return record
+
+
+_WHOLE_DRAFT = ("save_draft", "write_draft", "repair_draft")
 
 
 def _act(
@@ -164,8 +174,8 @@ def _task(record: RunRecord) -> str:
     bounds = [f"at least {low}" if low else "", f"at most {high}" if high else ""]
     if wanted := " and ".join(b for b in bounds if b):
         task += (
-            f"\n\nLength of the whole draft: {wanted} words. Never pad it: if the sources support "
-            "less, leave it short and say so in open_issues."
+            f"\n\nLength of the whole draft: {wanted} words. Reach it with more of what the "
+            "sources say and with explanation, never with invented details."
         )
     return task
 
@@ -177,7 +187,7 @@ def _messages(record: RunRecord, history_chars: int) -> tuple[list[dict[str, Any
     results shrink to their evidence IDs, so the context never overflows and the runtime never
     drops the instructions. Also returns the numbers of the steps that were shortened.
     """
-    edits = ("save_draft", "revise_sentence")  # their results contain the whole draft
+    edits = (*_WHOLE_DRAFT, "revise_sentence")  # their results contain the whole draft
     saves = [s.number for s in record.steps if s.tool in edits and s.status == "ok"]
     current_draft = saves[-1] if saves else None
     turns: list[tuple[int, list[dict[str, Any]]]] = []

@@ -13,7 +13,7 @@ from fractions import Fraction
 from functools import cache
 from importlib.resources import files
 from pathlib import PurePath
-from typing import Any, NamedTuple
+from typing import Any, Literal, NamedTuple
 
 import av
 import numpy as np
@@ -46,7 +46,7 @@ MAX_PIXELS = 50_000_000
 MAX_SIDE = 1_600  # larger images are scaled down, so that they fit into the model's context
 IMAGE_SECONDS = 90
 VALUE_NOTE = "The image shows the value"  # starts the note about a labelled value
-IMAGE_READING = 2  # raised when images are described better, so that adding one again updates it
+IMAGE_READING = 3  # raised when images are described better, so that adding one again updates it
 _RATE = 16_000  # samples per second that the speech model expects
 
 
@@ -58,9 +58,10 @@ class LabelledValue(BaseModel):
 class ImageReading(BaseModel):
     """The model fills this in from top to bottom: what is written, shown, and only guessed."""
 
+    kind: Literal["photo", "screenshot", "chart", "diagram", "document", "other"]
     visible_text: list[str] = Field(max_length=200)
     labelled_values: list[LabelledValue] = Field(max_length=60)
-    description: list[str] = Field(max_length=12)
+    description: list[str] = Field(max_length=6)
     guesses: list[str] = Field(default=[], max_length=6)  # a place to put them, never stored
 
 
@@ -110,6 +111,7 @@ class MediaReader:
         if not passages:
             raise IngestError("The local model found nothing to describe in the image.")
         details = {"width": size[0], "height": size[1], "reading": IMAGE_READING}
+        details["image_kind"] = reading.kind
         return Extracted("image", text, passages, details)
 
     def _read_recording(self, data: bytes, kind: str) -> Extracted:

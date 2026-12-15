@@ -1,5 +1,6 @@
 """The only module that calls a language model."""
 
+import time
 from typing import Any, Protocol
 
 import httpx
@@ -47,6 +48,7 @@ class JsonModel(Protocol):
         schema: type[T],
         timeout_s: float,
         max_tokens: int = 1_024,
+        temperature: float = 0.0,
     ) -> T: ...
 
 
@@ -71,7 +73,16 @@ class OllamaModel:
     ) -> ModelReply:
         s = self.settings
         sampling = {"temperature": s.temperature, "top_p": s.top_p, "top_k": s.top_k}
-        body = self._post({"messages": messages, "tools": tools}, sampling, timeout_s)
+        request = {"messages": messages, "tools": tools}
+        started = time.monotonic()
+        body = self._post(request, sampling, timeout_s)
+        spent = 0
+        if body.get("done_reason") == "length" and not body["message"].get("tool_calls"):
+            # It thought in circles until its output was full. The same question without thinking
+            # gives an action.
+            spent = body.get("eval_count") or 0
+            if (left := timeout_s - (time.monotonic() - started)) > 1:
+                body = self._post(request | {"think": False}, sampling, left)
         message = body["message"]
         try:
             calls = [
@@ -85,7 +96,7 @@ class OllamaModel:
             thinking=message.get("thinking") or "",
             tool_calls=calls,
             prompt_tokens=body.get("prompt_eval_count") or 0,
-            output_tokens=body.get("eval_count") or 0,
+            output_tokens=spent + (body.get("eval_count") or 0),
             truncated=body.get("done_reason") == "length",
         )
 
@@ -95,14 +106,18 @@ class OllamaModel:
         schema: type[T],
         timeout_s: float,
         max_tokens: int = 1_024,
+        temperature: float = 0.0,
     ) -> T:
-        """Ask for an answer in a fixed format, as repeatably as the model allows.
+        """Ask for an answer in a fixed format, by default as repeatably as the model allows.
 
         Thinking is off: it made these short checks many times slower.
         """
         schema_json = inline_refs(schema.model_json_schema())
         request = {"messages": messages, "format": schema_json, "think": False}
-        body = self._post(request, {"temperature": 0.0, "num_predict": max_tokens}, timeout_s)
+        sampling: dict[str, Any] = {"temperature": temperature, "num_predict": max_tokens}
+        if temperature:
+            sampling |= {"top_p": self.settings.top_p, "top_k": self.settings.top_k}
+        body = self._post(request, sampling, timeout_s)
         try:
             return schema.model_validate_json(body["message"].get("content") or "")
         except ValidationError as error:

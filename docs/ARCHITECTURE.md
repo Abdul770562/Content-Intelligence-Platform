@@ -1,6 +1,6 @@
 # Architecture
 
-The design of the MVP. All of it is built: text, PDF, DOCX, image and audio ingestion, SQLite storage, the agent loop with six tools, verification, revision, author decisions, length limits, the HTTP API and the interface for these ([status](../progress.md)). Items marked **unresolved** are tracked in [DECISIONS.md](DECISIONS.md#unresolved).
+The design of the MVP. All of it is built: text, PDF, DOCX, image and audio ingestion, SQLite storage, the agent loop with seven tools, a separate writing call, verification, revision, author decisions, length limits, the HTTP API and the interface for these ([status](../progress.md)). Items marked **unresolved** are tracked in [DECISIONS.md](DECISIONS.md#unresolved).
 
 ## Overview
 
@@ -13,20 +13,23 @@ flowchart LR
   API --> RUN["Agent runner<br/>limits, permissions, trace"]
   RUN <--> LLM["Local model runtime"]
   RUN --> TOOLS["Tools"]
+  TOOLS --> WR["Writer"]
   TOOLS --> VER["Verification"]
   ING --> DB[("SQLite")]
   TOOLS --> DB
   VER --> DB
+  WR <--> LLM
   VER <--> LLM
   RUN --> DB
 ```
 
-Three parts have different jobs:
+Four parts have different jobs:
 
 | Part | Who decides | Why |
 |---|---|---|
 | Ingestion | Code | Extracting text is the same job every time |
-| **Content work: research, drafting, revising** | **The agent** | The right next step depends on what the evidence shows |
+| **Content work: research, what to write about, when to repair or stop** | **The agent** | The right next step depends on what the evidence shows |
+| Wording | The writer, a separate call to the same model | It writes better with only the material in its context |
 | Limits, permissions, final verification | Code | The agent must not be able to bypass them |
 
 ## Ingestion
@@ -51,7 +54,7 @@ Units from images and recordings also carry a kind, which the agent and the auth
 | `speech` | Words heard in a recording | Yes |
 | `ai_description` | The model's notes on what can be seen, and label and value pairs it read from a chart | No. They lead to the image, and the sentence is compared with the image itself |
 
-The notes cover every person and the main objects. The model is told not to name people, jobs or feelings, and puts guesses in a separate field that isn't stored. Code drops descriptions with digits, and label and value pairs that aren't both in the visible text. A unit says what a source contains, not that it is true. The file's content must match its type, and nothing in a file can open another file or address.
+The model first names the kind of image, such as photo, chart or document, which is stored with the source. Its two to five notes sum the image up and add only what helps to understand it, not everybody's clothing or the background. Images added before this change keep their old notes until they are added again. The model is told not to name people, jobs or feelings, and puts guesses in a separate field that isn't stored. Code drops descriptions with digits, and label and value pairs that aren't both in the visible text. A unit says what a source contains, not that it is true. The file's content must match its type, and nothing in a file can open another file or address.
 
 ## The agent
 
@@ -80,29 +83,53 @@ The model picks every action from the current state. It can search several times
 | `list_sources` | Titles, types, ownership and length of this run's sources | No |
 | `search_evidence` | Find evidence units, optionally by source or ownership | No |
 | `read_source` | Read around a location for context | No |
-| `save_draft` | Save the whole draft with types and evidence IDs, and return each sentence's check | This run's draft only |
-| `revise_sentence` | Replace or remove one sentence, and return its new check | This run's draft only |
+| `write_draft` | Have the post written. The agent decides the idea, the passages and the length | This run's draft only |
+| `repair_draft` | Have all flagged sentences rewritten at once, and sentences added if the draft is too short | This run's draft only |
+| `revise_sentence` | Replace one sentence by one or more, or remove it, and return the new check | This run's draft only |
 | `finish` | End with a summary and any gaps found | Ends the run |
 
-The list may shrink if testing shows a small model works better with fewer tools.
+Only tools that can still do something are offered at each step. A used-up tool only invited loops. Without a writer, as in older evaluations, a `save_draft` tool takes the agent's own sentences instead of `write_draft` and `repair_draft`.
+
+### Writing
+
+The agent understands the material and decides. Composing has its own model call ([D-033](DECISIONS.md#d-033-writing-gets-its-own-model-call)), with the same model:
+
+1. **Material.** Code gathers the chosen passages first, then others the agent has read, grouped by source with their owner, and the original pictures of chosen image sources (at most two, with at most four notes each). Passages that only tell someone what to write are left out.
+2. **Composition.** The writer returns paragraphs of sentences, each marked as from a source or as a general thought. Code doesn't trust the marks: "I" and "we", the words of the story and the past tense all make a sentence a claim that is checked.
+3. **Verification.** The checker compares every sentence, as before. The writer never sees or decides a check.
+4. **Polish.** Code finds sentences copied from a passage and sentences that only describe a photo, and asks once for new wording. It is used only if it passes the check and keeps all names and numbers. Photo descriptions without a better wording are dropped. If the draft is still far below the length the agent planned, sentences are added once.
+
+A repair gives the writer the flagged sentences with the checker's reasons and doesn't touch sentences that passed. Sentences added for length are kept only if they pass. Every change is in the revision history.
+
+An image is used at four points:
+
+| Point | What the model gets |
+|---|---|
+| Reading, once when it is added | The image. Its text and notes become evidence |
+| Research by the agent | The text and the notes, not the image |
+| Composition | The image, its text and its notes, if the agent chose a passage from it |
+| Repair, new wording and added sentences | Only the text in the image. With the notes or the image, the model described the photo instead of telling the story |
+
+Verification looks at the image again when only notes bear on a sentence ([step 8](#verification)).
 
 ### Permissions
 
 - Tools are an allowlist with validated arguments. Unknown tools and invalid arguments are refused, and the refusal is returned to the model.
 - A reply that the runtime can't read, such as a malformed tool call, counts as an invalid action. The model can try again.
 - Tools see only the sources chosen for the run, by ID. They don't accept file paths.
-- `save_draft` and `revise_sentence` reject evidence IDs that weren't retrieved in this run.
+- `write_draft` and `revise_sentence` reject evidence IDs that weren't retrieved in this run.
 - No tool can run commands, use the network, delete or edit sources, change ownership, alter a verification result, or confirm a claim for the author.
 
 ### Limits
 
-Frozen after the development evaluation ([D-030](DECISIONS.md#d-030-settings-frozen-for-the-final-evaluation)). They live in configuration and are enforced by the runner, outside the model.
+They live in configuration and are enforced by the runner, outside the model.
 
 | Limit | Value |
 |---|---|
 | Steps per run | 20 |
 | Evidence searches | 8 |
-| Draft saves | 4 |
+| Drafts written | 4 |
+| Repairs of the draft | 3 |
 | Revisions | 6 per run, 2 per sentence |
 | Invalid actions in a row | 3 |
 | Total time | 10 minutes |
@@ -110,7 +137,7 @@ Frozen after the development evaluation ([D-030](DECISIONS.md#d-030-settings-fro
 | One tool result shown to the model | About 1,500 tokens |
 | Runs at the same time | 1 |
 
-Repeating an identical call returns a notice instead of running again, and still counts as a step.
+Repeating an identical call returns a notice instead of running again, and still counts as a step. If the model's reply is cut off while it thinks, it is asked once more without thinking. If the agent finishes while flagged sentences or missing words could still be repaired, it is reminded once and then decides.
 
 Final verification has its own time allowance, so a run that uses all its time is still checked. Any sentence that can't be checked is shown as unsupported, never as supported.
 
@@ -120,6 +147,7 @@ Final verification has its own time allowance, so a run that uses all its time i
 |---|---|
 | `completed` | Draft with no open flags |
 | `completed_with_flags` | Draft with flagged sentences to resolve |
+| `incomplete` | The agent finished, but the draft doesn't have the requested length |
 | `insufficient_evidence` | What is missing, and no forced draft |
 | `limit_reached` | The latest draft, if any, with its flags and the limit that was hit |
 | `cancelled` | The run up to that point |
@@ -143,11 +171,11 @@ Code checks every sentence when the agent saves or revises it, and again makes s
 2. **Search again.** Code searches every source separately, so that a long source can't hide a short one that disagrees. It adds the cited passages and those beside each match, and drops any that only tell someone what to write ([D-029](DECISIONS.md#d-029-fixes-from-the-development-evaluation)).
 3. **Judge.** The model compares the sentence with the passages in writing, lists those that contradict or support it, copying the exact words, and then gives one verdict. Only "fully stated" can lead to support. It isn't told who wrote the sentence or what was cited.
 4. **Check the judge in code.** Copied words must really be in that passage, or the finding is dropped. A claim that the source only mentions and then takes back, such as "500 users. Not established.", doesn't count as support ([D-024](DECISIONS.md#d-024-a-claim-that-its-source-takes-back-isnt-support)).
-5. **Look again where it's doubtful.** If the judge finds no contradiction but says the sentence claims more than its support, the model compares the two twice more. Only if both answers find nothing but other wording does the sentence go on to the checks below. The same happens if the judge accepts a sentence that lacks a condition or caveat from the source ([D-022](DECISIONS.md#d-022-a-second-look-before-a-flag)).
+5. **Look again where it's doubtful.** If the judge finds no contradiction but says the sentence claims more than its support, the model compares the two twice more. Only if both answers find nothing but other wording does the sentence go on to the checks below. The same happens if the judge accepts a sentence that lacks a condition or caveat from the source ([D-022](DECISIONS.md#d-022-a-second-look-before-a-flag)). If it finds nothing about the sentence at all, it is asked again with only the cited passages and their neighbours, or without citations with a passage in nearly the same words, because it sometimes overlooks even the same words among many passages. The decision stays the judge's.
 6. **Surface conflicts.** Any contradiction flags the sentence, even when other passages support it.
-7. **Compare in code.** Every number and direct quotation must be in the supporting passages. In a first-person sentence, a figure from someone else's source counts only if that part of the sentence says who reports it ([D-029](DECISIONS.md#d-029-fixes-from-the-development-evaluation)). One end of a range such as "30–36" isn't enough, and a figure that the next passage says another report puts differently is conflicting ([D-026](DECISIONS.md#d-026-three-wording-rules-from-the-first-real-files)). A passage that gives another number for the same thing counts against the sentence. A sentence that loses a word of doubt, such as "may", or states what the source only supposes ("if the class had 8 pupils"), isn't supported. Nor is one that names a person whom the source only calls "I", adds a rate such as "per week", denies what the source leaves open, or says "alone" about something else ([D-027](DECISIONS.md#d-027-three-more-wording-rules-and-one-false-conflict-less)).
+7. **Compare in code.** Every number and direct quotation must be in the supporting passages. In a first-person sentence, a figure from someone else's source counts only if that part of the sentence says who reports it ([D-029](DECISIONS.md#d-029-fixes-from-the-development-evaluation)). One end of a range such as "30–36" isn't enough, and a figure that the next passage says another report puts differently is conflicting ([D-026](DECISIONS.md#d-026-three-wording-rules-from-the-first-real-files)). A passage that gives another number for the same thing counts against the sentence. A sentence that loses a word of doubt, such as "may", or states what the source only supposes ("if the class had 8 pupils"), isn't supported. Nor is one that names a person whom the source only calls "I", adds a rate such as "per week" or a time such as "last month", denies what the source leaves open, or says "alone" about something else ([D-027](DECISIONS.md#d-027-three-more-wording-rules-and-one-false-conflict-less)).
 8. **Look at the image.** If only notes about an image bear on a sentence, the model compares the sentence with the original image, without the notes ([D-028](DECISIONS.md#d-028-sentences-about-an-image-are-compared-with-the-image)). What can be seen is supported, what can't is unsupported, and a wrong count, colour or place is contradicted. Code refuses jobs, relationships, feelings and origins that aren't written in the image, whatever the model answers. Text in an image is judged as text. If the image can't be compared, the author is asked.
-9. **Apply the ownership rule.** A sentence with first-person wording needs support from a *mine* source, and an image never shows who "I" is. No label from a model can exempt it.
+9. **Apply the ownership rule.** A sentence with first-person wording needs support from a *mine* source, and an image never shows who "I" is: a detail that only a photo backs needs the author's confirmation. No label from a model can exempt it.
 10. **Ask follow-up questions** ([D-031](DECISIONS.md#d-031-short-follow-up-questions-before-a-sentence-is-accepted)). Each asks the model one thing, and none can clear a flag:
     - *Instruction:* does a quoted passage state something, or tell a writer what to say? In the second case the sentence is judged again without it.
     - *Other sources:* does another passage give another answer about the same thing? Code picks the passages, and the model compares them one at a time. Another period or occasion isn't a conflict: unless the sentence names the same occasion, the passage must still disagree once the model is told what it is about.
@@ -157,13 +185,13 @@ A sentence is left unchecked only if the agent and the judge both call it an opi
 
 Code can downgrade a "supported" result but never upgrade one. The agent and the judge use the same model, so they may share blind spots ([D-030](DECISIONS.md#d-030-settings-frozen-for-the-final-evaluation)). The code checks and the labelled evaluation exist to limit and measure that. A separate checker model isn't part of the MVP ([D-032](DECISIONS.md#d-032-second-checker-model-after-the-mvp-release-postponed)).
 
-The judge can answer the same question differently, even at temperature 0, depending on what the model processed before. Known weaknesses ([measured](../evals/verification/gate_b/RESULTS-3.md)): about one correct sentence in seven is still flagged, mostly for using other words than the source. The judge sometimes sees a contradiction in an unrelated figure. The second look can clear a sentence whose contradiction the judge missed. Search matches words, not meaning, so a conflict worded very differently can be missed. Sentences with several facts, and correct calculations such as "twice as long", can be flagged wrongly. The follow-up questions still miss about half of the sentences that lost their context, and can still take a different occasion for a conflict ([remediation](../evals/mvp/RESULTS-REMEDIATION.md#why-the-rest-still-fails)).
+The judge can answer the same question differently, even at temperature 0, depending on what the model processed before. Known weaknesses ([measured](../evals/verification/gate_b/RESULTS-3.md)): about one correct sentence in seven is still flagged, mostly for using other words than the source. The judge sometimes sees a contradiction in an unrelated figure. The second look can clear a sentence whose contradiction the judge missed. Search matches words, not meaning, so a conflict worded very differently can be missed. Sentences with several facts, and correct calculations such as "twice as long", can be flagged wrongly. The follow-up questions still miss about half of the sentences that lost their context, and can still take a different occasion for a conflict ([remediation](../evals/mvp/RESULTS-REMEDIATION.md#why-the-rest-still-fails)). **The judge also accepts embellishments**, such as a feeling or a general claim that no source states, and the writer's freer wording makes these more likely ([results](TECH_STACK.md#writing-and-recovery-after-the-final-evaluation)).
 
 ### Revision
 
 The agent sees each flagged sentence with its reason and the passages behind it. It decides whether to search further, revise, remove or leave the sentence for the author. Code makes sure that a revision can't talk its way past a check:
 
-- New text is checked from scratch, and also against the passages that contradicted the old wording.
+- New text, also from a repair, is checked from scratch, and also against the passages that contradicted the old wording.
 - Findings about a text last for the whole run. Citing other passages can't clear a contradiction, and a passage that didn't support the text can't start to. Only evidence not judged before can help.
 - Calling a claim an opinion doesn't avoid its check.
 - A revision that would replace a passing sentence with a flagged one isn't applied.
@@ -183,7 +211,7 @@ A rejected sentence stays unresolved until it is edited or removed. A decision c
 
 ### Length and readiness
 
-Each run has optional minimum and maximum word counts, set when it starts. The default belongs to the output format, in configuration. The agent is told the limits and sees the word count after each save. Nothing is cut or padded by code.
+Each run has optional minimum and maximum word counts, set when it starts. The default belongs to the output format, in configuration. The agent is told the limits and sees the word count after each save. Code never cuts or pads a draft. One that misses its length ends as `incomplete`, never as finished.
 
 A draft is *ready* when every sentence is checked and settled and the length fits. This is worked out from the current text each time it is read. It says nothing about whether the agent met the objective; the stop reason does.
 
@@ -207,12 +235,14 @@ The stated reason is text the model writes. It helps with debugging but doesn't 
 | `evidence` | Source, text, kind, location. The ID, such as `S2-14`, is the source and the passage's position, and never changes |
 | `run` | Objective, sources, limits, word limits, model settings, stop reason |
 | `step` | Run, order, action, arguments, stated reason, result, time, tokens, error |
-| `sentence` | Run, order, text, type, cited evidence |
+| `sentence` | Run, order, text, type, whether it starts a paragraph, cited evidence |
 | `revision` | Run, who made the change, old and new text, old status, new check, whether it was applied |
 | `author_decision` | Run, sentence, exact text, decision, check status at the time, when, whether it still applies |
 | `verification` | Exact text checked, status, reasons, supporting and conflicting quotes |
 
 Original files are kept next to the database under generated names, in `data/`, which Git ignores. Adding the same file again returns the existing source.
+
+`starts_paragraph` was added after the final evaluation. A database from before gets the empty column when the app opens it; its version number stays the same and nothing else changes. Earlier code ignores the column, but can't read a run that ended as `incomplete`.
 
 ## API
 
@@ -259,7 +289,7 @@ Ingestion and agent runs use one background thread, one job at a time, with prog
 ```text
 backend/
   src/groundwork/
-    agent/  prompts/  api.py  service.py  db.py  ingest.py  media.py  evidence.py  verify.py  followup.py  textcheck.py  llm.py  config.py
+    agent/  prompts/  api.py  service.py  db.py  ingest.py  media.py  evidence.py  writer.py  verify.py  followup.py  textcheck.py  llm.py  config.py
   tests/
 frontend/         src/  e2e/
 evals/            gate_a/  verification/  mvp/  reports/

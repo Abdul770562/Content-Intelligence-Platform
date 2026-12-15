@@ -20,7 +20,7 @@ Individuals who publish under their own name and have source material: notes, do
 
 1. **Add sources** and mark each one *mine* or *someone else's*.
 2. **State an objective**, such as "why our migration took twice as long".
-3. **Watch the agent work.** It searches the sources, judges whether it has enough evidence, drafts, verifies and revises. Every step is visible, and the run can be cancelled.
+3. **Watch the agent work.** It searches the sources, judges whether it has enough evidence, has a draft written, gets every sentence checked, and repairs or revises. Every step is visible, and the run can be cancelled.
 4. **Review the result.** Click a sentence to open the page, image or moment behind it.
 5. **Fix flagged sentences:** edit, confirm as true, or delete. Edited sentences are checked again.
 6. **Copy the content.** Unresolved flags trigger a warning first.
@@ -66,7 +66,7 @@ Each sentence is checked, because sentences are what the author reads and edits.
 | Status | Meaning |
 |---|---|
 | Supported | Evidence found and shown |
-| Needs confirmation | Personal claim without support from a *mine* source, or something only an image shows that couldn't be compared with the image |
+| Needs confirmation | Personal claim without support from a *mine* source, or something only an image shows: a detail in an "I" or "we" sentence, or one that couldn't be compared with the image |
 | Unsupported | No sufficient evidence found |
 | Contradicted | Evidence says otherwise |
 | Conflicting | Some evidence supports it and some says otherwise |
@@ -83,12 +83,12 @@ Each sentence is checked, because sentences are what the author reads and edits.
 |---|---|---|
 | M1 | Text and documents: pasted text, `.txt`, `.md`, PDF, DOCX | Evidence opens at the right passage, PDF page or DOCX paragraph |
 | M2 | Audio | Evidence plays from the right moment |
-| M3 | Images | Visible text and a description become separate evidence; the image is shown |
+| M3 | Images | Visible text and a description become separate evidence; the image is shown, and the writer sees it |
 | M4 | Evidence traceability | Every supported sentence links to its exact source location |
 | M5 | Autonomous agent | Checks A1 to A4 pass on recorded runs |
 | M6 | Limits and permissions | Check A5 passes; attempts to exceed a limit or permission are refused in tests |
 | M7 | Observable runs | Each action, tool call, piece of evidence and verification result can be inspected during and after a run |
-| M8 | Grounded LinkedIn post | Each factual sentence names its evidence; length is checked in code |
+| M8 | Grounded LinkedIn post | Each factual sentence names its evidence; length is checked in code, and a draft of the wrong length isn't called finished |
 | M9 | Claim verification | Every sentence has a status and a reason |
 | M10 | First-person protection | Unsupported "I" and "we" claims are flagged |
 | M11 | Review screen | Edit, confirm, delete, recheck and copy all work |

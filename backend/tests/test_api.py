@@ -34,7 +34,8 @@ def add_sources(client):
 
 
 def new_run(client, sources=("S1", "S2")):
-    response = client.post("/runs", json={"objective": "Go", "source_ids": list(sources)})
+    body = {"objective": "Go", "source_ids": list(sources), "word_limits": {}}
+    response = client.post("/runs", json=body)
     assert response.status_code == 202
     return response.json()["id"]
 

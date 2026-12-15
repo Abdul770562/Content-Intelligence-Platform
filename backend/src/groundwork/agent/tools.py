@@ -3,6 +3,7 @@
 import json
 import re
 from collections.abc import Callable, Collection, Sequence
+from contextlib import suppress
 from typing import Annotated, Any, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
@@ -11,10 +12,30 @@ from groundwork.agent.records import Revision, Sentence, SentenceCheck, check_le
 from groundwork.config import Limits, WordLimits
 from groundwork.evidence import EvidenceStore
 from groundwork.ingest import sentences
-from groundwork.llm import inline_refs
+from groundwork.llm import ModelError, inline_refs
 from groundwork.sources import EvidenceUnit
-from groundwork.textcheck import is_instruction, normalise
+from groundwork.textcheck import (
+    adds_nothing,
+    copies,
+    is_first_person,
+    is_instruction,
+    mentions_picture,
+    named_things,
+    normalise,
+    numbers,
+    repeats,
+    tells_the_story,
+)
 from groundwork.verify import Verifier
+from groundwork.writer import Writer, gather
+
+WRITER_SECONDS = 120
+SHORT = 80  # words. Below this, the author asked for a sentence or two
+_DESCRIBES = (
+    "It describes a photo, which readers can see for themselves. Say instead, without mentioning "
+    "any photo, something from the author's own passages that the post doesn't say yet, or leave "
+    "the text empty."
+)
 
 # Added to passages that a model read from an image or a recording.
 _NOTES = {
@@ -98,13 +119,51 @@ class SaveDraft(_Args):
     sentences: list[DraftSentence] = Field(min_length=1, max_length=25)
 
 
+class WriteDraft(_Args):
+    """Have the post written from the passages you choose, replacing any earlier draft. You decide
+    what it is about and what it rests on; a writer composes the text, and every sentence is
+    checked. Read all sources that belong to the objective first."""
+
+    idea: str = Field(
+        min_length=1,
+        max_length=2_000,
+        description="The one point of the post, and how the facts from the different sources "
+        "belong together to make it",
+    )
+    evidence_ids: list[str] = Field(
+        min_length=1,
+        max_length=40,
+        description="Every passage that the post needs, e.g. S1-3: what it was, where and with "
+        "what it was done, what happened, what it taught. Of an image only what matters here",
+    )
+    words: int = Field(
+        ge=20,
+        le=1_000,
+        description="Length that the material deserves, inside the author's limits. A post that "
+        "tells a story and reflects on it has usually 120 to 250 words",
+    )
+    notes: str = Field(
+        default="",
+        max_length=2_000,
+        description="What else the writer must know: wishes of the author, what sources disagree "
+        "about, what to do differently than in the last draft",
+    )
+
+
+class RepairDraft(_Args):
+    """Have all flagged sentences of the draft rewritten at once, using what the checker said. If
+    the draft is shorter than the author asked for, sentences are added too."""
+
+    notes: str = Field(default="", max_length=2_000, description="Anything the writer must know")
+
+
 class ReviseSentence(_Args):
     """Replace or remove one sentence of the saved draft. The new text is checked again."""
 
     number: int = Field(ge=1, description="The sentence's number in the draft")
     action: Literal["replace", "remove"]
     text: SentenceText | None = Field(
-        default=None, max_length=400, description="The complete new sentence"
+        default=None, max_length=1_200, description="The complete new sentence"
     )
     kind: Literal["fact", "experience", "opinion", "other"] | None = None
     evidence_ids: list[str] | None = Field(
@@ -138,8 +197,13 @@ class Toolbox:
         verifier: Verifier | None = None,
         time_left: Callable[[], float] = lambda: 90,
         word_limits: WordLimits | None = None,
+        writer: Writer | None = None,
+        objective: str = "",
     ):
         self._store = store
+        self._writer = writer
+        self._objective = objective
+        self._chosen: list[str] = []  # the passages that the agent picked for the draft
         self._limits = limits
         self.retrieved: dict[str, EvidenceUnit] = {}
         self._verifier = verifier
@@ -149,16 +213,29 @@ class Toolbox:
         self._checks: dict[int, SentenceCheck | None] = {}
         self._attempts: dict[int, int] = {}
         self._claims: set[str] = set()
+        # New text -> passages that contradicted the old one, which must be compared with it too.
+        self._disputed: dict[str, list[str]] = {}
         self.revision: Revision | None = None  # what the last call changed
+        self.repaired: list[Revision] = []  # the same, if it changed several sentences
+        self._warned = False
         self.finished: Finish | None = None
         self.searches = 0
         self.draft_saves = 0
         self.revisions = 0
+        self.repairs = 0
         self._tools: dict[str, tuple[type[_Args], Callable[[Any], dict[str, Any]]]] = {
             "list_sources": (ListSources, self._list_sources),
             "search_evidence": (SearchEvidence, self._search_evidence),
             "read_source": (ReadSource, self._read_source),
-            "save_draft": (SaveDraft, self._save_draft),
+            # Without a writer, the agent writes the sentences itself.
+            **(
+                {
+                    "write_draft": (WriteDraft, self._write_draft),
+                    "repair_draft": (RepairDraft, self._repair_draft),
+                }
+                if writer
+                else {"save_draft": (SaveDraft, self._save_draft)}
+            ),
             "revise_sentence": (ReviseSentence, self._revise_sentence),
             "finish": (Finish, self._finish),
         }
@@ -172,6 +249,15 @@ class Toolbox:
         return list(self._tools)
 
     def definitions(self) -> list[dict[str, Any]]:
+        """The tools that can do something now. One that is used up only invites a loop."""
+        limits, draft = self._limits, self._sentences
+        usable = {
+            "search_evidence": self.searches < limits.max_searches,
+            "save_draft": self.draft_saves < limits.max_draft_saves,
+            "write_draft": self.draft_saves < limits.max_draft_saves and self.retrieved,
+            "repair_draft": self._can_repair() and (self._flagged() or self._missing_words()),
+            "revise_sentence": draft and self.revisions < limits.max_revisions,
+        }
         return [
             {
                 "type": "function",
@@ -182,14 +268,25 @@ class Toolbox:
                 },
             }
             for name, (args, _) in self._tools.items()
+            if usable.get(name, True)
         ]
+
+    def _can_repair(self) -> bool:
+        return bool(self._writer and self._sentences and self.repairs < self._limits.max_repairs)
+
+    def _flagged(self) -> list[int]:
+        return [n for n, check in self._checks.items() if check and check.flagged]
+
+    def _missing_words(self) -> int:
+        length = check_length((s.text for s in self._sentences.values()), self._word_limits)
+        return (length.min_words or 0) - length.words if length.status == "too_short" else 0
 
     def parse(self, name: str, arguments: Any) -> _Args:
         """Raises KeyError for an unknown tool and ValidationError for bad arguments."""
         return self._tools[name][0].model_validate(arguments)
 
     def run(self, name: str, args: _Args) -> dict[str, Any]:
-        self.revision = None
+        self.revision, self.repaired = None, []
         return self._tools[name][1](args)
 
     def _list_sources(self, _: ListSources) -> dict[str, Any]:
@@ -247,6 +344,262 @@ class Toolbox:
         self._attempts = {}
         return self._draft_result()
 
+    def _write_draft(self, args: WriteDraft) -> dict[str, Any]:
+        if self.draft_saves >= self._limits.max_draft_saves:
+            raise LimitUsedUp("No more drafts can be written. Repair, revise or finish.")
+        if unknown := sorted(set(args.evidence_ids) - self.retrieved.keys()):
+            raise Refused(f"Not retrieved in this run: {', '.join(unknown)}. Read them first.")
+        words = args.words
+        if low := self._word_limits.min_words:
+            words = max(words, round(low * 1.1))
+        if high := self._word_limits.max_words:
+            words = min(words, round(high * 0.9))
+        written = self._writer.write(
+            self._objective,
+            args.idea,
+            args.notes,
+            # With longer posts the writer stays under what it is told.
+            words if words < SHORT else round(words * 1.15),
+            gather(self._store, self.retrieved.values(), args.evidence_ids),
+            min(self._time_left(), WRITER_SECONDS),
+        )
+        if not written:
+            raise Refused("The writer gave no text. Choose other passages or another idea.")
+        self.draft_saves += 1
+        self._chosen = args.evidence_ids
+        self._replace_all([[s] for s in written])
+        self._polish()
+        # Even so, a draft often has half of the length that the agent planned.
+        have = check_length((s.text for s in self._sentences.values()), WordLimits()).words
+        if words >= SHORT and have < 0.8 * words:
+            with suppress(ModelError):  # the draft is usable as it is
+                self._extend(words - have)
+        return self._draft_result()
+
+    def _polish(self) -> None:
+        """Ask once for new wording where the draft repeats its source word for word or describes
+        a photo instead of telling the story.
+
+        A new wording is only taken if it passes the check. Otherwise a copied sentence stays, and
+        a description goes.
+        """
+        units = self.retrieved.values()
+        copied = {
+            n: "It is copied from a passage. Say the same in fresh words that lead on from the "
+            "sentence before it. Add nothing."
+            for n, s in self._sentences.items()
+            if not self._is_flagged(n) and any(copies(s.text, u.text) for u in units)
+        }
+        if len(copied) < 2:  # one plain sentence does no harm
+            copied = {}
+        copied |= {n: _DESCRIBES for n in self._photo_descriptions()}
+        if not copied:
+            return
+        try:
+            fixes = self._writer.repair(
+                self._objective,
+                "",
+                self._sentences,
+                copied,
+                gather(self._store, units, self._chosen, looks=False),
+                min(self._time_left(), WRITER_SECONDS),
+            )
+        except ModelError:
+            return  # the draft is usable as it is
+        for number, problem in copied.items():
+            old, old_check = self._sentences[number], self._checks[number]
+            new = self._reworded(number, problem, fixes.get(number, []))
+            if new:
+                self._sentences[number], self._checks[number] = new
+            elif problem == _DESCRIBES:
+                self._remove(number)
+            else:
+                continue
+            self.repaired.append(
+                Revision(
+                    sentence_number=number,
+                    old_text=old.text,
+                    new_text=new[0].text if new else None,
+                    old_status=old_check and old_check.status,
+                    check=new[1] if new else None,
+                )
+            )
+        self._check_all()
+
+    def _reworded(
+        self, number: int, problem: str, texts: list[Sentence]
+    ) -> tuple[Sentence, SentenceCheck | None] | None:
+        """The new wording with its check, or None if it isn't better than the old one."""
+        if len(texts) != 1:
+            return None
+        old, new = self._sentences[number], texts[0]
+        if problem == _DESCRIBES:
+            worse = mentions_picture(new.text)
+        else:
+            new.kind = old.kind
+            worse = bool(_details(old.text) - _details(new.text))
+        others = [s.text for n, s in self._sentences.items() if n != number]
+        if (
+            worse
+            or any(copies(new.text, u.text) for u in self.retrieved.values())
+            or any(repeats(new.text, other) for other in others)
+        ):
+            return None
+        new.starts_paragraph = old.starts_paragraph
+        check = self._verify(new, self._before(number))
+        if self._verifier and (check is None or check.flagged):
+            return None
+        return new, check
+
+    def _photo_descriptions(self) -> list[int]:
+        """Sentences that only describe a photo, in a draft that also has something to tell.
+
+        What is written in a photo counts as text.
+        """
+        chosen = [self._store.sources[self.retrieved[i].source_id] for i in self._chosen]
+        photos = {
+            s.id
+            for s in chosen
+            if s.kind == "image" and s.details.get("image_kind", "photo") == "photo"
+        }
+        if not photos or all(s.kind == "image" for s in chosen):
+            return []
+        found = []
+        for number, sentence in self._sentences.items():
+            check = self._checks[number]
+            backing = [self._store.units[q.evidence_id] for q in check.supporting] if check else []
+            only_seen = all(u.source_id in photos for u in backing) and any(
+                u.kind == "ai_description" for u in backing
+            )
+            if only_seen or mentions_picture(sentence.text):
+                found.append(number)
+        return found if len(found) < len(self._sentences) else []
+
+    def _remove(self, number: int) -> None:
+        later = [s for n, s in self._sentences.items() if n > number]
+        if self._sentences[number].starts_paragraph and later:
+            later[0].starts_paragraph = True
+        del self._sentences[number], self._checks[number]
+
+    def _is_flagged(self, number: int) -> bool:
+        check = self._checks[number]
+        return check is None or check.flagged
+
+    def _repair_draft(self, args: RepairDraft) -> dict[str, Any]:
+        if not self._sentences:
+            raise Refused("There is no draft yet.")
+        if not self._can_repair():
+            raise LimitUsedUp("No repairs left. Revise single sentences or finish.")
+        flagged = self._flagged()
+        if not flagged and not self._missing_words():
+            raise Refused("No sentence is flagged and the length is right. Finish.")
+        self.repairs += 1
+        if flagged:
+            self._rewrite(flagged, args.notes)
+        if missing := self._missing_words():
+            self._extend(missing)
+        return self._draft_result()
+
+    def _rewrite(self, flagged: list[int], notes: str) -> None:
+        """Replace flagged sentences. Those that passed stay exactly as they are."""
+        old, checks = dict(self._sentences), dict(self._checks)
+        fixes = self._writer.repair(
+            self._objective,
+            notes,
+            old,
+            {n: _problem(checks[n]) for n in flagged},
+            gather(self._store, self.retrieved.values(), self._chosen, looks=False),
+            min(self._time_left(), WRITER_SECONDS),
+        )
+        rows = []
+        starts = False  # what replaces or follows the first sentence starts the paragraph
+        for number, sentence in old.items():
+            starts = starts or sentence.starts_paragraph
+            new = fixes.get(number) if number in flagged else None
+            if new is None:
+                rows.append([sentence])
+                sentence.starts_paragraph, starts = starts, False
+                continue
+            for s in new:
+                # Calling the same claim a thought is not a way around its check.
+                if repeats(s.text, sentence.text) and sentence.kind in ("fact", "experience"):
+                    s.kind = sentence.kind
+                self._dispute(s.text, checks[number])
+            staying = [s for n, s in old.items() if n not in flagged]
+            rows.append([s for s in new if not _is_told(s, staying)])
+            if rows[-1]:
+                rows[-1][0].starts_paragraph, starts = starts, False
+        places = self._replace_all(rows)
+        for number, kept in zip(old, places, strict=True):
+            texts = [self._sentences[n].text for n in kept]
+            if number not in flagged or texts == [old[number].text]:
+                continue
+            found = [c for n in kept if (c := self._checks[n])]
+            self.repaired.append(
+                Revision(
+                    sentence_number=number,
+                    old_text=old[number].text,
+                    new_text=" ".join(texts) or None,
+                    old_status=checks[number].status,
+                    check=next((c for c in found if c.flagged), found[0] if found else None),
+                )
+            )
+
+    def _extend(self, missing: int) -> None:
+        """Add sentences until the draft is long enough. Only those that pass are added."""
+        additions = self._writer.extend(
+            self._objective,
+            self._sentences,
+            missing + 10,
+            gather(self._store, self.retrieved.values(), self._chosen, looks=False),
+            min(self._time_left(), WRITER_SECONDS),
+        )
+        rows = {n: [s] for n, s in self._sentences.items()}
+        added = []
+        for after, sentence in additions:
+            after = after if after in rows else max(rows)
+            texts = [(n, s.text) for n, row in rows.items() for s in row]
+            if _is_told(sentence, [s for row in rows.values() for s in row]):
+                continue
+            if normalise(sentence.text) in self._claims:
+                sentence.kind = "fact"
+            check = self._verify(sentence, [text for n, text in texts if n <= after])
+            if self._verifier and (check is None or check.flagged):
+                continue
+            rows[after].append(sentence)
+            added.append(sentence)
+        if not added:
+            return
+        self._replace_all(list(rows.values()))
+        self.repaired += [
+            Revision(sentence_number=n, old_text=None, new_text=s.text, check=self._checks[n])
+            for n, s in self._sentences.items()
+            if any(s is new for new in added)
+        ]
+
+    def _replace_all(self, rows: list[list[Sentence]]) -> list[list[int]]:
+        """Make these the draft, number it again and check it. Returns the numbers of each row.
+
+        A sentence that repeats an earlier one is left out, and the next one starts its paragraph.
+        """
+        self._sentences, self._checks, self._attempts = {}, {}, {}
+        places = []
+        starts = False
+        for row in rows:
+            numbers = []
+            for s in row:
+                starts = starts or s.starts_paragraph
+                if any(repeats(s.text, known.text) for known in self._sentences.values()):
+                    continue
+                if normalise(s.text) in self._claims:
+                    s.kind = "fact"
+                s.starts_paragraph, starts = starts or not self._sentences, False
+                numbers.append(len(self._sentences) + 1)
+                self._sentences[numbers[-1]] = s
+            places.append(numbers)
+        self._check_all()
+        return places
+
     def _revise_sentence(self, args: ReviseSentence) -> dict[str, Any]:
         number = args.number
         if self.revisions >= self._limits.max_revisions:
@@ -262,11 +615,13 @@ class Toolbox:
             old_status=old_check and old_check.status,
         )
         if args.action == "remove":
-            del self._sentences[number], self._checks[number]
+            self._remove(number)
             self.revisions += 1
             self._check_all()
             return self._draft_result()
 
+        if self._writer and args.text and len(sentences(args.text)) > 1:
+            return self._replace_by_several(number, old, args)
         try:
             new = self._replacement(old, args)
         except (Refused, LimitUsedUp):
@@ -289,24 +644,71 @@ class Toolbox:
         self._check_all()
         return self._draft_result()
 
-    def _replacement(self, old: Sentence, args: ReviseSentence) -> Sentence:
-        if self._attempts.get(args.number, 0) >= self._limits.max_revisions_per_sentence:
+    def _replace_by_several(
+        self, number: int, old: Sentence, args: ReviseSentence
+    ) -> dict[str, Any]:
+        """The agent often adds a sentence this way. Each one is checked like any other."""
+        revision, self.revision = self.revision, None
+        self._require_attempts(number)
+        ids = old.evidence_ids if args.evidence_ids is None else args.evidence_ids
+        known = " ".join(u.text for u in self.retrieved.values())
+        others = [s for n, s in self._sentences.items() if n != number]
+        new = []
+        for text in sentences(args.text):
+            thought = not repeats(text, old.text) and not tells_the_story(text, known)
+            kind = "opinion" if thought and not is_first_person(text) else "fact"
+            sentence = Sentence(text=text, kind=kind, evidence_ids=ids)
+            if _is_told(sentence, others):
+                continue
+            new.append(sentence)
+            self._dispute(text, self._checks[number])
+            self._require_valid(new[-1])
+        if not new or [s.text for s in new] == [old.text]:
+            raise Refused("Nothing new was added: the draft already says this.")
+        before = self._before(number)
+        checks = [self._verify(s, [*before, *(e.text for e in new[:i])]) for i, s in enumerate(new)]
+        bad = next((c for c in checks if c is None or c.flagged), checks[0])
+        self.revisions += 1
+        self._attempts[number] = self._attempts.get(number, 0) + 1
+        revision.new_text, revision.check = args.text, bad
+        self.revision = revision
+        if not self._is_flagged(number) and (bad is None or bad.flagged):
+            revision.applied = False
+            why = " ".join(bad.reasons) if bad else "It couldn't be checked."
+            return self._draft_result(f"Not applied, because the old text passed. {why}")
+        new[0].starts_paragraph = old.starts_paragraph
+        self._replace_all([new if n == number else [s] for n, s in self._sentences.items()])
+        return self._draft_result("The sentences have new numbers.")
+
+    def _require_attempts(self, number: int) -> None:
+        if self._attempts.get(number, 0) >= self._limits.max_revisions_per_sentence:
             raise LimitUsedUp(
-                f"Sentence {args.number} has no revisions left. Remove it or leave it flagged."
+                f"Sentence {number} can't be revised again. Leave it as it is, or remove it "
+                "if it is flagged and the draft stays long enough without it."
             )
+
+    def _replacement(self, old: Sentence, args: ReviseSentence) -> Sentence:
+        self._require_attempts(args.number)
         if not args.text:
             raise Refused("Give the new text, or use the action remove.")
         if len(sentences(args.text)) > 1:
-            raise Refused("Give one sentence. To add sentences, save the whole draft again.")
+            raise Refused("Give one sentence, the one that replaces the old one.")
         new = Sentence(
             text=args.text,
             kind=args.kind or old.kind,
             evidence_ids=old.evidence_ids if args.evidence_ids is None else args.evidence_ids,
+            starts_paragraph=old.starts_paragraph,
         )
         if new.text == old.text and new.evidence_ids == old.evidence_ids:
-            raise Refused("The text and its evidence are unchanged.")
+            raise Refused(
+                "The text and its evidence are unchanged, so the result would be too. Change what "
+                "the checker named, leave the sentence for the author, or go on."
+            )
         if old.kind in ("fact", "experience") and new.kind in ("opinion", "other"):
             new.kind = old.kind
+        known = " ".join(u.text for u in self.retrieved.values())
+        if self._writer and new.kind == "opinion" and tells_the_story(new.text, known):
+            new.kind = "fact"
         self._require_valid(new)
         return new
 
@@ -320,8 +722,12 @@ class Toolbox:
                 "Describe the source in words, and put IDs only in evidence_ids. "
                 "Nothing was saved."
             )
-        if s.kind in ("fact", "experience") and not s.evidence_ids:
+        if s.kind in ("fact", "experience") and not s.evidence_ids and not self._writer:
             raise Refused(f"This {s.kind} has no evidence: {s.text!r}. Nothing was saved.")
+
+    def _dispute(self, text: str, old: SentenceCheck | None) -> None:
+        if old and old.conflicting:
+            self._disputed[normalise(text)] = [q.evidence_id for q in old.conflicting]
 
     def _before(self, number: int) -> list[str]:
         return [s.text for n, s in self._sentences.items() if n < number]
@@ -338,6 +744,7 @@ class Toolbox:
             self._claims.add(normalise(sentence.text))
         if not self._verifier:
             return None
+        against = against or self._disputed.get(normalise(sentence.text), ())
         return self._verifier.check(sentence, self.retrieved, self._time_left(), against, before)
 
     def _draft_result(self, note: str = "") -> dict[str, Any]:
@@ -362,15 +769,21 @@ class Toolbox:
         units = [self._store.units[i] for i in dict.fromkeys(evidence)]
         result: dict[str, Any] = {"draft": entries, "passages": self._show(units)[0]}
         if flagged:
-            result["flagged"] = (
-                f"Sentence {', '.join(flagged)}. For each, decide: look for more evidence, revise "
-                "it to say only what passages support, remove it, or leave it for the author."
+            result["flagged"] = f"Sentence {', '.join(flagged)}. " + (
+                "repair_draft rewrites them all at once. You can also look for more evidence "
+                "first, revise one yourself, remove it if the post is as good without it, or "
+                "leave it for the author."
+                if self._can_repair()
+                else "For each, decide: look for more evidence, revise it to say only what "
+                "passages support, remove it, or leave it for the author."
             )
         elif self._sentences and all(self._checks.values()):
             result["flagged"] = "None. Finish if the draft meets the objective."
         if self._word_limits != WordLimits():
             length = check_length((s.text for s in self._sentences.values()), self._word_limits)
             result["length"] = length.model_dump(exclude_none=True)
+            if length.status == "too_short" and self._can_repair():
+                result["length"]["note"] = "repair_draft adds sentences."
         if note:
             result["note"] = note
         result["revisions_left"] = self._limits.max_revisions - self.revisions
@@ -381,8 +794,25 @@ class Toolbox:
             raise Refused("No draft has been saved.")
         if args.outcome == "insufficient_evidence" and not args.open_issues:
             raise Refused("Say what is missing in open_issues.")
+        if self.draft and not self._warned and (left := self._left_to_do()):
+            self._warned = True
+            raise Refused(
+                f"Not finished: {left}. repair_draft can still work on this. If you decide to "
+                "leave it to the author, call finish again."
+            )
         self.finished = args
         return {"finished": args.outcome}
+
+    def _left_to_do(self) -> str:
+        """What the draft still needs, as long as something can be done about it."""
+        if not self._can_repair():
+            return ""
+        left = []
+        if flagged := self._flagged():
+            left.append(f"the checker flagged sentence {', '.join(map(str, flagged))}")
+        if missing := self._missing_words():
+            left.append(f"the draft is {missing} words too short")
+        return " and ".join(left)
 
     def _require_source(self, source_id: str) -> None:
         if source_id not in self._store.sources:
@@ -408,3 +838,20 @@ class Toolbox:
             shown.append(entry)
             self.retrieved[unit.id] = unit
         return shown, len(shown)
+
+
+def _is_told(new: Sentence, draft: list[Sentence]) -> bool:
+    """True if the draft already says this. A thought that shares the words doesn't tell a fact."""
+    thoughts = ("opinion", "other")
+    if new.kind not in thoughts:
+        draft = [s for s in draft if s.kind not in thoughts]
+    return adds_nothing(new.text, [s.text for s in draft])
+
+
+def _details(text: str) -> set[str]:
+    return {*named_things(text), *numbers(text)}
+
+
+def _problem(check: SentenceCheck) -> str:
+    quotes = [f'"{q.quote}"' for q in check.conflicting]
+    return " ".join([*check.reasons, *(["The sources say:", *quotes] if quotes else [])])

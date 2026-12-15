@@ -47,6 +47,7 @@ class Limits(BaseModel):
     max_steps: int = Field(default=20, ge=1)
     max_searches: int = Field(default=8, ge=0)
     max_draft_saves: int = Field(default=4, ge=1)
+    max_repairs: int = Field(default=3, ge=0)
     max_revisions: int = Field(default=6, ge=0)
     max_revisions_per_sentence: int = Field(default=2, ge=0)
     max_invalid_in_a_row: int = Field(default=3, ge=1)

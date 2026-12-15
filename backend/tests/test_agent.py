@@ -176,7 +176,7 @@ def test_unknown_tool_and_bad_arguments(store):
 
 
 def test_only_these_tools_exist(store):
-    names = [d["function"]["name"] for d in Toolbox(store, Limits()).definitions()]
+    names = Toolbox(store, Limits()).names
     assert names == [
         "list_sources",
         "search_evidence",

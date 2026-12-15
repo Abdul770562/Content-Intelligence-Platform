@@ -49,9 +49,12 @@ function describe({ tool, status, arguments: sent, result, evidence_ids }: Step)
       return `Searched for “${args.query}” and found ${plural(evidence_ids.length, "passage")}`;
     case "read_source":
       return `Read ${plural(evidence_ids.length, "passage")} of a source`;
-    case "save_draft": {
+    case "save_draft":
+    case "write_draft":
+    case "repair_draft": {
       const draft = Array.isArray(result.draft) ? (result.draft as { status: string }[]) : [];
-      return `Saved a draft of ${plural(draft.length, "sentence")}${flags(draft)}`;
+      const verb = { save_draft: "Saved", write_draft: "Wrote", repair_draft: "Repaired" }[tool];
+      return `${verb} a draft of ${plural(draft.length, "sentence")}${flags(draft)}`;
     }
     case "revise_sentence": {
       const verb = args.action === "replace" ? "Reworded" : "Removed";

@@ -103,7 +103,12 @@ export function DraftReview({
           {sentences.map((s) => {
             const view = viewOf(s);
             return (
-              <li key={s.id} className={`sentence ${view.key}${selected === s.id ? " open" : ""}`}>
+              <li
+                key={s.id}
+                className={`sentence ${view.key}${selected === s.id ? " open" : ""}${
+                  s.starts_paragraph ? " paragraph" : ""
+                }`}
+              >
                 {editing === s.id ? (
                   <Editor
                     start={s.text}
@@ -220,7 +225,9 @@ function Readiness({
   const { length, problems, ready, sentences } = draft;
   const [asking, setAsking] = useState(false);
   const [copied, setCopied] = useState("");
-  const text = sentences.map((s) => s.text).join(" ");
+  const text = sentences
+    .map((s, i) => (i === 0 ? "" : s.starts_paragraph ? "\n\n" : " ") + s.text)
+    .join("");
   useEffect(() => {
     setAsking(false);
     setCopied("");

@@ -34,6 +34,7 @@ Don't rewrite an accepted decision; add a new one that replaces it. Library comp
 | D-024 | A claim that its source takes back isn't support | Accepted |
 | D-025 to D-031 | Images and recordings, checking rules, frozen settings and follow-up questions | In use; D-031 ended the freeze of D-030 |
 | D-032 | Second checker model after the MVP; release postponed | Accepted |
+| D-033 | Writing gets its own model call | In use; the owner's manual tests are pending |
 
 ## Accepted on 2026-12-13
 
@@ -211,6 +212,13 @@ Don't rewrite an accepted decision; add a new one that replaces it. Library comp
 **Alternatives:** Another remediation round with a new test set; adding a second model now; releasing with the limits stated.
 **Why:** The remaining misses are mostly a limit of the model, so more rules and prompts promise little. A second model needs a download, graphics memory beside Qwen and its own evaluation.
 **Trade-off:** Writer and checker keep their shared blind spots. The release blocker stays open, and lost context is still missed in about half of the test statements.
+
+### D-033: Writing gets its own model call
+
+**Decision:** The agent decides what a post is about, which passages it rests on and how long it is. A separate call to the same model composes the text with only that material and the pictures in its context, and can repair all flagged sentences at once. The checker stays separate. Also: code rewords copied sentences and photo descriptions, image notes are fewer and say what kind of image it is, used-up tools aren't offered, and a draft of the wrong length is `incomplete`. Ends the rest of D-030's freeze.
+**Alternatives:** Better instructions for the old `save_draft` tool, where the model composed inside a tool call; a writer without evidence IDs, which had twice as many flagged sentences and copied as much after repairs; letting the model find its own inventions, which failed; a second agent or another model, which the owner ruled out.
+**Why:** In the owner's browser tests, drafts were short, copied their sources and lost details, and two runs looped on limits. Asked directly, the same model wrote full posts from the same sources, but with inventions.
+**Trade-off:** Runs take longer. The writer can still invent, and the checker, which is the same model, sometimes accepts it. More wording of its own also means more wording that can drift from the source. Nobody but the AI assistant has judged the quality, on five known cases. Results, including a Gate A round that missed two criteria: [TECH_STACK.md](TECH_STACK.md#writing-and-recovery-after-the-final-evaluation).
 
 ## Unresolved
 

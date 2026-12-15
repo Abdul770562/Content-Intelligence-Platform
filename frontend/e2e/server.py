@@ -20,6 +20,7 @@ from groundwork.db import Database
 from groundwork.llm import ModelError, ModelReply, ToolCall
 from groundwork.media import MediaReader, Word
 from groundwork.verify import Finding, Judgement, Look
+from groundwork.writer import Additions, Fixes, Post, Writer
 
 
 def call(name, **arguments):
@@ -28,17 +29,21 @@ def call(name, **arguments):
     )
 
 
-def sentence(text, *ids, kind="fact"):
+def sentence(text, *ids, kind="source"):
     return {"text": text, "kind": kind, "evidence_ids": list(ids)}
 
 
 DRAFT = [
-    sentence("The market had 40 stalls.", "S1-1"),
-    sentence("The market made the street safer.", "S1-1"),
-    sentence("Rain kept most visitors away.", "S1-2"),
-    sentence("The market closed at six.", "S1-3"),
-    sentence("I baked the bread myself.", "S1-1", kind="experience"),
-    sentence("Markets like this are worth a visit.", kind="opinion"),
+    [
+        sentence("The market had 40 stalls.", "S1-1"),
+        sentence("The market made the street safer.", "S1-1"),
+        sentence("Rain kept most visitors away.", "S1-2"),
+        sentence("The market closed at six.", "S1-3"),
+    ],
+    [
+        sentence("I baked the bread myself.", "S1-1"),
+        sentence("Markets like this are worth a visit.", kind="thought"),
+    ],
 ]
 
 
@@ -63,14 +68,26 @@ class Model:
                 )
             )
         else:
-            script.append(call("save_draft", sentences=DRAFT))
-            script.append(
-                call("finish", outcome="completed", summary="Drafted a post.", open_issues=[])
-            )
+            idea = "repaired" if "repaired objective" in text else "The market"
+            script.append(call("write_draft", idea=idea, evidence_ids=["S1-1"], words=60))
+            done = call("finish", outcome="completed", summary="Drafted a post.", open_issues=[])
+            # The first time, it is reminded of the flagged sentences.
+            script += [done, call("repair_draft"), done] if idea == "repaired" else [done, done]
         return script[min(turn, len(script) - 1)]
 
-    def ask_json(self, messages, schema, timeout_s, max_tokens):
+    def ask_json(self, messages, schema, timeout_s, max_tokens, temperature=0):
+        if schema is Post:
+            return Post(paragraphs=DRAFT)
+        if schema is Fixes:
+            gone = {"problem": "", "text": "", "kind": "thought", "evidence_ids": []}
+            fixed = sentence("There were 40 stalls in all.", "S1-1") | {"problem": ""}
+            return Fixes(
+                sentences=[{"number": 2, **fixed}, *({"number": n, **gone} for n in (3, 4, 5))]
+            )
+        if schema is Additions:
+            return Additions(sentences=[])
         return schema(
+            kind="photo",
             visible_text=["The tent seats 90 people."],
             labelled_values=[],
             description=["A white tent on grass."],
@@ -125,7 +142,7 @@ def main() -> None:
     model = Model()
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         media = MediaReader(model, SpeechSettings(), transcribe)
-        app = create_app(Database(Path(folder)), model, judge, media=media)
+        app = create_app(Database(Path(folder)), model, judge, media=media, writer=Writer(model))
         app.mount("/", StaticFiles(directory=INTERFACE, html=True), name="interface")
         uvicorn.run(app, host="127.0.0.1", port=int(sys.argv[1]), log_level="warning")
 

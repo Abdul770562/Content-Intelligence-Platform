@@ -30,7 +30,7 @@ Planned technology for the MVP. The agent model and runtime have been [benchmark
 | Purpose | Candidates | Status |
 |---|---|---|
 | Agent loop | Hand-written loop | Decided ([D-016](DECISIONS.md#d-016-hand-written-agent-loop)) |
-| Agent and writing model | Qwen3.5 4B | Decided ([D-017](DECISIONS.md#d-017-qwen35-4b-on-ollama-with-built-in-tool-calling)) |
+| Agent and writing model | Qwen3.5 4B, in separate calls | Decided ([D-017](DECISIONS.md#d-017-qwen35-4b-on-ollama-with-built-in-tool-calling), [D-033](DECISIONS.md#d-033-writing-gets-its-own-model-call)) |
 | Verification model | The same model | Decided for the MVP ([D-030](DECISIONS.md#d-030-settings-frozen-for-the-final-evaluation), [D-032](DECISIONS.md#d-032-second-checker-model-after-the-mvp-release-postponed)) |
 | Reading images | Qwen3.5 4B, the same model | Decided ([D-025](DECISIONS.md#d-025-the-agents-model-reads-images-whisper-base-hears-recordings)) |
 | Model runtime | Ollama 0.40.22, started with `scripts/start-ollama.ps1` | Decided (D-017) |
@@ -72,7 +72,7 @@ Run on the development laptop, with results in `evals/reports/`. The thresholds 
 
 ### Gate A benchmark
 
-The smallest test that shows whether a local model can drive the agent. It uses the real loop, not single prompts: the model picks a tool, code runs it on a few short text sources, and the model sees the result before choosing again. Tools: `list_sources`, `search_evidence` (plain keyword search), `read_source`, `save_draft`, `finish`.
+The smallest test that shows whether a local model can drive the agent. It uses the real loop, not single prompts: the model picks a tool, code runs it on a few short text sources, and the model sees the result before choosing again. Tools: `list_sources`, `search_evidence` (plain keyword search), `read_source`, `save_draft`, `finish`. Since D-033 it runs with the writer and its tools instead of `save_draft`.
 
 Eight tasks, three runs each, 24 runs per model. Context 16K, at most 12 steps.
 
@@ -150,6 +150,38 @@ In the Gate A drafts, 2 of 33 sentences were flagged. Both were correct: a calcu
 **Inconclusive in the third evaluation**, on 174 other statements: all criteria are met, with 75 of 78 problems and 14 of 96 correct statements flagged ([results](../evals/verification/gate_b/RESULTS-3.md)). The owner hasn't checked the labels yet. A repeat of Gate A with this verifier passed 23 of 24.
 
 Later results, including the follow-up questions added after the final evaluation: [final evaluation](../evals/mvp/RESULTS-FINAL.md) and [remediation](../evals/mvp/RESULTS-REMEDIATION.md).
+
+### Writing and recovery after the final evaluation
+
+Measured on 2026-12-16 with the separate writer (D-033). The cases are five of the owner's earlier browser runs: four with text and one with text and a photo. They were also used while making the changes, only the AI assistant read the results, and the sources are private. So this shows what changed on known cases, **not how good the writing is in general**.
+
+| | Before, 5 runs | After, 10 runs (each case twice) |
+|---|---|---|
+| Draft has the requested length | 3 of 5 | 9 of 10; the other was 5 words short and said so |
+| Words per draft | 38 to 158 | 84 to 208 |
+| Stopped for repeated invalid actions | 1 | 0 |
+| Time per run | 45 to 203 s | 57 to 344 s |
+
+None of the ten ended with an open flag. The photo was no longer described at the start and end of the post. It adds mostly the names written in it, so posts still rest mainly on the text sources.
+
+**Gate A failed two of its criteria** in the last full round with the writer: 22 of 24 tasks, where T6 (sources disagree) passed only 1 of 3, and 22 of 24 final results in the right format. After one more change to the writing and repair prompts, T6 alone passed 4 of 4. The whole benchmark hasn't been repeated since, so Gate A isn't passed with the current code.
+
+The checker before and after these changes, on two Gate B sets that it had already been tuned on or tested with:
+
+| Set | Problems accepted | Correct statements flagged | Exact status |
+|---|---|---|---|
+| 3 (174 statements) | 3 of 78, before and after | 18, then 17 of 96 | 139, then 143 |
+| 1 (114 statements) | 2 of 84, before and after | 3 of 30, before and after | 94, before and after |
+
+So the checker is no better at catching problems than before. Set 2 wasn't repeated. The ten runs and this comparison came before the last small changes to number, date and attribution rules, which only the automated tests and T6 cover.
+
+**Known problems:**
+
+- The checker marks some invented or exaggerated sentences as supported, such as what "many people" confuse, or a team spirit that no source mentions. It is the same model as the writer.
+- General thoughts are marked "not checked" and can be generic.
+- A very short source still gives a thin post.
+- With disagreeing sources, a post can use odd wording such as "the author's records", or report a disagreement that isn't there.
+- The agent sometimes tries more single revisions than it has.
 
 ### Other checks
 

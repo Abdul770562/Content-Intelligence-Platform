@@ -25,6 +25,7 @@ from groundwork.config import Limits, model_settings_from_env
 from groundwork.llm import OllamaModel
 from groundwork.textcheck import numbers
 from groundwork.verify import ModelJudge, Verifier, verify_run
+from groundwork.writer import Writer
 
 REPORTS = Path(__file__).resolve().parents[1] / "reports"
 EVIDENCE_TOOLS = ("search_evidence", "read_source")
@@ -62,7 +63,7 @@ def adapted(record: RunRecord, target: str) -> bool:
 
 def assess(task: Task, record: RunRecord) -> dict:
     final_rejections = sum(
-        s.tool in ("save_draft", "finish") and s.status in ("invalid", "refused")
+        s.tool in ("save_draft", "write_draft", "finish") and s.status in ("invalid", "refused")
         for s in record.steps
     )
     finished = record.stop_reason in ("completed", "insufficient_evidence")
@@ -160,7 +161,14 @@ def main() -> None:
                 model = OllamaModel(base.model_copy(update={"seed": repeat + 1}))
                 store = task.store()
                 verifier = Verifier(store, ModelJudge(model))
-                record = run_agent(task.objective, store, model, limits, verifier=verifier)
+                record = run_agent(
+                    task.objective,
+                    store,
+                    model,
+                    limits,
+                    verifier=verifier,
+                    writer=Writer(model),
+                )
                 row = assess(task, record)
                 rows.append(row)
                 records.append(record)

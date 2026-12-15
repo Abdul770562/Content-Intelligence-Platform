@@ -22,6 +22,7 @@ from groundwork.agent.records import (
     RunRecord,
     Sentence,
     SentenceCheck,
+    check_length,
     outcome,
 )
 from groundwork.evidence import EvidenceStore
@@ -33,6 +34,7 @@ from groundwork.textcheck import (
     TIME_WORDS,
     about_another,
     added_rate,
+    added_time,
     amounts,
     denies_proof,
     denies_what_is_unknown,
@@ -56,6 +58,7 @@ from groundwork.textcheck import (
     other_thing_alone,
     quotations,
     relies_on,
+    repeats,
     reported_figures,
     reports_doubt,
     reports_other_figure,
@@ -66,6 +69,7 @@ from groundwork.textcheck import (
     stronger_words,
     takes_back,
     unattributed_view,
+    words_only_in,
     wrong_speaker,
 )
 
@@ -266,6 +270,15 @@ class Verifier:
             if found is None:
                 return None
             passages, judgement = found
+            if judgement.verdict == "not_mentioned" and not judgement.contradicts:
+                closer = self._judge_closely(sentence.text, valid, deadline)
+                if closer is None:
+                    return None
+                near, answer = closer
+                if near:
+                    known = {p.id for p in passages}
+                    passages = passages + [p for p in near if p.id not in known]
+                    judgement = answer
             judgement = _keep_earlier(earlier, judgement, passages)
             sight = self._look_at_image(sentence, valid, passages, judgement, earlier, deadline)
             check = decide(sentence, valid, passages, judgement, self._store, sight)
@@ -315,6 +328,26 @@ class Verifier:
                 self._orders[unit.id] = answer.kind == "orders_text"
             if not any(self._orders.get(q.evidence_id) for q in quoted):
                 return passages, judgement
+
+    def _judge_closely(
+        self, text: str, cited: list[str], deadline: float
+    ) -> tuple[list[EvidenceUnit], Judgement | None] | None:
+        """Ask again with the cited passages and their neighbours alone.
+
+        Among a dozen passages the model sometimes overlooks even one that has the same words. It
+        decides again here; only what it has to read is less. Without citations, as after an
+        edit by the author, a passage with nearly the same words is taken instead.
+        """
+        units = self._store.units
+        near = [i for i in cited if units[i].kind != "ai_description" and not self._orders.get(i)]
+        near = near or [
+            u.id
+            for u in units.values()
+            if u.kind != "ai_description" and not self._orders.get(u.id) and repeats(text, u.text)
+        ]
+        if not near:
+            return [], None
+        return self._judge_passages(text, find_passages("", near[:4], self._store), deadline)
 
     def _compare_sources(
         self, text: str, check: SentenceCheck, deadline: float
@@ -568,7 +601,10 @@ def verify_run(
         for index, sentence in enumerate(record.draft)
     ]
     flagged = any(c.flagged for c in record.checks)
-    record.verification, record.stop_reason = outcome(record.checks, flagged, record.stop_reason)
+    length = check_length(texts, record.word_limits)
+    record.verification, record.stop_reason = outcome(
+        record.checks, flagged, record.stop_reason, length
+    )
 
 
 def find_passages(
@@ -802,6 +838,12 @@ def decide(
         if word := inferred_from_looks(sentence.text, " ".join(written)):
             return result("unsupported", _CANNOT_SHOW.format(word))
 
+    if first_person and (seen := _only_in_picture(sentence.text, usable, shown)):
+        return result(
+            "needs_confirmation",
+            f'Only the image shows "{seen}", and it can\'t show that this is about you.',
+        )
+
     if doubt := lost_doubt(sentence.text, [shown[q.evidence_id].text for q in usable]):
         return result("unsupported", f'The source is less certain: it says "{doubt}".')
     if limit := lost_exception(sentence.text, [shown[q.evidence_id].text for q in usable]):
@@ -821,6 +863,8 @@ def decide(
     if thing := other_thing_alone(sentence.text, texts):
         return result("unsupported", f'The source says "alone" about something else: "{thing}".')
     evidence = " ".join(texts)
+    if when := added_time(sentence.text, evidence):
+        return result("unsupported", f'The sources don\'t say "{when}".')
     if rate := added_rate(sentence.text, evidence):
         return result("unsupported", f'The sources don\'t say "{rate}".')
     stated = numbers(evidence)
@@ -840,6 +884,21 @@ def decide(
     if missing := [q for q in quoted if q not in normalise(evidence)]:
         return result("unsupported", f"Not a quotation from the evidence: {missing[0]!r}.")
     return result("supported")
+
+
+def _only_in_picture(text: str, usable: list[Quote], shown: dict[str, EvidenceUnit]) -> str | None:
+    """What an "I" or "we" sentence takes from a note on an image and from no text.
+
+    A picture doesn't tell who is in it, so "We sat around the table" needs the author's word.
+    """
+    notes = [shown[q.evidence_id].text for q in usable if _is_note(shown[q.evidence_id])]
+    others = [shown[q.evidence_id] for q in usable]
+    written = " ".join(u.text for u in others if not _is_note(u))
+    return next((found for note in notes if (found := words_only_in(text, note, written))), None)
+
+
+def _is_note(unit: EvidenceUnit) -> bool:
+    return unit.kind == "ai_description"
 
 
 _CANNOT_SHOW = 'An image alone can\'t show "{}". Describe what can be seen instead.'

@@ -10,7 +10,8 @@ const POLL_MS = 1_000;
 
 const outcomes = {
   completed: "The draft is finished.",
-  completed_with_flags: "The draft is finished. Some sentences need your review.",
+  completed_with_flags: "The draft isn't ready. Some sentences need your review.",
+  incomplete: "The draft isn't complete. It doesn't have the length you asked for.",
   insufficient_evidence: "Your sources don't say enough for this objective.",
   limit_reached: "The agent stopped early because it reached a limit",
   cancelled: "You stopped this run.",

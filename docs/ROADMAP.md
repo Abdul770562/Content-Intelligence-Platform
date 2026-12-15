@@ -31,7 +31,7 @@ The plan for the MVP. Progress is tracked only in [progress.md](../progress.md).
 | **11** | Final evaluation, once. Owner labels generated posts without knowing which system wrote them | The report is written, with failures |
 | **12** | Clean-install test, README, recorded demonstration, remaining serious bugs | Someone else can follow the README; the demo is recorded |
 
-**Day 12 is postponed** by the owner until the entire project and all planned development work are complete ([D-032](DECISIONS.md#d-032-second-checker-model-after-the-mvp-release-postponed)).
+**Day 12 is postponed** by the owner until the entire project and all planned development work are complete ([D-032](DECISIONS.md#d-032-second-checker-model-after-the-mvp-release-postponed)). The remediation and the writing changes ([D-033](DECISIONS.md#d-033-writing-gets-its-own-model-call)) came after Day 11 and aren't part of this schedule. They are fixes the owner asked for, not new features.
 
 There is little spare time: only part of Days 10 and 12. Should-have features start only if a day finishes early.
 

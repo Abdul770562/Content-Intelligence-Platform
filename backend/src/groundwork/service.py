@@ -13,6 +13,7 @@ from groundwork.evidence import EvidenceStore
 from groundwork.ingest import sentences
 from groundwork.llm import ChatModel
 from groundwork.verify import NOT_CHECKED, Judge, Verifier, verify_run
+from groundwork.writer import Writer
 
 log = logging.getLogger(__name__)
 
@@ -41,6 +42,7 @@ def execute_run(
     model: ChatModel,
     judge: Judge,
     cancelled: Callable[[], bool] = lambda: False,
+    writer: Writer | None = None,
 ) -> None:
     """Steps are stored as they happen, so progress can be followed."""
     record = db.run(run_id)
@@ -58,6 +60,7 @@ def execute_run(
             record.limits,
             word_limits=record.word_limits,
             verifier=verifier,
+            writer=writer,
             on_step=save,
             cancelled=cancelled,
         )
@@ -82,10 +85,11 @@ def run_task(
     judge: Judge,
     limits: Limits | None = None,
     word_limits: WordLimits | None = None,
+    writer: Writer | None = None,
 ) -> int:
     """Create and execute a run in one call."""
     run_id = create_run(db, objective, source_ids, limits, word_limits)
-    execute_run(db, run_id, model, judge)
+    execute_run(db, run_id, model, judge, writer=writer)
     return run_id
 
 
@@ -109,10 +113,11 @@ def check_edits(db: Database, run_id: int, judge: Judge, max_seconds: float = 18
 class Worker:
     """One background thread, because the laptop can run one model job at a time."""
 
-    def __init__(self, db: Database, model: ChatModel, judge: Judge):
+    def __init__(self, db: Database, model: ChatModel, judge: Judge, writer: Writer | None = None):
         self._db = db
         self._model = model
         self._judge = judge
+        self._writer = writer
         self._jobs: queue.Queue[Callable[[], None] | None] = queue.Queue()
         self._cancelled: dict[int, threading.Event] = {}
         self._thread = threading.Thread(target=self._work, name="groundwork", daemon=True)
@@ -141,7 +146,9 @@ class Worker:
         def job() -> None:
             self.running = run_id
             try:
-                execute_run(self._db, run_id, self._model, self._judge, cancelled.is_set)
+                execute_run(
+                    self._db, run_id, self._model, self._judge, cancelled.is_set, self._writer
+                )
             finally:
                 self.running = None
                 self._cancelled.pop(run_id, None)

@@ -34,8 +34,10 @@ from groundwork.agent.records import (
     SentenceCheck,
     Step,
     StoredSentence,
+    check_length,
     outcome,
 )
+from groundwork.config import WordLimits
 from groundwork.ingest import Extracted, IngestError, extract, extract_text, sha256
 from groundwork.media import IMAGE_READING, IMAGES, MediaReader, prepare_image
 from groundwork.sources import EvidenceUnit, Ownership, Source
@@ -155,6 +157,7 @@ class SentenceRow(Base):
     position: Mapped[int]
     text: Mapped[str]
     kind: Mapped[str]
+    starts_paragraph: Mapped[bool | None]
     evidence: Mapped[list[EvidenceRow]] = relationship(
         secondary=sentence_evidence, order_by=[EvidenceRow.source_id, EvidenceRow.position]
     )
@@ -239,6 +242,10 @@ class Database:
             elif version not in (0, SCHEMA_VERSION):
                 raise RuntimeError(f"The database has version {version}, not {SCHEMA_VERSION}.")
             Base.metadata.create_all(connection)
+            # Optional, and earlier versions of the code ignore it, so it needs no new version.
+            columns = connection.execute(text("PRAGMA table_info(sentence)"))
+            if "starts_paragraph" not in {c.name for c in columns}:
+                connection.execute(text("ALTER TABLE sentence ADD COLUMN starts_paragraph BOOLEAN"))
             connection.execute(text(f"PRAGMA user_version = {SCHEMA_VERSION}"))
 
     def close(self) -> None:
@@ -424,10 +431,10 @@ class Database:
     def add_step(self, run_id: int, step: Step) -> None:
         """Store a step, and the revision it made, as soon as it happens."""
         with Session(self.engine) as session, session.begin():
-            values = step.model_dump(mode="json", exclude={"revision"})
+            values = step.model_dump(mode="json", exclude={"revision", "repairs"})
             session.add(StepRow(run_id=run_id, **values))
-            if step.revision:
-                values = step.revision.model_dump(mode="json")
+            for revision in [*filter(None, [step.revision]), *step.repairs]:
+                values = revision.model_dump(mode="json")
                 session.add(RevisionRow(run_id=run_id, step_number=step.number, **values))
 
     def finish_run(self, run_id: int, record: RunRecord) -> None:
@@ -444,6 +451,7 @@ class Database:
                     position=index + 1,
                     text=sentence.text,
                     kind=sentence.kind,
+                    starts_paragraph=sentence.starts_paragraph,
                     evidence=[session.get_one(EvidenceRow, i) for i in cited],
                 )
                 if record.checks:
@@ -484,9 +492,13 @@ class Database:
                 raise Conflict("The draft has changed. Load it again before saving.")
             changes = []
             undecided = []  # decisions about these sentences no longer apply
+            starts = False  # the sentence after a removed one starts its paragraph
             for s in old.values():
                 s.position = -s.position  # frees the positions, which must stay unique
-                if s.id not in wanted:
+                starts = starts or bool(s.starts_paragraph)
+                if s.id in wanted:
+                    s.starts_paragraph, starts = starts, False
+                else:
                     changes.append((s.position, s.text, None, s.check))
                     undecided.append(s.id)
                     session.delete(s)
@@ -627,7 +639,7 @@ class Database:
                 source_ids=[f"S{s.id}" for s in row.sources],
                 steps=_steps(row),
                 draft=[
-                    Sentence(text=s.text, kind=s.kind, evidence_ids=[e.id for e in s.evidence])
+                    Sentence(**_sentence(s).model_dump(include=set(Sentence.model_fields)))
                     for s in row.sentences
                 ],
                 checks=[SentenceCheck(**s.check.result) for s in row.sentences if s.check],
@@ -658,7 +670,8 @@ def _check_row(text: str, check: SentenceCheck) -> VerificationRow:
 def _settle(row: RunRow) -> None:
     checks = [SentenceCheck(**s.check.result) for s in row.sentences if s.check]
     flagged = any(_sentence(s).unresolved for s in row.sentences)
-    row.verification, row.stop_reason = outcome(checks, flagged, row.stop_reason)
+    length = check_length((s.text for s in row.sentences), WordLimits(**row.word_limits or {}))
+    row.verification, row.stop_reason = outcome(checks, flagged, row.stop_reason, length)
 
 
 def _withdraw(session: Session, sentence_ids: list[int]) -> None:
@@ -677,18 +690,26 @@ def _sentence(row: SentenceRow) -> StoredSentence:
         text=row.text,
         kind=row.kind,
         evidence_ids=[e.id for e in row.evidence],
+        starts_paragraph=bool(row.starts_paragraph),
         check=SentenceCheck(**row.check.result) if row.check else None,
         decision=_decision(row.decision) if row.decision else None,
     )
 
 
 def _steps(row: RunRow) -> list[Step]:
-    revisions = {r.step_number: r for r in row.revisions if r.step_number}
+    fields = Step.model_fields.keys() - {"revision", "repairs"}
     steps = []
     for s in row.steps:
-        step = Step(**{f: getattr(s, f) for f in Step.model_fields if f != "revision"})
-        if r := revisions.get(s.number):
-            step.revision = Revision(**{f: getattr(r, f) for f in Revision.model_fields})
+        step = Step(**{f: getattr(s, f) for f in fields})
+        made = [
+            Revision(**{f: getattr(r, f) for f in Revision.model_fields})
+            for r in row.revisions
+            if r.step_number == s.number
+        ]
+        if s.tool in ("write_draft", "repair_draft"):
+            step.repairs = made
+        elif made:
+            step.revision = made[0]
         steps.append(step)
     return steps
 

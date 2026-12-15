@@ -29,6 +29,7 @@ export interface SourceDetail extends Source {
 export type StopReason =
   | "completed"
   | "completed_with_flags"
+  | "incomplete"
   | "insufficient_evidence"
   | "limit_reached"
   | "cancelled"
@@ -76,6 +77,7 @@ export interface Sentence {
   id: number;
   text: string;
   kind: string;
+  starts_paragraph: boolean;
   check: { status: CheckStatus; reasons: string[]; checked: boolean } | null;
   decision: { decision: "confirmed" | "rejected"; decided_at: string } | null;
   confirmable: boolean;

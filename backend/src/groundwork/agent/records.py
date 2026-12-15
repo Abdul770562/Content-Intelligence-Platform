@@ -12,6 +12,7 @@ from groundwork.textcheck import count_words, is_first_person
 StopReason = Literal[
     "completed",
     "completed_with_flags",  # set by verification, never by the agent
+    "incomplete",  # the agent finished, but the draft doesn't have the length that was asked for
     "insufficient_evidence",
     "limit_reached",
     "cancelled",
@@ -40,6 +41,7 @@ class Sentence(BaseModel):
     text: str
     kind: str
     evidence_ids: list[str]
+    starts_paragraph: bool = False
 
 
 class Quote(BaseModel):
@@ -161,6 +163,7 @@ class Step(BaseModel):
     model_seconds: float = 0
     tool_seconds: float = 0
     revision: Revision | None = None
+    repairs: list[Revision] = Field(default_factory=list)  # several sentences in one step
 
 
 class RunRecord(BaseModel):
@@ -207,10 +210,18 @@ def draft_problems(
 
 
 def outcome(
-    checks: list[SentenceCheck], flagged: bool, stop_reason: StopReason | None
+    checks: list[SentenceCheck],
+    flagged: bool,
+    stop_reason: StopReason | None,
+    length: LengthCheck | None = None,
 ) -> tuple[VerificationState, StopReason | None]:
-    """The run's verification state and stop reason. `flagged`: something is left to resolve."""
+    """The run's verification state and stop reason. `flagged`: something is left to resolve.
+
+    A draft without the length that the author asked for is never called finished.
+    """
     state: VerificationState = "complete" if all(c.checked for c in checks) else "incomplete"
-    if stop_reason in ("completed", "completed_with_flags"):
+    if stop_reason in ("completed", "completed_with_flags", "incomplete"):
         stop_reason = "completed_with_flags" if flagged else "completed"
+        if length and length.status != "within_limits":
+            stop_reason = "incomplete"
     return state, stop_reason

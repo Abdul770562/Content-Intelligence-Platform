@@ -32,6 +32,7 @@ from groundwork.media import MEDIA_TYPES, MediaReader
 from groundwork.service import Worker
 from groundwork.sources import EvidenceUnit, Ownership, Source
 from groundwork.verify import Judge
+from groundwork.writer import Writer
 
 LOCAL_HOSTS = ["127.0.0.1", "localhost"]
 
@@ -328,6 +329,7 @@ def create_app(
     judge: Judge,
     model_problem: Callable[[], str | None] = lambda: None,
     media: MediaReader | None = None,
+    writer: Writer | None = None,
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -338,7 +340,7 @@ def create_app(
 
     app = FastAPI(title="Groundwork", lifespan=lifespan)
     app.state.db = db
-    app.state.worker = Worker(db, model, judge)
+    app.state.worker = Worker(db, model, judge, writer)
     app.state.model_problem = model_problem
     app.state.media = media
     app.include_router(router)

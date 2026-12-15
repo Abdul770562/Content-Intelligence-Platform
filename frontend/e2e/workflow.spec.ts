@@ -75,7 +75,18 @@ test("each kind of result is shown with its evidence", async ({ page }) => {
   await expect(evidence(page).getByRole("button", { name: /confirm/ })).toHaveCount(0);
 
   await page.getByText("How the agent worked").click();
-  await expect(page.getByText("Saved a draft of 6 sentences; 4 flagged by the checker")).toBeVisible();
+  await expect(page.getByText("Wrote a draft of 6 sentences; 4 flagged by the checker")).toBeVisible();
+  await expect(page.getByText("Tried finish. Not finished: the checker flagged")).toBeVisible();
+});
+
+test("the agent has flagged sentences repaired before it finishes", async ({ page }) => {
+  await start(page, "A repaired objective", ["5", "400"]);
+  await expect(page.getByText("The draft is finished.")).toBeVisible();
+  await expect(page.getByText("Ready for your final read")).toBeVisible();
+  await expect(row(page, "There were 40 stalls in all.")).toContainText("Supported");
+  await expect(row(page, "street safer")).toHaveCount(0);
+  await page.getByText("How the agent worked").click();
+  await expect(page.getByText("Repaired a draft of 3 sentences; nothing flagged")).toBeVisible();
 });
 
 test("the author settles every flag and copies the post", async ({ page }) => {
@@ -121,8 +132,8 @@ test("the author settles every flag and copies the post", async ({ page }) => {
   await page.getByRole("button", { name: "Copy post" }).click();
   await expect(page.getByText("Copied.")).toBeVisible();
   const copied = await page.evaluate(() => navigator.clipboard.readText());
-  expect(copied).toBe(
-    "The market had 40 stalls. There were 40 stalls in all. I baked the bread myself. Markets like this are worth a visit.",
+  expect(copied.replaceAll("\r\n", "\n")).toBe(
+    "The market had 40 stalls. There were 40 stalls in all.\n\nI baked the bread myself. Markets like this are worth a visit.",
   );
 
   // A reload brings everything back.
@@ -133,7 +144,7 @@ test("the author settles every flag and copies the post", async ({ page }) => {
 
 test("length and a failed check keep the draft from being ready", async ({ page }) => {
   await start(page, "Tell people about the market at length", ["200", ""]);
-  await expect(page.getByText(/words too short/)).toBeVisible();
+  await expect(page.getByText(/words too short/).first()).toBeVisible();
   await page.getByRole("button", { name: "Add a sentence" }).click();
   await page.getByLabel("New sentence").fill("This one is UNCHECKABLE for now.");
   await page.getByRole("button", { name: "Save and check" }).click();

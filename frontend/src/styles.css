@@ -483,6 +483,9 @@ main {
 .sentence + .sentence {
   border-top: 1px solid var(--line);
 }
+.sentence + .sentence.paragraph {
+  border-top-width: 0.5rem;
+}
 .words {
   display: grid;
   gap: 0.3rem;

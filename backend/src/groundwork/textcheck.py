@@ -136,7 +136,9 @@ def amounts(text: str) -> list[Amount]:
             found.append(Amount(token.lower(), frozenset({"month"}), "month", True))
         if not _starts_number(token):
             continue
-        while i < len(tokens) and tokens[i].lower() in _SMALL | _TENS | _SCALES:
+        while i < len(tokens) and (
+            tokens[i].lower() in _SMALL | _TENS | _SCALES or _joins_number(tokens, i)
+        ):
             i += 1
         unit = tokens[start - 1] if start and tokens[start - 1] in "£$€" else ""
         if tokens[i : i + 1] == ["%"]:
@@ -202,6 +204,72 @@ def shared_words(text: str, other: str) -> int:
     return len(_meaning(text) & _meaning(other))
 
 
+def repeats(text: str, other: str) -> bool:
+    """True if nearly all meaningful words of the shorter sentence are in the other one too."""
+    one, two = _meaning(text), _meaning(other)
+    shorter = min(len(one), len(two))
+    return (
+        shorter >= 3 and len(one & two) >= 0.8 * shorter and 2 * shorter >= max(len(one), len(two))
+    )
+
+
+_POINTS = re.compile(r"\b(?:the|this|these|those|their|his|her)\s+(\w+)(?:\W+(\w+))?", re.I)
+
+
+_HAPPENED = re.compile(r"\b(?:was|were|had|did|didn't|wasn't|became|took|gave|made|proved)\b", re.I)
+
+
+def tells_the_story(text: str, passages: str) -> bool:
+    """True if a sentence speaks of something in the passages, as in "the team" or "their prize".
+
+    A general thought doesn't: "a team", "such a prize". Nor does it say what happened. Whatever
+    speaks of the story itself has to be checked, also when its writer calls it a thought.
+    """
+    known = _meaning(passages)
+    pointed = {w for found in _POINTS.findall(text) for w in found if w}
+    told = mentions_picture(text) or bool(_HAPPENED.search(text))
+    return told or bool(_meaning(" ".join(pointed)) & known)
+
+
+def words_only_in(text: str, passage: str, others: str) -> str | None:
+    """The words that a sentence shares with a passage and that the other passages don't have."""
+    own = (_meaning(text) & _meaning(passage)) - _meaning(others)
+    words = [t for t in _TOKEN.findall(text) if len(t) > 2 and _stem(t) in own]
+    return ", ".join(dict.fromkeys(words)) or None
+
+
+def adds_nothing(text: str, draft: list[str]) -> bool:
+    """True if a sentence repeats one of the draft, or only puts several of them together."""
+    words = _meaning(text)
+    known = _meaning(" ".join(draft))
+    return any(repeats(text, other) for other in draft) or (
+        len(words) >= 3 and len(words & known) >= 0.8 * len(words)
+    )
+
+
+# "Python", "LangChain" or "RAG", but not the word that starts a sentence, unless its form shows it.
+_NAMED = re.compile(r"(?<=[^.!?:\s]\s)[A-Z][\w+#-]+|\b\w*[a-z][A-Z]\w*|\b[A-Z]{2,}\b")
+
+
+def named_things(text: str) -> list[str]:
+    """Names of tools, places, projects and so on, in the order they appear."""
+    return [n for n in dict.fromkeys(_NAMED.findall(text)) if n not in _MONTHS]
+
+
+def copies(text: str, passage: str) -> bool:
+    """True if a sentence has nearly the same meaningful words as a passage, and no others."""
+    one, two = _meaning(text), _meaning(passage)
+    return len(one) >= 3 and len(one & two) >= 0.8 * len(one | two)
+
+
+_ID_LIST = re.compile(r"\s*[\[(]\s*S\d+(?:-\d+)?(?:\s*[,;]\s*S\d+(?:-\d+)?)*\s*[\])]")
+
+
+def without_ids(text: str) -> str:
+    """A sentence without evidence IDs in brackets, which readers don't know."""
+    return _ID_LIST.sub("", text).strip()
+
+
 def _comparable(number: str, other: str) -> bool:
     if not (_is_number(number) and _is_number(other)):
         return True  # months
@@ -263,6 +331,16 @@ def other_figure(sentence: str, passage: str, backed: str = "", *, loose: bool =
 
 def _starts_number(token: str) -> bool:
     return token[0].isdigit() or token.lower() in _SMALL or token.lower() in _TENS
+
+
+def _joins_number(tokens: list[str], i: int) -> bool:
+    """True for the "and" in "two hundred and sixty"."""
+    following = tokens[i + 1].lower() if i + 1 < len(tokens) else ""
+    return (
+        tokens[i].lower() == "and"
+        and tokens[i - 1].lower() in _SCALES
+        and following in _SMALL | _TENS
+    )
 
 
 def _counts(token: str) -> bool:
@@ -546,7 +624,7 @@ _NO_NAME = frozenset(
 
 _REPORTS = re.compile(
     r"\b(?:according to|(?:stat|giv|record|report|show|say|claim|list|indicat)(?:e?s|ing)|"
-    r"said|gave|stated|reported|showed|recorded|claimed|listed|indicated|puts)\b",
+    r"said|gave|stated|reported|showed|recorded|claimed|listed|indicated|counted|puts)\b",
     re.IGNORECASE,
 )
 _CLAUSE = re.compile(r"[,;:]\s+|\b(?:but|while|whereas|although|though|and)\b", re.IGNORECASE)
@@ -609,6 +687,25 @@ def unattributed_view(sentence: str, evidence: list[str]) -> str | None:
     if not found or not all(found) or _ATTRIBUTED.search(sentence):
         return None
     return found[0].group() if found[0] else None
+
+
+_WHEN = re.compile(
+    r"\b(?:yesterday|(?:last|this) (?:night|week|weekend|month|year|spring|summer|autumn|fall|"
+    r"winter)|"
+    r"[\w-]+ (?:days?|weeks?|months?|years?) ago)\b",
+    re.IGNORECASE,
+)
+
+
+def added_time(sentence: str, evidence: str) -> str | None:
+    """The "three months ago" that a "three-month course" turned into.
+
+    When something happened relative to today can only come from the source's own words.
+    """
+    for match in _WHEN.finditer(sentence):
+        if normalise(match.group()) not in normalise(evidence):
+            return match.group()
+    return None
 
 
 _PERIODS = {

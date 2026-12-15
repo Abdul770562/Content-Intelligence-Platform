@@ -2,9 +2,22 @@
 
 The single source of truth for project status. Other documents describe plans, not progress.
 
-**Last updated:** 2026-12-15
+**Last updated:** 2026-12-16
 **Phase:** evaluation, ahead of schedule: Days 1 to 11 finished, except that Gate B stays inconclusive. **The final evaluation missed one of seven targets** ([results](evals/mvp/RESULTS-FINAL.md)), and the remediation, now closed, reduced the release blocker without resolving it ([results](evals/mvp/RESULTS-REMEDIATION.md)). **Development is paused, and Day 12 is postponed** ([D-032](docs/DECISIONS.md#d-032-second-checker-model-after-the-mvp-release-postponed))
-**State:** The complete workflow runs in the browser for text, documents, images and recordings: add sources, run the agent, watch its steps, read the checked draft and its evidence, save edits that are checked again, and confirm or reject flagged claims. Drafts are measured against word limits set per run. The agent revises flagged sentences within limits. The development evaluation met its targets on a small set whose labels nobody has checked ([results](evals/mvp/RESULTS-DEV.md)). Gate A last passed with 8 of 8 tasks in one round, with the current code (23 of 24 in three rounds before the last three fixes). Most raw evaluation reports and the second AI model's label file are kept on the owner's computer, not in Git, so links to them don't open on GitHub.
+**State:** The complete workflow runs in the browser for text, documents, images and recordings: add sources, run the agent, watch its steps, read the checked draft and its evidence, save edits that are checked again, and confirm or reject flagged claims. Drafts are measured against word limits set per run. The agent decides on the idea, the passages and the length, a separate call to the same model writes the post, and flagged sentences are repaired within limits ([D-033](docs/DECISIONS.md#d-033-writing-gets-its-own-model-call)). The development evaluation met its targets on a small set whose labels nobody has checked ([results](evals/mvp/RESULTS-DEV.md)). **Gate A isn't passed with the current code:** the last full round had 22 of 24 tasks and missed two criteria. The failing task then passed 4 of 4 after a fix, without a new full round ([results](docs/TECH_STACK.md#writing-and-recovery-after-the-final-evaluation)). Most raw evaluation reports and the second AI model's label file are kept on the owner's computer, not in Git, so links to them don't open on GitHub.
+
+**Not ready for release.** The checker still accepts some unsupported claims.
+
+**Writing changes of 2026-12-16 (D-033).** The owner's browser tests had shown short, copied and disjointed drafts, and two runs that got stuck.
+
+| Check | Status |
+|---|---|
+| Automated: 668 backend and evaluation tests pass, with 3 expected failures; 11 browser tests pass with scripted model replies | Done |
+| Live: the same five cases twice with the real model, read by the AI assistant only; 9 of 10 drafts finished | Done |
+| Live: Gate A, full round | Done, two criteria missed; not repeated after the fix |
+| Checker compared on Gate B sets 1 and 3 | Done: accepts as many problems as before |
+| The owner's own browser tests of the new version | **Pending** |
+| A new test set that the changes weren't made on | **Not done** |
 
 ## Completed
 
@@ -48,17 +61,18 @@ Built: M1 to M12. PDF and DOCX evidence opens as text with its page or paragraph
 - [x] 2026-12-15: the owner ended the remediation after one more hour of fixes and deferred a second small model as the checker until after the MVP. Nothing was downloaded
 - [x] 2026-12-15: the owner postponed Day 12
 - [ ] Name the development work that must be finished before Day 12
+- [ ] Repeat the browser tests with the new writing step (D-033)
 
 ## Next action
 
-**Stopped for now; start nothing without the owner.** When work resumes, the owner names the development work that must be finished before Day 12. No second model is downloaded or built in before the MVP is released, and a trial then still needs the owner's approval of the download.
+**The owner tests the writing changes (D-033) in the browser**, best with the same cases as before. Images added before this change keep their old notes until they are added again. Look above all for sentences marked supported that no source states. After that, start nothing without the owner. When work resumes, the owner names the development work that must be finished before Day 12. No second model is downloaded or built in before the MVP is released, and a trial then still needs the owner's approval of the download.
 
-### Handover, 2026-12-15
+### Handover, 2026-12-16
 
-- **Code:** branch `main`, pushed, including the Day 11 evaluation, the remediation (D-031) and its three later fixes.
-- **Application:** works in the browser for all input types. To start it, follow [Run it](README.md#run-it).
-- **Outstanding for the MVP:** the release blocker (misleading sentences without a flag) is reduced, not resolved. Then Day 12 (clean-install test, README, recorded demo), which is postponed. Gate B stays inconclusive.
-- **Known issues:** [why the rest still fails](evals/mvp/RESULTS-REMEDIATION.md#why-the-rest-still-fails), the [three later fixes](evals/mvp/RESULTS-REMEDIATION.md#changes-after-the-evaluation) and the [development results](evals/mvp/RESULTS-DEV.md#remaining-limitations).
+- **Code:** branch `main`, pushed, including the Day 11 evaluation, the remediation (D-031) and the separate writing step (D-033).
+- **Application:** works in the browser for all input types. To start it, follow [Run it](README.md#run-it). A database from before D-033 gets one more column when the app opens it; back up `data/` first.
+- **Outstanding for the MVP:** the release blocker (misleading sentences without a flag) is reduced, not resolved, and a full Gate A round with the current code is missing. Then Day 12 (clean-install test, README, recorded demo), which is postponed. Gate B stays inconclusive.
+- **Known issues:** the [writing results](docs/TECH_STACK.md#writing-and-recovery-after-the-final-evaluation), [why the rest still fails](evals/mvp/RESULTS-REMEDIATION.md#why-the-rest-still-fails), the [three later fixes](evals/mvp/RESULTS-REMEDIATION.md#changes-after-the-evaluation) and the [development results](evals/mvp/RESULTS-DEV.md#remaining-limitations).
 - **GitHub sidebar:** it still listed Claude as a contributor on 2026-12-14, because of two replaced commits (`4db2167`, `6651ed2`) that are on no branch. `main` has no such attribution, so rewriting history wouldn't help. If it doesn't clear by itself, the owner can ask GitHub Support.
 
 Must stay unchanged:
@@ -116,3 +130,4 @@ Two technical questions are unresolved: the speech model's size and the input li
 | 2026-12-14 | Committed and pushed Day 10. Reviewed the documents, corrected outdated statements and wrote the handover. No code changed |
 | 2026-12-15 | Day 11: wrote a new test set and protocol, then ran the final evaluation once, with a plain prompt for comparison. Six of seven targets met; agent tasks 16 of 24. No product code changed |
 | 2026-12-15 | Remediation: traced ten accepted errors, added short follow-up questions (D-031), and ran one fresh evaluation before and after. One of five criteria met. Then fixed false conflicts, contest places and malformed tool calls within an hour. 625 backend and evaluation tests and 10 browser tests pass; Gate A, one round: 8 of 8. Closed the remediation, deferred the second checker model and Day 12 (D-032), updated the documents, then committed and pushed |
+| 2026-12-16 | Read the owner's browser runs and traced short, copied and stuck drafts, mostly to the code. Gave writing its own model call, with the original picture for images; added whole-draft repairs, fewer image notes, the `incomplete` ending and stricter rules for dates and photo details (D-033). 668 backend and evaluation tests and 11 browser tests pass; Gate A 22 of 24. Updated the documents, then committed and pushed at the owner's request, before the owner's manual tests |
