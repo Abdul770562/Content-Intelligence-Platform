@@ -12,7 +12,7 @@ from groundwork.agent.records import RunRecord, Step, StepStatus
 from groundwork.agent.tools import LimitUsedUp, Refused, Toolbox
 from groundwork.config import Limits, WordLimits
 from groundwork.evidence import EvidenceStore
-from groundwork.llm import ChatModel, ModelError, ModelReply, ModelTimeout
+from groundwork.llm import ChatModel, ModelError, ModelReply, ModelTimeout, UnreadableReply
 from groundwork.verify import Verifier
 
 SYSTEM_PROMPT = files("groundwork").joinpath("prompts/agent.md").read_text(encoding="utf-8")
@@ -77,6 +77,8 @@ def run_agent(
             record.stop_reason, record.error = "limit_reached", str(error)
             record.limit_hit = "model_call_time"
             break
+        except UnreadableReply:
+            reply = ModelReply()  # recorded as an invalid step, which the model can correct
         except ModelError as error:
             record.stop_reason, record.error = "failed", str(error)
             break

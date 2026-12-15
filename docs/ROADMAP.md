@@ -31,6 +31,8 @@ The plan for the MVP. Progress is tracked only in [progress.md](../progress.md).
 | **11** | Final evaluation, once. Owner labels generated posts without knowing which system wrote them | The report is written, with failures |
 | **12** | Clean-install test, README, recorded demonstration, remaining serious bugs | Someone else can follow the README; the demo is recorded |
 
+**Day 12 is postponed** by the owner until the entire project and all planned development work are complete ([D-032](DECISIONS.md#d-032-second-checker-model-after-the-mvp-release-postponed)).
+
 There is little spare time: only part of Days 10 and 12. Should-have features start only if a day finishes early.
 
 ## Gates
@@ -147,4 +149,4 @@ A three-minute recording of real runs:
 
 ## After the MVP
 
-In order of value: more evaluation data, voice profile, more output formats, web research, scanned documents and slides, then public deployment.
+First, test a second small model as the checker (D-032). Then, in order of value: more evaluation data, voice profile, more output formats, web research, scanned documents and slides, then public deployment.

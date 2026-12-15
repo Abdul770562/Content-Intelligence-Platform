@@ -11,7 +11,14 @@ from groundwork.agent.tools import Toolbox
 from groundwork.config import Limits, ModelSettings
 from groundwork.evidence import EvidenceStore
 from groundwork.ingest import split_passages
-from groundwork.llm import ModelError, ModelReply, ModelTimeout, OllamaModel, ToolCall
+from groundwork.llm import (
+    ModelError,
+    ModelReply,
+    ModelTimeout,
+    OllamaModel,
+    ToolCall,
+    UnreadableReply,
+)
 
 TEXT = "The migration took fourteen weeks. We had planned seven.\n\nThe team was tired."
 
@@ -138,6 +145,15 @@ def test_model_timeout_and_failure(store):
     assert (timed_out.stop_reason, timed_out.limit_hit) == ("limit_reached", "model_call_time")
     failed, _ = run(store, ModelError("down"))
     assert (failed.stop_reason, failed.error, failed.draft) == ("failed", "down", [])
+
+
+def test_an_unreadable_tool_call_does_not_end_the_run(store):
+    broken = UnreadableReply("HTTP 500: XML syntax error")
+    record, _ = run(store, broken, SEARCH, SAVE, DONE)
+    assert record.stop_reason == "completed"
+    assert record.steps[0].status == "invalid"
+    stuck, _ = run(store, broken, broken, broken)
+    assert (stuck.stop_reason, stuck.limit_hit) == ("limit_reached", "invalid_actions")
 
 
 def test_cancel(store):
@@ -325,6 +341,12 @@ def test_ollama_errors():
         ollama(lambda r: httpx.Response(404, text="no model")).chat([], [], 5)
     with pytest.raises(ModelError):
         ollama(lambda r: httpx.Response(200, text="not json")).chat([], [], 5)
+    broken = '{"error":"XML syntax error on line 6: unexpected EOF"}'
+    with pytest.raises(UnreadableReply):
+        ollama(lambda r: httpx.Response(500, text=broken)).chat([], [], 5)
+    with pytest.raises(ModelError) as other:
+        ollama(lambda r: httpx.Response(500, text="out of memory")).chat([], [], 5)
+    assert not isinstance(other.value, UnreadableReply)
 
 
 def test_only_a_local_model_runtime_is_allowed():

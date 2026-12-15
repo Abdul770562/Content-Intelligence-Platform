@@ -93,11 +93,15 @@ def check_edits(db: Database, run_id: int, judge: Judge, max_seconds: float = 18
     """Verify the sentences the author changed. The agent isn't involved."""
     store = EvidenceStore(db, db.run(run_id).source_ids)
     verifier = Verifier(store, judge)
-    for sentence in db.draft(run_id):
+    draft = db.draft(run_id)
+    for index, sentence in enumerate(draft):
         if sentence.check is None:
             # The agent's citations belong to the old text, so none are passed on.
             edited = sentence.model_copy(update={"evidence_ids": []})
-            check = verifier.check(edited, store.units, max_seconds) or NOT_CHECKED
+            check = verifier.check(
+                edited, store.units, max_seconds, before=[s.text for s in draft[:index]]
+            )
+            check = check or NOT_CHECKED
             db.save_check(sentence.id, sentence.text, check)
     db.settle(run_id)
 

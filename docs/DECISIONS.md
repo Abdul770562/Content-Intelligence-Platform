@@ -32,6 +32,8 @@ Don't rewrite an accepted decision; add a new one that replaces it. Library comp
 | D-022 | A second look before a flag | Accepted for the MVP with its known limits; Gate B stays inconclusive until the labels are checked |
 | D-023 | A small interface without extra tooling | Accepted |
 | D-024 | A claim that its source takes back isn't support | Accepted |
+| D-025 to D-031 | Images and recordings, checking rules, frozen settings and follow-up questions | In use; D-031 ended the freeze of D-030 |
+| D-032 | Second checker model after the MVP; release postponed | Accepted |
 
 ## Accepted on 2026-12-13
 
@@ -195,6 +197,20 @@ Don't rewrite an accepted decision; add a new one that replaces it. Library comp
 **Alternatives:** A small fact-checking model as the judge; merged keyword and similarity ranking; more steps.
 **Why:** On the development set all targets were met, accepted statements showed the right source in 25 of 25 cases, and one of 24 runs hit a limit ([results](../evals/mvp/RESULTS-DEV.md)). Nothing showed a need for another model.
 **Trade-off:** The writer and the judge may share blind spots, and the sample is too small to rule that out. It's the first thing to test after the MVP.
+
+### D-031: Short follow-up questions before a sentence is accepted
+
+**Decision:** When the first check would accept a sentence, the same model answers short questions that each ask one thing: does the quoted passage state something or tell a writer what to say; does another passage give another answer about the same thing; would a reader of the post connect the sentence with what the source is about? The answers can only make a result stricter. Code also flags somebody else's "in my opinion" stated as fact. Ends the freeze of D-030; its other choices stay.
+**Alternatives:** More search, which wasn't the problem; one longer question, which failed even with complete evidence; larger passages, which would make evidence less exact; another model, which the owner ruled out.
+**Why:** In ten replayed Day 11 errors the decisive passage was always there, and the judge stopped at the passage with the same words. On new material, accepted problem sentences in drafts fell from 11 to 3 ([results](../evals/mvp/RESULTS-REMEDIATION.md)).
+**Trade-off:** Correct statements flagged rose from 13% to 24%, runs take about twice as long, and more of them reach a limit. Lost context is still missed in about half of the test statements. The criteria for resolving the release blocker weren't met. Fewer false conflicts after a [later change](../evals/mvp/RESULTS-REMEDIATION.md#changes-after-the-evaluation), checked on known material only.
+
+### D-032: Second checker model after the MVP; release postponed
+
+**Decision:** The owner ended the remediation on 2026-12-15, after one more hour of fixes. Qwen3.5 4B stays both writer and checker in the MVP. A second small model as the checker is tested after the MVP. Day 12 (release preparation) waits until the entire project and all planned development work are complete.
+**Alternatives:** Another remediation round with a new test set; adding a second model now; releasing with the limits stated.
+**Why:** The remaining misses are mostly a limit of the model, so more rules and prompts promise little. A second model needs a download, graphics memory beside Qwen and its own evaluation.
+**Trade-off:** Writer and checker keep their shared blind spots. The release blocker stays open, and lost context is still missed in about half of the test statements.
 
 ## Unresolved
 

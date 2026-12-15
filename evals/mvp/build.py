@@ -1,6 +1,7 @@
 """Make the source files from content.py, with programs that Windows already has.
 
-    uv run --project backend python evals/mvp/build.py
+    uv run --project backend python evals/mvp/build.py            # development material
+    uv run --project backend python evals/mvp/build.py final      # final test, content_final.py
 
 Edge prints the PDFs and images. The Windows voices read the voice notes, so the recordings are
 synthetic until a person records the scripts in VOICE-NOTES.md.
@@ -9,13 +10,15 @@ synthetic until a person records the scripts in VOICE-NOTES.md.
 import html
 import os
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
 import av
-from content import FLYER, SETS, Source
+import content
+import content_final
+from content import Source
 
-FOLDER = Path(__file__).parent / "sources"
 EDGE = Path(os.environ["PROGRAMFILES(X86)"]) / "Microsoft/Edge/Application/msedge.exe"
 VOICES = {"mine": "Microsoft David Desktop", "someone_else": "Microsoft Zira Desktop"}
 
@@ -82,9 +85,46 @@ def poster(source: Source) -> str:
     )
 
 
+def race_poster(source: Source) -> str:
+    name, date, start, chart, *years, entry, parking, quote = source.parts
+    rows = ""
+    for year in years:
+        label, value = year.split()
+        rows += (
+            f"<div class=row><span>{label}</span><i style='width:{int(value)}px'></i>"
+            f"<b>{value}</b></div>"
+        )
+    trees = "".join(
+        f"<rect x={x - 8} y=110 width=16 height=60 fill=#6b4423 />"
+        f"<circle cx={x} cy=75 r=48 fill=#2e7d32 />"
+        for x in (120, 260, 400)
+    )
+    sun = "<circle cx=660 cy=60 r=40 fill=#ffb300 />"
+    river = "<rect x=0 y=170 width=800 height=40 fill=#2a7de1 />"
+    style = (
+        "body{margin:0;padding:30px 50px;background:#fff7e0;color:#222;font:26px/1.4 'Segoe UI'}"
+        "h1{font-size:68px;margin:0;color:#b3261e}.row{display:flex;gap:16px;align-items:center}"
+        ".row i{display:block;height:30px;background:#b3261e}"
+    )
+    return (
+        f"<!doctype html><meta charset=utf-8><style>{style}</style><h1>{name}</h1>"
+        f"<div>{date}</div><div>{start}</div><p><b>{chart}</b></p>{rows}"
+        f"<p>{entry}</p><p>{parking}</p><p><em>{quote}</em></p>"
+        f"<svg width=800 height=210>{sun}{trees}{river}</svg>"
+    )
+
+
+IMAGES = {
+    "swim-log.png": (swim_log, "1100,780"),
+    "lido-poster.png": (poster, "900,1130"),
+    "run-diary.png": (swim_log, "1250,860"),
+    "race-poster.png": (race_poster, "900,1010"),
+}
+
+
 def image(source: Source, target: Path) -> None:
-    page = swim_log(source) if source.file == "swim-log.png" else poster(source)
-    size = "1100,780" if source.file == "swim-log.png" else "900,1130"
+    draw, size = IMAGES[source.file]
+    page = draw(source)
     edge(page, f"--screenshot={target}", f"--window-size={size}", "--hide-scrollbars")
 
 
@@ -112,9 +152,11 @@ def speech(source: Source, target: Path) -> None:
 
 
 def main() -> None:
-    FOLDER.mkdir(exist_ok=True)
-    for source in [s for sources, _ in SETS.values() for s in sources] + [FLYER]:
-        target = FOLDER / source.file
+    material = content_final if "final" in sys.argv else content
+    folder = Path(__file__).parent / getattr(material, "FOLDER", "sources")
+    folder.mkdir(exist_ok=True)
+    for source in [s for sources, _ in material.SETS.values() for s in sources] + [material.FLYER]:
+        target = folder / source.file
         if target.suffix == ".txt":
             target.write_text("\n\n".join(source.parts) + "\n", encoding="utf-8", newline="\n")
         else:

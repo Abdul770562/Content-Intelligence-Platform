@@ -2,7 +2,7 @@
 
 import json
 import re
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Sequence
 from typing import Annotated, Any, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
@@ -13,7 +13,7 @@ from groundwork.evidence import EvidenceStore
 from groundwork.ingest import sentences
 from groundwork.llm import inline_refs
 from groundwork.sources import EvidenceUnit
-from groundwork.textcheck import normalise
+from groundwork.textcheck import is_instruction, normalise
 from groundwork.verify import Verifier
 
 # Added to passages that a model read from an image or a recording.
@@ -242,7 +242,8 @@ class Toolbox:
             self._require_valid(s)
         self.draft_saves += 1
         self._sentences = dict(enumerate(new, start=1))
-        self._checks = {n: self._verify(s) for n, s in self._sentences.items()}
+        self._checks = {}
+        self._check_all()
         self._attempts = {}
         return self._draft_result()
 
@@ -263,6 +264,7 @@ class Toolbox:
         if args.action == "remove":
             del self._sentences[number], self._checks[number]
             self.revisions += 1
+            self._check_all()
             return self._draft_result()
 
         try:
@@ -271,7 +273,9 @@ class Toolbox:
             self.revision = None
             raise
         check = self._verify(
-            new, [q.evidence_id for q in old_check.conflicting] if old_check else []
+            new,
+            self._before(number),
+            [q.evidence_id for q in old_check.conflicting] if old_check else [],
         )
         self.revisions += 1
         self._attempts[number] = self._attempts.get(number, 0) + 1
@@ -282,6 +286,7 @@ class Toolbox:
             why = " ".join(check.reasons) if check else "It couldn't be checked."
             return self._draft_result(f"Not applied, because the old text passed. {why}")
         self._sentences[number], self._checks[number] = new, check
+        self._check_all()
         return self._draft_result()
 
     def _replacement(self, old: Sentence, args: ReviseSentence) -> Sentence:
@@ -318,12 +323,22 @@ class Toolbox:
         if s.kind in ("fact", "experience") and not s.evidence_ids:
             raise Refused(f"This {s.kind} has no evidence: {s.text!r}. Nothing was saved.")
 
-    def _verify(self, sentence: Sentence, against: Collection[str] = ()) -> SentenceCheck | None:
+    def _before(self, number: int) -> list[str]:
+        return [s.text for n, s in self._sentences.items() if n < number]
+
+    def _check_all(self) -> None:
+        """Other text before a sentence can change what it means. Known answers are reused."""
+        for n, s in self._sentences.items():
+            self._checks[n] = self._verify(s, self._before(n)) or self._checks.get(n)
+
+    def _verify(
+        self, sentence: Sentence, before: Sequence[str] = (), against: Collection[str] = ()
+    ) -> SentenceCheck | None:
         if sentence.kind in ("fact", "experience"):
             self._claims.add(normalise(sentence.text))
         if not self._verifier:
             return None
-        return self._verifier.check(sentence, self.retrieved, self._time_left(), against)
+        return self._verifier.check(sentence, self.retrieved, self._time_left(), against, before)
 
     def _draft_result(self, note: str = "") -> dict[str, Any]:
         """The current draft with its findings, and the passages the findings rest on."""
@@ -385,6 +400,8 @@ class Toolbox:
             }
             if unit.kind in _NOTES:
                 entry["note"] = _NOTES[unit.kind]
+            if is_instruction(unit.text):
+                entry["note"] = "This only tells a writer what to say. It isn't evidence."
             room -= len(json.dumps(entry, ensure_ascii=False))
             if room < 0 and shown:
                 break

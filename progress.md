@@ -2,9 +2,9 @@
 
 The single source of truth for project status. Other documents describe plans, not progress.
 
-**Last updated:** 2026-12-14
-**Phase:** evaluation, ahead of schedule: Days 1 to 10 finished, except that Gate B stays inconclusive. **Features and settings are frozen**
-**State:** The complete workflow runs in the browser for text, documents, images and recordings: add sources, run the agent, watch its steps, read the checked draft and its evidence, save edits that are checked again, and confirm or reject flagged claims. Drafts are measured against word limits set per run. The agent revises flagged sentences within limits. The development evaluation met its targets on a small set whose labels nobody has checked ([results](evals/mvp/RESULTS-DEV.md)). Gate A last passed with 23 of 24 tasks, with the current code. Most raw evaluation reports and the second AI model's label file are kept on the owner's computer, not in Git, so links to them don't open on GitHub.
+**Last updated:** 2026-12-15
+**Phase:** evaluation, ahead of schedule: Days 1 to 11 finished, except that Gate B stays inconclusive. **The final evaluation missed one of seven targets** ([results](evals/mvp/RESULTS-FINAL.md)), and the remediation, now closed, reduced the release blocker without resolving it ([results](evals/mvp/RESULTS-REMEDIATION.md)). **Development is paused, and Day 12 is postponed** ([D-032](docs/DECISIONS.md#d-032-second-checker-model-after-the-mvp-release-postponed))
+**State:** The complete workflow runs in the browser for text, documents, images and recordings: add sources, run the agent, watch its steps, read the checked draft and its evidence, save edits that are checked again, and confirm or reject flagged claims. Drafts are measured against word limits set per run. The agent revises flagged sentences within limits. The development evaluation met its targets on a small set whose labels nobody has checked ([results](evals/mvp/RESULTS-DEV.md)). Gate A last passed with 8 of 8 tasks in one round, with the current code (23 of 24 in three rounds before the last three fixes). Most raw evaluation reports and the second AI model's label file are kept on the owner's computer, not in Git, so links to them don't open on GitHub.
 
 ## Completed
 
@@ -28,12 +28,13 @@ Day 1 is the calendar day the owner authorizes implementation. Details: [ROADMAP
 | 8 | Interface: sources, live agent activity, draft | Done 2026-12-13 |
 | 9 | Interface: review workflow (**Gate C**), then feature freeze | Done 2026-12-14; **Gate C passed**: the owner completed the whole workflow in the browser, including a recording, playing its evidence, editing and confirming a sentence, and copying the post |
 | 10 | Development evaluation and fixes | Done 2026-12-14: targets met, two serious problems fixed ([results](evals/mvp/RESULTS-DEV.md)). Labels not independently checked |
-| 11 | Final evaluation and report | Not started |
-| 12 | Clean-install test, README and demo | Not started |
+| 11 | Final evaluation and report | Run once on 2026-12-15: six of seven targets met; **agent tasks 16 of 24, target 18** ([results](evals/mvp/RESULTS-FINAL.md)) |
+| – | Remediation of the Day 11 blocker, requested by the owner | Done 2026-12-15: fewer misleading sentences without a flag, but one of five criteria met ([results](evals/mvp/RESULTS-REMEDIATION.md)). Closed the same evening, after one more hour for three defects, checked on known material only |
+| 12 | Clean-install test, README and demo | **Postponed** by the owner until the entire project and all planned development work are complete |
 
 ## Must-have features
 
-Built: M1 to M12. PDF and DOCX evidence opens as text with its page or paragraph, not as a picture of the page. Verification was measured only on labels that no person has checked independently. Partly built: M13, whose final evaluation is planned for Day 11. Definitions: [PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md#must-have).
+Built: M1 to M12. PDF and DOCX evidence opens as text with its page or paragraph, not as a picture of the page. Verification was measured only on labels that no person has checked independently. M13 is built: the final evaluation has been run and can be repeated. Definitions: [PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md#must-have).
 
 ## Blockers: needed from the owner
 
@@ -43,31 +44,31 @@ Built: M1 to M12. PDF and DOCX evidence opens as text with its page or paragraph
 - [x] 2026-12-13: interface authorized, reusing the planned stack; installed React, Vite, TypeScript and Playwright inside `frontend/`
 - [ ] Confirm the hours available each day (the plan assumes about five)
 - [x] 2026-12-14: no labelling by the owner. Labels are fixed when the statements are written, and every report says that nobody has checked them
-- [ ] Optional, for Day 11: record [script 2](evals/mvp/VOICE-NOTES.md) and allow its publication. Otherwise a synthetic voice is used. All other evaluation sources are fictional
-- [ ] For Day 11: judge the eight final drafts, or leave that to the AI assistant, which the report would then say
+- [x] 2026-12-15: the owner chose to fix the release blocker before Day 12, with the same model
+- [x] 2026-12-15: the owner ended the remediation after one more hour of fixes and deferred a second small model as the checker until after the MVP. Nothing was downloaded
+- [x] 2026-12-15: the owner postponed Day 12
+- [ ] Name the development work that must be finished before Day 12
 
 ## Next action
 
-**Day 11, final evaluation.** First step: write the test set in a new file beside the development set, `evals/mvp/content_final.py`: new fictional sources for text, PDF, audio and images, 60 statements and 8 tasks in the same proportions. The audio source is [script 2](evals/mvp/VOICE-NOTES.md). Fix its labels and record the file's hash before anything runs.
+**Stopped for now; start nothing without the owner.** When work resumes, the owner names the development work that must be finished before Day 12. No second model is downloaded or built in before the MVP is released, and a trial then still needs the owner's approval of the download.
 
-Then: run it **once** on the frozen version; write a post for each task from one prompt and compare; write the report, including failures.
+### Handover, 2026-12-15
 
-### Handover, 2026-12-14
-
-- **Code:** branch `main`, pushed. The last code change is commit `bd72e1b`; only documentation changed after it.
+- **Code:** branch `main`, pushed, including the Day 11 evaluation, the remediation (D-031) and its three later fixes.
 - **Application:** works in the browser for all input types. To start it, follow [Run it](README.md#run-it).
-- **Outstanding for the MVP:** Day 11, then Day 12 (release preparation: clean-install test, README, recorded demo). Gate B stays inconclusive.
-- **Known issues:** listed in the [development results](evals/mvp/RESULTS-DEV.md#remaining-limitations). None blocks Day 11.
+- **Outstanding for the MVP:** the release blocker (misleading sentences without a flag) is reduced, not resolved. Then Day 12 (clean-install test, README, recorded demo), which is postponed. Gate B stays inconclusive.
+- **Known issues:** [why the rest still fails](evals/mvp/RESULTS-REMEDIATION.md#why-the-rest-still-fails), the [three later fixes](evals/mvp/RESULTS-REMEDIATION.md#changes-after-the-evaluation) and the [development results](evals/mvp/RESULTS-DEV.md#remaining-limitations).
 - **GitHub sidebar:** it still listed Claude as a contributor on 2026-12-14, because of two replaced commits (`4db2167`, `6651ed2`) that are on no branch. `main` has no such attribution, so rewriting history wouldn't help. If it doesn't clear by itself, the owner can ask GitHub Support.
 
 Must stay unchanged:
 
-- Prompts, rules, limits and models are frozen until the test set has run (D-030). It runs once, and nothing is tuned on it.
-- The test must differ from the development set. Neither set's labels are changed after a run.
+- The Day 11 and remediation sets have been used. Neither can show whether later changes work.
+- The labels of all sets stay as they are.
 - Every report says that the AI assistant wrote the labels and that no person checked them.
 - Results, datasets and labels of Gate A and Gate B aren't changed.
 - Nothing is downloaded, committed or pushed without the owner's approval. Raw reports, recordings, photos and the second AI model's label file stay out of Git.
-- Tone analysis and tone adaptation wait until after the MVP release ([scope](docs/PRODUCT_SPEC.md#deferred-until-after-the-mvp)).
+- A second checker model, tone analysis and tone adaptation wait until after the MVP release ([scope](docs/PRODUCT_SPEC.md#deferred-until-after-the-mvp)).
 
 ### Manual PDF test, 2026-12-13
 
@@ -113,3 +114,5 @@ Two technical questions are unresolved: the speech model's size and the input li
 | 2026-12-14 | Sentences about what an image shows are now compared with the original image (D-028), and notes cover every person. 534 backend and evaluation tests and 10 browser tests pass. Gate A not repeated: text sources take the same path as before |
 | 2026-12-14 | Day 10: wrote fictional sources, 60 labelled statements, eight tasks and two voice-note scripts; ran them on the real model. Fixed a hidden instruction that counted as evidence and a rule that made the agent drop the author's own figure (D-029), then froze the settings (D-030). Tried one more prompt line over three seeds and dropped it. Gate A repeated, 23 of 24. 559 backend and evaluation tests and 10 browser tests pass |
 | 2026-12-14 | Committed and pushed Day 10. Reviewed the documents, corrected outdated statements and wrote the handover. No code changed |
+| 2026-12-15 | Day 11: wrote a new test set and protocol, then ran the final evaluation once, with a plain prompt for comparison. Six of seven targets met; agent tasks 16 of 24. No product code changed |
+| 2026-12-15 | Remediation: traced ten accepted errors, added short follow-up questions (D-031), and ran one fresh evaluation before and after. One of five criteria met. Then fixed false conflicts, contest places and malformed tool calls within an hour. 625 backend and evaluation tests and 10 browser tests pass; Gate A, one round: 8 of 8. Closed the remediation, deferred the second checker model and Day 12 (D-032), updated the documents, then committed and pushed |

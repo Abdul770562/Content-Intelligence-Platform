@@ -1,6 +1,6 @@
 # Technology stack
 
-Planned technology for the MVP. The agent model and runtime have been [benchmarked](#gate-a-result) and verification has been [evaluated](#gate-b-result); the rest hasn't. Costs and hardware are in [FREE_TIER_CONSTRAINTS.md](FREE_TIER_CONSTRAINTS.md).
+Planned technology for the MVP. The agent model and runtime have been [benchmarked](#gate-a-result) and verification has been [evaluated](#gate-b-result), also as part of the [whole workflow](../evals/mvp/RESULTS-FINAL.md). Images and speech have been tested on [a few files](#other-checks). Costs and hardware are in [FREE_TIER_CONSTRAINTS.md](FREE_TIER_CONSTRAINTS.md).
 
 | Label | Meaning |
 |---|---|
@@ -31,7 +31,7 @@ Planned technology for the MVP. The agent model and runtime have been [benchmark
 |---|---|---|
 | Agent loop | Hand-written loop | Decided ([D-016](DECISIONS.md#d-016-hand-written-agent-loop)) |
 | Agent and writing model | Qwen3.5 4B | Decided ([D-017](DECISIONS.md#d-017-qwen35-4b-on-ollama-with-built-in-tool-calling)) |
-| Verification model | The same model | Proposed ([D-030](DECISIONS.md#d-030-settings-frozen-for-the-final-evaluation)) |
+| Verification model | The same model | Decided for the MVP ([D-030](DECISIONS.md#d-030-settings-frozen-for-the-final-evaluation), [D-032](DECISIONS.md#d-032-second-checker-model-after-the-mvp-release-postponed)) |
 | Reading images | Qwen3.5 4B, the same model | Decided ([D-025](DECISIONS.md#d-025-the-agents-model-reads-images-whisper-base-hears-recordings)) |
 | Model runtime | Ollama 0.40.22, started with `scripts/start-ollama.ps1` | Decided (D-017) |
 | Speech recognition | faster-whisper, `base` model, on the CPU | In use; size not settled (U-06) |
@@ -149,6 +149,8 @@ In the Gate A drafts, 2 of 33 sentences were flagged. Both were correct: a calcu
 
 **Inconclusive in the third evaluation**, on 174 other statements: all criteria are met, with 75 of 78 problems and 14 of 96 correct statements flagged ([results](../evals/verification/gate_b/RESULTS-3.md)). The owner hasn't checked the labels yet. A repeat of Gate A with this verifier passed 23 of 24.
 
+Later results, including the follow-up questions added after the final evaluation: [final evaluation](../evals/mvp/RESULTS-FINAL.md) and [remediation](../evals/mvp/RESULTS-REMEDIATION.md).
+
 ### Other checks
 
 | Test | When | Pass when |
@@ -168,6 +170,7 @@ A first speech trial used two synthetic Windows voices reading a 425-word script
 
 | Technology | Add it when |
 |---|---|
+| Second small model as the checker | The MVP is released. It must fit beside Qwen in 8 GB of GPU memory, have a suitable licence and beat Qwen on the known statements. Possible candidates, none downloaded or tested: MiniCheck-Flan-T5-Large, HHEM-2.1-Open, Granite Guardian |
 | PostgreSQL, vector database | There are several users or far more evidence |
 | Job queue | Work must survive restarts |
 | Docling or similar | Scanned files, slides or complex tables are needed |

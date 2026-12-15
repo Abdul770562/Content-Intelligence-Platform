@@ -107,7 +107,7 @@ In this order:
 
 ### Deferred until after the MVP
 
-Tone analysis and tone adaptation, voice profile, learning from edits, web research, more output formats, scanned PDFs, slide files, speaker identification, languages other than English, login, public deployment, publishing to social networks and video.
+A second small model as the checker ([D-032](DECISIONS.md#d-032-second-checker-model-after-the-mvp-release-postponed)), tone analysis and tone adaptation, voice profile, learning from edits, web research, more output formats, scanned PDFs, slide files, speaker identification, languages other than English, login, public deployment, publishing to social networks and video.
 
 ### Will not build
 

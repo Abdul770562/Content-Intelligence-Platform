@@ -16,6 +16,10 @@ class ModelTimeout(ModelError):
     """One model call took longer than allowed."""
 
 
+class UnreadableReply(ModelError):
+    """The runtime works, but it couldn't read the tool call that the model wrote."""
+
+
 class ToolCall(BaseModel):
     name: str
     arguments: Any = Field(default_factory=dict)
@@ -139,6 +143,8 @@ class OllamaModel:
             ) from error
         except httpx.HTTPStatusError as error:
             detail = error.response.text[:300]
+            if error.response.status_code == 500 and "syntax error" in detail.lower():
+                raise UnreadableReply(f"HTTP 500: {detail}") from error
             raise ModelError(f"HTTP {error.response.status_code}: {detail}") from error
         except (httpx.HTTPError, ValueError, KeyError, TypeError) as error:
             raise ModelError(f"{type(error).__name__}: {error}") from error

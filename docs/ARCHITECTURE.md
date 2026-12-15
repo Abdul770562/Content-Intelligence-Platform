@@ -89,6 +89,7 @@ The list may shrink if testing shows a small model works better with fewer tools
 ### Permissions
 
 - Tools are an allowlist with validated arguments. Unknown tools and invalid arguments are refused, and the refusal is returned to the model.
+- A reply that the runtime can't read, such as a malformed tool call, counts as an invalid action. The model can try again.
 - Tools see only the sources chosen for the run, by ID. They don't accept file paths.
 - `save_draft` and `revise_sentence` reject evidence IDs that weren't retrieved in this run.
 - No tool can run commands, use the network, delete or edit sources, change ownership, alter a verification result, or confirm a claim for the author.
@@ -147,12 +148,16 @@ Code checks every sentence when the agent saves or revises it, and again makes s
 7. **Compare in code.** Every number and direct quotation must be in the supporting passages. In a first-person sentence, a figure from someone else's source counts only if that part of the sentence says who reports it ([D-029](DECISIONS.md#d-029-fixes-from-the-development-evaluation)). One end of a range such as "30–36" isn't enough, and a figure that the next passage says another report puts differently is conflicting ([D-026](DECISIONS.md#d-026-three-wording-rules-from-the-first-real-files)). A passage that gives another number for the same thing counts against the sentence. A sentence that loses a word of doubt, such as "may", or states what the source only supposes ("if the class had 8 pupils"), isn't supported. Nor is one that names a person whom the source only calls "I", adds a rate such as "per week", denies what the source leaves open, or says "alone" about something else ([D-027](DECISIONS.md#d-027-three-more-wording-rules-and-one-false-conflict-less)).
 8. **Look at the image.** If only notes about an image bear on a sentence, the model compares the sentence with the original image, without the notes ([D-028](DECISIONS.md#d-028-sentences-about-an-image-are-compared-with-the-image)). What can be seen is supported, what can't is unsupported, and a wrong count, colour or place is contradicted. Code refuses jobs, relationships, feelings and origins that aren't written in the image, whatever the model answers. Text in an image is judged as text. If the image can't be compared, the author is asked.
 9. **Apply the ownership rule.** A sentence with first-person wording needs support from a *mine* source, and an image never shows who "I" is. No label from a model can exempt it.
+10. **Ask follow-up questions** ([D-031](DECISIONS.md#d-031-short-follow-up-questions-before-a-sentence-is-accepted)). Each asks the model one thing, and none can clear a flag:
+    - *Instruction:* does a quoted passage state something, or tell a writer what to say? In the second case the sentence is judged again without it.
+    - *Other sources:* does another passage give another answer about the same thing? Code picks the passages, and the model compares them one at a time. Another period or occasion isn't a conflict: unless the sentence names the same occasion, the passage must still disagree once the model is told what it is about.
+    - *Context:* would a reader connect the sentence with what its source is about? This takes the draft's previous three sentences into account, so a change also rechecks what follows it.
 
 A sentence is left unchecked only if the agent and the judge both call it an opinion or similar, and code finds no number, quotation or first-person wording in it. If the judge fails twice or time runs out, the sentence is unsupported.
 
-Code can downgrade a "supported" result but never upgrade one. The agent and the judge use the same model, so they may share blind spots ([D-030](DECISIONS.md#d-030-settings-frozen-for-the-final-evaluation)). The code checks and the labelled evaluation exist to limit and measure that.
+Code can downgrade a "supported" result but never upgrade one. The agent and the judge use the same model, so they may share blind spots ([D-030](DECISIONS.md#d-030-settings-frozen-for-the-final-evaluation)). The code checks and the labelled evaluation exist to limit and measure that. A separate checker model isn't part of the MVP ([D-032](DECISIONS.md#d-032-second-checker-model-after-the-mvp-release-postponed)).
 
-The judge can answer the same question differently, even at temperature 0, depending on what the model processed before. Known weaknesses ([measured](../evals/verification/gate_b/RESULTS-3.md)): about one correct sentence in seven is still flagged, mostly for using other words than the source. The judge sometimes sees a contradiction in an unrelated figure. The second look can clear a sentence whose contradiction the judge missed. Search matches words, not meaning, so a conflict worded very differently can be missed. Sentences with several facts, and correct calculations such as "twice as long", can be flagged wrongly. Each sentence is checked alone, so a word such as "since then" can point to the wrong thing without a flag ([development evaluation](../evals/mvp/RESULTS-DEV.md#remaining-limitations)).
+The judge can answer the same question differently, even at temperature 0, depending on what the model processed before. Known weaknesses ([measured](../evals/verification/gate_b/RESULTS-3.md)): about one correct sentence in seven is still flagged, mostly for using other words than the source. The judge sometimes sees a contradiction in an unrelated figure. The second look can clear a sentence whose contradiction the judge missed. Search matches words, not meaning, so a conflict worded very differently can be missed. Sentences with several facts, and correct calculations such as "twice as long", can be flagged wrongly. The follow-up questions still miss about half of the sentences that lost their context, and can still take a different occasion for a conflict ([remediation](../evals/mvp/RESULTS-REMEDIATION.md#why-the-rest-still-fails)).
 
 ### Revision
 
@@ -254,10 +259,10 @@ Ingestion and agent runs use one background thread, one job at a time, with prog
 ```text
 backend/
   src/groundwork/
-    agent/  prompts/  api.py  service.py  db.py  ingest.py  media.py  evidence.py  verify.py  textcheck.py  llm.py  config.py
+    agent/  prompts/  api.py  service.py  db.py  ingest.py  media.py  evidence.py  verify.py  followup.py  textcheck.py  llm.py  config.py
   tests/
 frontend/         src/  e2e/
-evals/            gate_a/  verification/  reports/
+evals/            gate_a/  verification/  mvp/  reports/
 scripts/          start-ollama.ps1
 docs/
 ```

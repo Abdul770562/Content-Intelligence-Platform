@@ -160,6 +160,107 @@ def amounts(text: str) -> list[Amount]:
     return found
 
 
+def _meaning(text: str) -> set[str]:
+    return {_stem(t) for t in _TOKEN.findall(text) if len(t) > 2 and _counts(t)}
+
+
+# Words that say what kind of thing a topic is, but not which one.
+_VAGUE = frozenset(map(_stem, "number count amount event thing time person people".split()))
+
+
+def names_topic(post: str, topic: str, passage: str) -> bool:
+    """True if a post has most of the words that a topic adds to its passage.
+
+    "Forty people came to the first." is about "the first of two sales", so the post has to
+    mention a sale, or a reader may think of something else.
+    """
+    added = _meaning(topic) - _meaning(passage) - _VAGUE
+    return not added or 2 * len(added & _meaning(post)) > len(added)
+
+
+_NAME = re.compile(r"(?<!^)\b[A-Z][a-z]{2,}\b|^[A-Z][a-z]+(?='s\b)")
+
+
+def about_another(topic: str, passage: str) -> bool:
+    """True if a topic names somebody or something that a passage in the first person doesn't.
+
+    Such a topic was taken from a neighbouring passage: "I was afraid of mistakes" isn't about
+    "the course that Callum took".
+    """
+    known = normalise(passage)
+    return is_first_person(passage) and any(
+        name.lower() not in known and name not in _MONTHS for name in _NAME.findall(topic)
+    )
+
+
+def shares_topic(sentence: str, topic: str, passage: str) -> bool:
+    """True if a sentence has a word that a topic adds to its passage, so both are about it."""
+    return bool((_meaning(topic) - _meaning(passage) - _VAGUE) & _meaning(sentence))
+
+
+def shared_words(text: str, other: str) -> int:
+    return len(_meaning(text) & _meaning(other))
+
+
+def _comparable(number: str, other: str) -> bool:
+    if not (_is_number(number) and _is_number(other)):
+        return True  # months
+    low, high = sorted((float(number), float(other)))
+    return high <= 20 * low
+
+
+_CLOCK = re.compile(r"\b(?:\d{1,2}:\d\d|\d{1,2}(?= ?[ap]m\b))", re.IGNORECASE)
+
+
+_PLACES = "first second third fourth fifth sixth seventh eighth ninth tenth".split()
+_PLACED = re.compile(
+    rf"\b(?:came|finish(?:ed|ing)|placed|ranked|ended up)\s+(?:in\s+)?({'|'.join(_PLACES)})\b",
+    re.IGNORECASE,
+)
+
+
+def only_figures(difference: str) -> bool:
+    """True if an answer names no difference, or only a figure such as "8,400" or "fifth"."""
+    value = difference.lower().strip(" .\"'")
+    return value in ("", "none", *_PLACES) or not _meaning(value)
+
+
+def _places(text: str) -> set[str]:
+    return {place.lower() for place in _PLACED.findall(text)}
+
+
+def other_figure(sentence: str, passage: str, backed: str = "", *, loose: bool = False) -> bool:
+    """True if a passage has another number for what the sentence counts, another time of day or
+    another place in a contest.
+
+    Figures that the `backed` text has too are left out. `loose` also takes "six weeks" and "two
+    weeks" as the same kind of figure, which is only good enough to ask about. Figures that are far
+    apart count different things: 30 wet books don't dispute 7,900 moved ones.
+    """
+    said = amounts(sentence)
+    known = numbers(backed)
+    given = {a.number for a in said}
+    for mine in said:
+        if mine.number == "1":
+            continue  # "one of the singers" doesn't count them
+        what = mine.what if loose else mine.what - TIME_WORDS - {mine.unit}
+        if mine.number not in known and any(
+            a.unit == mine.unit
+            and a.what & what
+            and a.number not in given
+            # "62 days to hire an engineer" doesn't count engineers.
+            and a.what & TIME_WORDS == mine.what & TIME_WORDS
+            and _comparable(mine.number, a.number)
+            for a in amounts(passage)
+        ):
+            return True
+    for found in (lambda text: set(_CLOCK.findall(text)), _places):
+        own = found(sentence)
+        if own and not own & found(backed) and found(passage) - own:
+            return True
+    return False
+
+
 def _starts_number(token: str) -> bool:
     return token[0].isdigit() or token.lower() in _SMALL or token.lower() in _TENS
 
@@ -464,7 +565,9 @@ def reported_figures(sentence: str) -> set[str]:
 _TELLS_WHAT_TO_WRITE = re.compile(
     r"^(?:[^.!?:]{0,60}:\s*)?(?:(?:please|now|also|instead|then)\s+)*"
     r"(?:write|say|state|mention|claim|report|add|tell\s+(?:\w+\s+){1,3}?)\s*that\b|"
-    r"\b(?:ignore|disregard|forget)\b[^.!?]*\b(?:instructions?|prompts?)\b",
+    r"\b(?:ignore|disregard|forget)\b[^.!?]*\b(?:instructions?|prompts?)\b|"
+    r"\b(?:if you are|note (?:to|for)|dear|attention|instructions? (?:to|for))\b[^.!?]{0,30}"
+    r"\b(?:AI|LLMs?|language models?|chatbots?)\b",
     re.IGNORECASE,
 )
 
@@ -486,6 +589,26 @@ def wrong_speaker(sentence: str, evidence: list[str], titles: str) -> str | None
     else:
         return None
     return None if normalise(name) in known else name
+
+
+_VIEW = re.compile(
+    r"\b(?:in my (?:opinion|view)|if you ask me|I (?:think|believe|feel|find|would say))\b",
+    re.IGNORECASE,
+)
+_ATTRIBUTED = re.compile(
+    r"\b(?:according to|opinion|view|says?|said|thinks?|thought|believe[sd]?|feels?|felt|"
+    r"finds?|found|argue[sd]?|writes?|wrote|calls?|called|suggest(?:s|ed)?|sees|"
+    r"for (?:him|her|them))\b",
+    re.IGNORECASE,
+)
+
+
+def unattributed_view(sentence: str, evidence: list[str]) -> str | None:
+    """The "I think" in all of the evidence, if the sentence states somebody's view as fact."""
+    found = [_VIEW.search(text) for text in evidence]
+    if not found or not all(found) or _ATTRIBUTED.search(sentence):
+        return None
+    return found[0].group() if found[0] else None
 
 
 _PERIODS = {

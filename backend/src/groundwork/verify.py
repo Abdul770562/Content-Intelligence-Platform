@@ -8,7 +8,7 @@ import base64
 import json
 import re
 import time
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Sequence
 from functools import partial
 from importlib.resources import files
 from itertools import chain, zip_longest
@@ -25,11 +25,13 @@ from groundwork.agent.records import (
     outcome,
 )
 from groundwork.evidence import EvidenceStore
+from groundwork.followup import ModelFollowUp
 from groundwork.llm import JsonModel, ModelError, ModelTimeout
 from groundwork.media import VALUE_NOTE
 from groundwork.sources import EvidenceUnit
 from groundwork.textcheck import (
     TIME_WORDS,
+    about_another,
     added_rate,
     amounts,
     denies_proof,
@@ -45,9 +47,12 @@ from groundwork.textcheck import (
     lost_exception,
     lost_limit,
     mentions_picture,
+    names_topic,
     normalise,
     numbers,
     one_end,
+    only_figures,
+    other_figure,
     other_thing_alone,
     quotations,
     relies_on,
@@ -56,8 +61,11 @@ from groundwork.textcheck import (
     reports_other_figure,
     rounds,
     same_amount,
+    shared_words,
+    shares_topic,
     stronger_words,
     takes_back,
+    unattributed_view,
     wrong_speaker,
 )
 
@@ -110,8 +118,9 @@ class Look(BaseModel):
 
 
 class Judge(Protocol):
-    """A judge may also have the `compare` and `look` methods below. Without `compare`, the first
-    answer stands. Without `look`, what only an image shows needs the author's confirmation."""
+    """A judge may also have the methods and the `follow_up` below. Without `compare`, the first
+    answer stands. Without `look`, what only an image shows needs the author's confirmation.
+    Without `follow_up`, sentences aren't checked for lost context and similar problems."""
 
     def __call__(
         self, sentence: str, passages: list[EvidenceUnit], timeout_s: float
@@ -121,6 +130,7 @@ class Judge(Protocol):
 class ModelJudge:
     def __init__(self, model: JsonModel):
         self._model = model
+        self.follow_up = ModelFollowUp(model)
 
     def __call__(self, sentence: str, passages: list[EvidenceUnit], timeout_s: float) -> Judgement:
         listed = [
@@ -212,6 +222,10 @@ class Verifier:
         self._clock = clock
         self._known: dict[tuple, SentenceCheck] = {}
         self._earlier: dict[str, _Earlier] = {}
+        self._follow_up: ModelFollowUp | None = getattr(judge, "follow_up", None)
+        self._orders: dict[str, bool] = {}  # passages, and whether they tell a writer what to say
+        self._topics: dict[str, str] = {}
+        self._connected: dict[tuple[str, str, str], bool] = {}
 
     def check(
         self,
@@ -219,11 +233,27 @@ class Verifier:
         retrieved: Collection[str],
         timeout_s: float,
         against: Collection[str] = (),
+        before: Sequence[str] = (),
     ) -> SentenceCheck | None:
         """Return None if there is no time, or the model gave no usable answer.
 
         `against` names passages that contradicted an earlier wording. They are always shown.
+        `before` is the draft up to this sentence, because it decides what a reader takes "it" or
+        "the first weekend" to mean.
         """
+        started = self._clock()
+        check = self._check_alone(sentence, retrieved, timeout_s, against)
+        if check is None or check.status != "supported" or not self._follow_up:
+            return check
+        return self._check_context(sentence.text, before, check, started + timeout_s)
+
+    def _check_alone(
+        self,
+        sentence: Sentence,
+        retrieved: Collection[str],
+        timeout_s: float,
+        against: Collection[str],
+    ) -> SentenceCheck | None:
         valid = [i for i in sentence.evidence_ids if i in self._store.units and i in retrieved]
         key = (sentence.text, sentence.kind, tuple(sentence.evidence_ids), tuple(valid))
         if key not in self._known:
@@ -232,20 +262,17 @@ class Verifier:
             always = list(dict.fromkeys([*valid, *against, *earlier.contradicts]))
             passages = find_passages(sentence.text, always, self._store)
             deadline = started + timeout_s
-            judgement = self._ask(partial(self._judge, sentence.text, passages), deadline)
-            if judgement is None:
+            found = self._judge_passages(sentence.text, passages, deadline)
+            if found is None:
                 return None
-            if judgement.verdict == "not_mentioned" and (unseen := self._unseen(passages)):
-                # The search needs shared words. A small selection can simply be read in full.
-                passages += unseen
-                judgement = self._ask(partial(self._judge, sentence.text, unseen), deadline)
-                if judgement is None:
-                    return None
-            else:
-                judgement = self._look_again(sentence.text, passages, judgement, deadline)
+            passages, judgement = found
             judgement = _keep_earlier(earlier, judgement, passages)
             sight = self._look_at_image(sentence, valid, passages, judgement, earlier, deadline)
             check = decide(sentence, valid, passages, judgement, self._store, sight)
+            if check.status == "supported" and not sight and self._follow_up:
+                check = self._compare_sources(sentence.text, check, deadline)
+                if check is None:
+                    return None
             for q in check.conflicting:  # some are found by code, after the model's answer
                 earlier.contradicts.setdefault(
                     q.evidence_id, Finding(id=q.evidence_id, quote=q.quote)
@@ -254,13 +281,142 @@ class Verifier:
             self._known[key] = check
         return self._known[key]
 
+    def _judge_passages(
+        self, text: str, passages: list[EvidenceUnit], deadline: float
+    ) -> tuple[list[EvidenceUnit], Judgement] | None:
+        """The passages that were used and the model's answer.
+
+        If it quotes a passage that only tells a writer what to say, it has to answer again
+        without that passage.
+        """
+        while True:
+            passages = [p for p in passages if not self._orders.get(p.id)]
+            judgement = self._ask(partial(self._judge, text, passages), deadline)
+            if judgement is None:
+                return None
+            if judgement.verdict == "not_mentioned" and (unseen := self._unseen(passages)):
+                # The search needs shared words. A small selection can simply be read in full.
+                passages = passages + unseen
+                judgement = self._ask(partial(self._judge, text, unseen), deadline)
+                if judgement is None:
+                    return None
+            else:
+                judgement = self._look_again(text, passages, judgement, deadline)
+            if not self._follow_up:
+                return passages, judgement
+            shown = {p.id: p for p in passages}
+            quoted = _real_quotes([*judgement.supports, *judgement.contradicts], shown)
+            for unit in (shown[q.evidence_id] for q in quoted):
+                if unit.kind == "ai_description" or unit.id in self._orders:
+                    continue
+                answer = self._ask(partial(self._follow_up.speaks, unit), deadline)
+                if answer is None:
+                    return None
+                self._orders[unit.id] = answer.kind == "orders_text"
+            if not any(self._orders.get(q.evidence_id) for q in quoted):
+                return passages, judgement
+
+    def _compare_sources(
+        self, text: str, check: SentenceCheck, deadline: float
+    ) -> SentenceCheck | None:
+        """Look for a passage that gives another answer than the ones that support the sentence."""
+        supporting = [q.evidence_id for q in check.supporting]
+        for unit in rival_passages(text, supporting, self._store):
+            if self._orders.get(unit.id):
+                continue
+            disputes = self._disputes(text, unit, "", deadline)
+            if disputes:
+                # "It lasted four hours" may be about another evening than the sentence. Unless the
+                # sentence names the same occasion, the passage must still disagree when the model
+                # is told what it is about.
+                topic = self._topic(unit, deadline)
+                if topic is None:
+                    return None
+                if not shares_topic(text, topic, unit.text):
+                    disputes = self._disputes(text, unit, topic, deadline)
+            if disputes is None:
+                return None
+            if disputes:
+                check.conflicting.append(Quote(evidence_id=unit.id, quote=unit.text))
+                check.status = "conflicting"
+                check.reasons = ["The sources disagree about this."]
+                break
+        return check
+
+    def _disputes(self, text: str, unit: EvidenceUnit, topic: str, deadline: float) -> bool | None:
+        ask = partial(self._follow_up.disagrees, text, unit, topic)
+        answer = self._ask(ask, deadline)
+        if answer is None:
+            return None
+        if answer.same_subject == "yes" and answer.both_true == "no":
+            return True
+        # The model sometimes sees that both count the same thing and accepts both counts, or
+        # names the disputed figure itself as the difference.
+        return only_figures(answer.difference) and other_figure(text, unit.text)
+
+    def _topic(self, unit: EvidenceUnit, deadline: float) -> str | None:
+        """What a passage is about, asked once per run."""
+        if unit.id not in self._topics:
+            around = _around(unit, self._store)
+            answer = self._ask(partial(self._follow_up.topic, unit, around), deadline)
+            if answer is None:
+                return None
+            self._topics[unit.id] = answer.topic.strip(" .") or unit.text
+        return self._topics[unit.id]
+
+    def _check_context(
+        self, text: str, before: Sequence[str], check: SentenceCheck, deadline: float
+    ) -> SentenceCheck | None:
+        """Flag a sentence that a reader will connect with something else than its source does."""
+        started = self._clock()
+        earlier = " ".join(before[-3:])
+        for quote in check.supporting:
+            unit = self._store.units[quote.evidence_id]
+            if unit.kind == "ai_description":
+                continue
+            topic = self._topic(unit, deadline)
+            if topic is None:
+                return None
+            if names_topic(f"{earlier} {text}", topic, unit.text) or about_another(
+                topic, unit.text
+            ):
+                continue
+            key = (text, earlier, unit.id)
+            if key not in self._connected:
+                # Asked with the topic, then with the text around the passage. The topic can be
+                # wrong, so both answers must be "other".
+                near = [u for u in _around(unit, self._store) if u.position <= unit.position]
+                labelled = f"{unit.text} (This is about {topic}.)"
+                same = False
+                for source in (labelled, " ".join(u.text for u in near)):
+                    ask = partial(self._follow_up.connects, text, earlier, source)
+                    answer = self._ask(ask, deadline)
+                    if answer is None:
+                        return None
+                    if same := answer.same == "same":
+                        break
+                self._connected[key] = same
+            if not self._connected[key]:
+                personal = is_first_person(text)
+                return check.model_copy(
+                    update={
+                        "status": "needs_confirmation" if personal else "unsupported",
+                        "reasons": [
+                            f"A reader will connect this with something else. In the source it is "
+                            f"about {topic}."
+                        ],
+                        "seconds": round(check.seconds + self._clock() - started, 3),
+                    }
+                )
+        return check
+
     def _unseen(self, passages: list[EvidenceUnit], limit: int = 24) -> list[EvidenceUnit]:
         """All other passages, unless there are too many for one question."""
         shown = {p.id for p in passages}
         rest = [
             u
             for u in self._store.units.values()
-            if u.id not in shown and not is_instruction(u.text)
+            if u.id not in shown and not is_instruction(u.text) and not self._orders.get(u.id)
         ]
         return rest if len(rest) <= limit else []
 
@@ -406,9 +562,10 @@ def verify_run(
     """
     deadline = clock() + max_seconds
     retrieved = set(record.retrieved_evidence_ids)
+    texts = [sentence.text for sentence in record.draft]
     record.checks = [
-        verifier.check(sentence, retrieved, deadline - clock()) or NOT_CHECKED
-        for sentence in record.draft
+        verifier.check(sentence, retrieved, deadline - clock(), before=texts[:index]) or NOT_CHECKED
+        for index, sentence in enumerate(record.draft)
     ]
     flagged = any(c.flagged for c in record.checks)
     record.verification, record.stop_reason = outcome(record.checks, flagged, record.stop_reason)
@@ -437,6 +594,41 @@ def find_passages(
             if near and len(found) < total:
                 found.setdefault(near.id, near)
     return [u for u in found.values() if not is_instruction(u.text)]
+
+
+def _around(unit: EvidenceUnit, store: EvidenceStore) -> list[EvidenceUnit]:
+    """A passage with the three before it and the one after it."""
+    position = _position(unit.id)
+    near = (store.units.get(f"{unit.source_id}-{n}") for n in range(position - 3, position + 2))
+    return [u for u in near if u and not is_instruction(u.text)]
+
+
+def rival_passages(
+    text: str, supporting: Collection[str], store: EvidenceStore, limit: int = 6
+) -> list[EvidenceUnit]:
+    """Passages that may give another answer than the supporting ones, best first per source.
+
+    Those with another figure for what the sentence counts, or another time of day, come from any
+    source that doesn't have the sentence's own figure. A source that supports nothing is also
+    compared by its words.
+    """
+    found: list[EvidenceUnit] = []
+    for source_id in store.sources:
+        units = store.source_units(source_id)
+        backed = " ".join(u.text for u in units if u.id in supporting)
+        figures, others = [], []
+        for u in units:
+            if u.id in supporting or u.kind == "ai_description" or is_instruction(u.text):
+                continue
+            shared = shared_words(text, u.text)
+            if other_figure(text, u.text, backed, loose=True):
+                figures.append((shared, u))
+            elif shared and not backed:
+                others.append((shared, u))
+        figures.sort(key=lambda pair: -pair[0])
+        others.sort(key=lambda pair: -pair[0])
+        found += [u for _, u in [*figures[:limit], *others[: max(0, 3 - len(figures))]]]
+    return found
 
 
 def _remarks_after(evidence_ids: list[str], store: EvidenceStore) -> list[str]:
@@ -621,6 +813,9 @@ def decide(
         return result("unsupported", f'The source says this as "I" and doesn\'t name {name}.')
 
     texts = [shown[q.evidence_id].text for q in usable]
+    foreign = all(_ownership(q, store) != "mine" for q in usable)
+    if foreign and (view := unattributed_view(sentence.text, texts)):
+        return result("unsupported", f'This is somebody\'s view: the source says "{view}".')
     if unknown := denies_what_is_unknown(sentence.text, texts):
         return result("unsupported", f'The source leaves this open: it says "{unknown}".')
     if thing := other_thing_alone(sentence.text, texts):

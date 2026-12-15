@@ -5,7 +5,7 @@ Two fictional scripts, about two minutes each, for recordings that can be publis
 | Script | Use | File |
 |---|---|---|
 | 1 | Development (Day 10) | `sources/bike-trial.m4a`, for now read by a Windows voice |
-| 2 | Final test (Day 11) | Not recorded yet. Don't use it for tuning |
+| 2 | Final test (Day 11) | `sources_final/course-note.m4a`, read by a Windows voice |
 
 ## Script 1: the cargo bike
 

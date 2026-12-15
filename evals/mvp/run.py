@@ -52,7 +52,7 @@ def shows(check: SentenceCheck, evidence: str, store: EvidenceStore) -> bool:
 def ingest(db: Database, media: MediaReader) -> tuple[dict[str, str], list[dict]]:
     ids, log = {}, []
     for source in [s for sources, _ in content.SETS.values() for s in sources] + [content.FLYER]:
-        data = (HERE / "sources" / source.file).read_bytes()
+        data = (HERE / getattr(content, "FOLDER", "sources") / source.file).read_bytes()
         started = time.monotonic()
         stored = db.add_file(data, source.file, source.ownership, source.title, media)
         ids[source.file] = stored.id
