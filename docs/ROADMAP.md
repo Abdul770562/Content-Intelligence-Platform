@@ -149,4 +149,4 @@ A three-minute recording of real runs:
 
 ## After the MVP
 
-First, test a second small model as the checker (D-032). Then, in order of value: more evaluation data, voice profile, more output formats, web research, scanned documents and slides, then public deployment.
+First, test a second small model as the checker (D-032). Voice profiles and more output formats were brought forward at the owner's request ([D-034](DECISIONS.md#d-034-author-voice-and-platform-formats-brought-forward)). Then, in order of value: more evaluation data, web research, scanned documents and slides, then public deployment.

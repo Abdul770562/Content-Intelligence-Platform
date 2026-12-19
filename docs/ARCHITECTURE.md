@@ -112,6 +112,26 @@ An image is used at four points:
 
 Verification looks at the image again when only notes bear on a sentence ([step 8](#verification)).
 
+### Brief, voice and platforms
+
+Every run has a *brief* ([D-034](DECISIONS.md#d-034-author-voice-and-platform-formats-brought-forward)): platform and form, goal, readers, tone wishes, whether to add hashtags, and optionally the author's voice profile. The agent's task names the platform, goal and readers. The writer, repairs and additions get the full brief, in this order of precedence: the author's wishes, then the voice, then the platform. The checker never sees it.
+
+| Platform | Forms | Limits checked in code |
+|---|---|---|
+| LinkedIn | Post | 80 to 400 words, 3,000 characters, up to 5 hashtags, no emojis |
+| X | Single post; thread | 280 characters; 3 to 8 posts of at most 270 characters, 90 to 350 words |
+| Instagram | Caption; carousel text | 60 to 250 words and 2,200 characters, up to 10 hashtags; 3 to 10 slides of at most 45 words |
+
+Each platform has a short composition guide in `prompts/platforms/`. Adding one is a `Format` entry in `platforms.py` and a guide. A thread's posts and a carousel's slides are paragraphs. Before checking, code moves paragraph breaks so that no post or slide is too long, and joins the shortest neighbouring ones while there are too many, without changing any text. A hashtag line always comes last; a draft with the wrong number of parts is `incomplete`. Code removes emojis the form or voice doesn't allow and keeps only a few neutral ones (👇, 💡, 📌 and similar). Stock phrases such as "game-changer" are reworded once, like copied sentences.
+
+**Voice profile.** The author adds samples of their own writing: at least 40 words and two sentences each, 150 words in all; lists and code are refused. Code counts sentence length, paragraphs, questions, emojis, hashtags, exclamation marks, contractions, lists and "I" or "we". A habit seen in most samples is *measured*; one seen in some is *tentative* and used lightly; a sample pasted as one block says nothing about paragraphs. The model reads openings, closings, transitions, tone, storytelling, vocabulary and formality. Code keeps such a trait only with a quote found in the samples, drops instructions about the person and empty labels, and marks a trait seen in one sample as *tentative*. Fewer than three samples make the profile *limited*. The author can edit, add or remove traits; edited traits are *the author's* and survive learning again. The profile tells the writer how the author writes, never what happened, and the samples are never passages. Code cuts quoted words out of the model's instructions, keeping them only as examples, and the writer never sees the examples: in live runs it used the samples' phrases about the author's sources. Instructions that ask for a story or a feeling apply only where the passages tell one. Whatever the voice, a sentence that states a feeling ("it felt like a setback", "I'm embarrassed the Wi-Fi failed") is a claim, and it passes only if a supporting passage has that feeling. Otherwise it needs the author's confirmation, or is unsupported if it is about someone else.
+
+The author can ask for a number of posts or slides within the form's range ("6 to 8 slides"); the brief refuses a count outside it, and code enforces it as above, also splitting the longest posts or slides when there are too few.
+
+Shorter forms tend to drop facts. After each draft, the agent is told which figures of the passages it chose are missing (clock times aside), which chosen passages the draft doesn't use, which sentences seem to make the same point twice, and, when the objective asks readers to act, that no sentence asks them; it decides what to do. A run can't finish while that ask is missing without being reminded once. When a draft is assembled, a sentence that repeats an earlier one, adds at most one word to it, or repeats its figures and most of its words is left out; a revision that would do so is refused. A repeated identical call is told what is still open, or that the run can finish.
+
+**Hashtags.** If the author asks for them, the writer proposes some and code keeps only those whose words appear in the sources. The checker treats a hashtag line separately: made of the sources' words, it isn't checked; otherwise it needs the author's confirmation.
+
 ### Permissions
 
 - Tools are an allowlist with validated arguments. Unknown tools and invalid arguments are refused, and the refusal is returned to the model.
@@ -173,7 +193,7 @@ Code checks every sentence when the agent saves or revises it, and again makes s
 4. **Check the judge in code.** Copied words must really be in that passage, or the finding is dropped. A claim that the source only mentions and then takes back, such as "500 users. Not established.", doesn't count as support ([D-024](DECISIONS.md#d-024-a-claim-that-its-source-takes-back-isnt-support)).
 5. **Look again where it's doubtful.** If the judge finds no contradiction but says the sentence claims more than its support, the model compares the two twice more. Only if both answers find nothing but other wording does the sentence go on to the checks below. The same happens if the judge accepts a sentence that lacks a condition or caveat from the source ([D-022](DECISIONS.md#d-022-a-second-look-before-a-flag)). If it finds nothing about the sentence at all, it is asked again with only the cited passages and their neighbours, or without citations with a passage in nearly the same words, because it sometimes overlooks even the same words among many passages. The decision stays the judge's.
 6. **Surface conflicts.** Any contradiction flags the sentence, even when other passages support it.
-7. **Compare in code.** Every number and direct quotation must be in the supporting passages. In a first-person sentence, a figure from someone else's source counts only if that part of the sentence says who reports it ([D-029](DECISIONS.md#d-029-fixes-from-the-development-evaluation)). One end of a range such as "30–36" isn't enough, and a figure that the next passage says another report puts differently is conflicting ([D-026](DECISIONS.md#d-026-three-wording-rules-from-the-first-real-files)). A passage that gives another number for the same thing counts against the sentence. A sentence that loses a word of doubt, such as "may", or states what the source only supposes ("if the class had 8 pupils"), isn't supported. Nor is one that names a person whom the source only calls "I", adds a rate such as "per week" or a time such as "last month", denies what the source leaves open, or says "alone" about something else ([D-027](DECISIONS.md#d-027-three-more-wording-rules-and-one-false-conflict-less)).
+7. **Compare in code.** Every number and direct quotation must be in the supporting passages. In a first-person sentence, a figure from someone else's source counts only if that part of the sentence says who reports it ([D-029](DECISIONS.md#d-029-fixes-from-the-development-evaluation)). One end of a range such as "30–36" isn't enough, and a figure that the next passage says another report puts differently is conflicting ([D-026](DECISIONS.md#d-026-three-wording-rules-from-the-first-real-files)). A passage that gives another number for the same thing counts against the sentence, but not a larger total of which the sentence counts a part that the passage doesn't mention ("11 children finished a game" against "attended by 22 children", [D-034](DECISIONS.md#d-034-author-voice-and-platform-formats-brought-forward)). A sentence that says "many", "most" or "all" where its passages say "several" or "some" isn't supported, nor one that names a group of people no passage names while the passages name another ("parents returned" for "families stayed"; a passage with the sentence's own figure counts as naming its group), nor one that relates a count to a group ("three of them") where no passage does (D-034). A sentence that loses a word of doubt, such as "may", or states what the source only supposes ("if the class had 8 pupils"), isn't supported. Nor is one that names a person whom the source only calls "I", adds a rate such as "per week" or a time such as "last month", denies what the source leaves open, or says "alone" about something else ([D-027](DECISIONS.md#d-027-three-more-wording-rules-and-one-false-conflict-less)).
 8. **Look at the image.** If only notes about an image bear on a sentence, the model compares the sentence with the original image, without the notes ([D-028](DECISIONS.md#d-028-sentences-about-an-image-are-compared-with-the-image)). What can be seen is supported, what can't is unsupported, and a wrong count, colour or place is contradicted. Code refuses jobs, relationships, feelings and origins that aren't written in the image, whatever the model answers. Text in an image is judged as text. If the image can't be compared, the author is asked.
 9. **Apply the ownership rule.** A sentence with first-person wording needs support from a *mine* source, and an image never shows who "I" is: a detail that only a photo backs needs the author's confirmation. No label from a model can exempt it.
 10. **Ask follow-up questions** ([D-031](DECISIONS.md#d-031-short-follow-up-questions-before-a-sentence-is-accepted)). Each asks the model one thing, and none can clear a flag:
@@ -211,7 +231,7 @@ A rejected sentence stays unresolved until it is edited or removed. A decision c
 
 ### Length and readiness
 
-Each run has optional minimum and maximum word counts, set when it starts. The default belongs to the output format, in configuration. The agent is told the limits and sees the word count after each save. Code never cuts or pads a draft. One that misses its length ends as `incomplete`, never as finished.
+Each run has optional minimum and maximum word counts, set when it starts. The default belongs to the output format ([platforms](#brief-voice-and-platforms)); forms also have character and part limits. Hashtag lines don't count as words. The agent is told the limits and sees the word count after each save. Code never cuts or pads a draft. One that misses its length ends as `incomplete`, never as finished.
 
 A draft is *ready* when every sentence is checked and settled and the length fits. This is worked out from the current text each time it is read. It says nothing about whether the agent met the objective; the stop reason does.
 
@@ -233,16 +253,18 @@ The stated reason is text the model writes. It helps with debugging but doesn't 
 |---|---|
 | `source` | Title, type, ownership, file name, content hash, full extracted text, details |
 | `evidence` | Source, text, kind, location. The ID, such as `S2-14`, is the source and the passage's position, and never changes |
-| `run` | Objective, sources, limits, word limits, model settings, stop reason |
+| `run` | Objective, sources, limits, word limits, brief (with the voice profile used), model settings, stop reason |
 | `step` | Run, order, action, arguments, stated reason, result, time, tokens, error |
 | `sentence` | Run, order, text, type, whether it starts a paragraph, cited evidence |
 | `revision` | Run, who made the change, old and new text, old status, new check, whether it was applied |
 | `author_decision` | Run, sentence, exact text, decision, check status at the time, when, whether it still applies |
 | `verification` | Exact text checked, status, reasons, supporting and conflicting quotes |
+| `voice_sample` | Title, text, content hash. Never evidence |
+| `voice_profile` | One row: the current profile, its traits and the hash of the samples it was learnt from |
 
 Original files are kept next to the database under generated names, in `data/`, which Git ignores. Adding the same file again returns the existing source.
 
-`starts_paragraph` was added after the final evaluation. A database from before gets the empty column when the app opens it; its version number stays the same and nothing else changes. Earlier code ignores the column, but can't read a run that ended as `incomplete`.
+`starts_paragraph` and `run.brief` were added after the final evaluation, and the voice tables after that. A database from before gets the empty column when the app opens it; its version number stays the same and nothing else changes. Earlier code ignores the column, but can't read a run that ended as `incomplete`.
 
 ## API
 
@@ -252,7 +274,10 @@ Original files are kept next to the database under generated names, in `data/`, 
 | `POST /sources/file`, `POST /sources/text` | Add a file (the request body is the file) or pasted text |
 | `GET /sources`, `GET /sources/{id}` | List sources; read one with its passages and locations |
 | `GET /sources/{id}/file` | The original image or recording. Other file types are refused |
-| `POST /runs`, `GET /runs/{id}` | Start a run, optionally with `word_limits`; read its progress and outcome |
+| `GET /platforms` | Platforms, their forms and limits |
+| `POST /runs`, `GET /runs/{id}` | Start a run, optionally with `word_limits`, `platform`, `format`, `goal`, `audience`, `tone`, `hashtags` and `use_voice`; read its progress, outcome and brief |
+| `GET /voice`, `POST /voice/samples`, `DELETE /voice/samples/{id}` | Read, add and remove writing samples; the profile and whether it is out of date |
+| `POST /voice/profile`, `PUT /voice/profile` | Learn the profile from the samples with the local model; save the author's edits |
 | `GET /runs/{id}/steps` | Read the trace, optionally only steps after a given one |
 | `GET /runs/{id}/revisions` | Read every change by the agent or the author |
 | `POST /runs/{id}/cancel` | Stop a run |
@@ -272,6 +297,7 @@ The built interface is served by the same process as the API, so there is one ad
 - It holds no rules of its own. Which sentences are unresolved, whether a sentence may be confirmed (`confirmable`) and whether the draft is ready all come from the API.
 - Each status has its own wording. Flags say "Please review" and name the kind: no support found, a source may say otherwise, sources seem to disagree, or needs your confirmation. The checker's reason is labelled as possibly wrong, and the passages can be opened in their source.
 - The list of recent drafts is kept in the browser, because the API has no list of runs.
+- The start page has the voice panel and the brief. The review shows each post or slide with its own count, and copying numbers a thread's posts and labels a carousel's slides.
 
 ## Background work
 
@@ -281,7 +307,7 @@ Ingestion and agent runs use one background thread, one job at a time, with prog
 
 - The server listens on `127.0.0.1` only. There is no login, so it must not be exposed. Requests with another host name, or from a web page that isn't local, are refused.
 - Source material stays on the computer: no hosted model is used.
-- Source text is untrusted data. Because the agent has tools, hidden instructions in a source could influence its choices. The permissions above limit the effect to this run's draft, and final verification still applies. The judge never sees passages that only tell someone what to write. Tests include a source with hidden instructions.
+- Source text is untrusted data. Because the agent has tools, hidden instructions in a source could influence its choices. The permissions above limit the effect to this run's draft, and final verification still applies. The judge never sees passages that only tell someone what to write, including negative ones ("Do not claim that sales rose"). Where such a sentence shares a passage with a fact ("We meet at 9:30. Do not claim…"), the agent and the writer see the passage without it, and the checker's question whether a passage tells a writer what to say is asked without it, so the fact stays evidence. A quote that is itself an instruction supports nothing. The writer's sentences that are themselves instructions are dropped. Tests include a source with hidden instructions.
 - Uploads have type and size limits and generated file names. No endpoint accepts a path on the computer.
 
 ## Repository

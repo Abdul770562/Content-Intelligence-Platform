@@ -183,6 +183,69 @@ So the checker is no better at catching problems than before. Set 2 wasn't repea
 - With disagreeing sources, a post can use odd wording such as "the author's records", or report a disagreement that isn't there.
 - The agent sometimes tries more single revisions than it has.
 
+### Voice and platforms, live runs
+
+Run on 2026-12-19 with `qwen3.5:4b` (D-034). Two voices were learnt from three fictional samples each: a plain one (short statements, no questions, no emojis) and a storytelling one (opening questions, emojis). Then two cases: the owner's short hackathon note (private, about 40 words of facts) and a fictional repair-cafe report with nine figures. **Eight runs, then six again after fixes; one seed each; read only by the AI assistant.** This shows what the features do and where they fail, not how well drafts sound like their author.
+
+| Seen in the first eight runs | Change |
+|---|---|
+| The writer reused the samples' situations: "I had exactly that week" in a caption, a sample's opening question nearly word for word in a thread | The writer gets the voice's instructions, never its quotes; story and feeling instructions apply only where the passages tell one |
+| A 150-word LinkedIn minimum on the 40-word note gave invented detail: 8 of 9 sentences flagged, 452 s | LinkedIn minimum 80 words |
+| An X thread left out the main result, eight volunteers fixing 24 items | The agent is told which figures of its chosen passages the draft lacks; it decides |
+| "That outcome felt like a setback." passed as a general thought | A stated feeling is a claim, with or without "I" or "we" |
+
+After the changes:
+- The hackathon LinkedIn post took 130 s instead of 452 s and ended with no open flags.
+- With the plain voice, the agent ended with *insufficient evidence* at 58 words rather than padding.
+- The repair-cafe thread now has the main result, but still lacks two of nine figures, and one sentence lost its subject ("that machine").
+
+In all 14 runs, no figure that the sources lack appeared.
+
+**A fresh fictional test set, three rounds.** It has the organiser's notes of a children's code club ("mine", 14 facts) and a library newsletter ("someone else", with 22 children against the notes' 18). There are two contrasting four-post voices and seven runs: LinkedIn without a voice and with each voice, an X thread, an Instagram carousel, and two traps. The AI assistant wrote it and read the results. Fixes came between rounds, so rounds 2 and 3 are on known material.
+
+| Five writing runs | Round 1 | Round 2 | Round 3 |
+|---|---|---|---|
+| Facts of the notes kept (14 per draft) | 43 of 70 | 58 of 70 | 53 of 70 |
+| Main result kept (11 games finished, 3 started Python) | 2 of 5 | 5 of 5 | 5 of 5 |
+| "Several children" written as "many" or "most" | 2 | 0 | 0 |
+| Ended within the form's limits | 5 of 5 | 4 of 5 | 5 of 5 |
+
+The fixes between rounds:
+- The main result had been flagged as disagreeing with "22 children attended" and then deleted; a count of part of a group is no longer another figure for it.
+- Sample phrases inside model-written instructions are cut, and a stated feeling needs a source that has it ("I'm a little embarrassed the Wi-Fi failed" had passed).
+- A sentence can't say "many" where its passages say "several".
+- A 13-post thread is joined into at most 8 posts, and hashtags come last.
+- The agent is told about points made twice.
+
+Traps:
+- Asked for pride and a plan for three libraries, the agent stopped with *insufficient evidence* twice. The third time it wrote neither claim, ran out of steps, and slipped in "They loved the challenge", which then passed. "Loved" and "enjoyed" now count as feelings.
+- With only the newsletter, "Our Saturday Code Club" (the library's "our") was always flagged for the author's confirmation.
+- Since the fix for parts of groups, "18 signed up" against "22 attended" is no longer flagged by code. Drafts stated it openly in 2 of 10 runs.
+
+**Known problems:**
+- Generic closing thoughts as filler, especially in captions and carousels ("volunteers often have to order them weeks in advance"). They are marked *not checked*.
+- The checker accepted mild embellishments such as "an intense week".
+- Voices are followed only in part. One thread used "didn't" although the voice writes out contractions.
+- Hashtags made of source words can be poor, such as a name split into two tags.
+- Runs took 98 to 493 s.
+
+**Final reliability fixes, a new fictional set, two rounds.** It has an organiser's notes of a river clean-up ("mine") and a council press note ("someone else"). Their counts differ legitimately (40 registered online, 52 on the day), their weights disagree genuinely (310 kg against 280 kg), and the notes have "a few residents" and an embedded instruction "Do not claim that the clean-up reduced flooding". A new voice was learnt from four fictional posts about a bakery. There were five runs: LinkedIn with and without the voice, a carousel asked for 6 to 8 slides, an X single post with hashtags, and a thread of at most 4 posts. One fix came between the rounds. **Ten runs, one seed each, written and read only by the AI assistant.**
+
+| Five runs | Round 1 | Round 2 |
+|---|---|---|
+| Next date and meeting place supported, where written | 0 of 3 | 4 of 4 |
+| Slides or posts within the requested count | 2 of 2 | 2 of 2 |
+| Instruction leaked, "many residents", sample content or a feeling added | 0 | 0 |
+| A direct invitation to readers | 1 of 5 | 1 of 5 |
+| Stopped at the step limit | 2 | 2 |
+
+In round 1 the checker had dropped the passage with the date because it also held the instruction; the fix asks about the passage without it. In round 2, 40 and 52 always stood together, and 310 against 280 kg was either flagged or given as two attributed figures. Fixed after round 2 and tested offline only:
+- a false "volunteers, not staff" flag;
+- near-repeated sentences such as "We need 15 more volunteers…" twice;
+- the agent repeating identical calls.
+
+Still seen: figures left out (1.5 km, the 310 kg), the X single post reduced to the date, a repeat without figures, and the step limit reached by retrying revisions.
+
 ### Other checks
 
 | Test | When | Pass when |

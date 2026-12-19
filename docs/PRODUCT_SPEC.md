@@ -105,9 +105,13 @@ In this order:
 4. Pin or exclude evidence before a run
 5. Compare the agent with a fixed-sequence version using the same model
 
+### Added at the owner's request after Day 11
+
+Author voice profile learnt from writing samples, editable and switchable per run; formats for LinkedIn, X (post and thread) and Instagram (caption and carousel text), with goal, readers, tone wishes, hashtags and the number of posts or slides ([D-034](DECISIONS.md#d-034-author-voice-and-platform-formats-brought-forward)). Verification is unchanged: the voice and the platform decide how a post reads, never what it may claim.
+
 ### Deferred until after the MVP
 
-A second small model as the checker ([D-032](DECISIONS.md#d-032-second-checker-model-after-the-mvp-release-postponed)), tone analysis and tone adaptation, voice profile, learning from edits, web research, more output formats, scanned PDFs, slide files, speaker identification, languages other than English, login, public deployment, publishing to social networks and video.
+A second small model as the checker ([D-032](DECISIONS.md#d-032-second-checker-model-after-the-mvp-release-postponed)), learning from edits, web research, other platforms, scanned PDFs, slide files, speaker identification, languages other than English, login, public deployment, publishing to social networks and video.
 
 ### Will not build
 

@@ -2,11 +2,25 @@
 
 The single source of truth for project status. Other documents describe plans, not progress.
 
-**Last updated:** 2026-12-16
+**Last updated:** 2026-12-19
 **Phase:** evaluation, ahead of schedule: Days 1 to 11 finished, except that Gate B stays inconclusive. **The final evaluation missed one of seven targets** ([results](evals/mvp/RESULTS-FINAL.md)), and the remediation, now closed, reduced the release blocker without resolving it ([results](evals/mvp/RESULTS-REMEDIATION.md)). **Development is paused, and Day 12 is postponed** ([D-032](docs/DECISIONS.md#d-032-second-checker-model-after-the-mvp-release-postponed))
 **State:** The complete workflow runs in the browser for text, documents, images and recordings: add sources, run the agent, watch its steps, read the checked draft and its evidence, save edits that are checked again, and confirm or reject flagged claims. Drafts are measured against word limits set per run. The agent decides on the idea, the passages and the length, a separate call to the same model writes the post, and flagged sentences are repaired within limits ([D-033](docs/DECISIONS.md#d-033-writing-gets-its-own-model-call)). The development evaluation met its targets on a small set whose labels nobody has checked ([results](evals/mvp/RESULTS-DEV.md)). **Gate A isn't passed with the current code:** the last full round had 22 of 24 tasks and missed two criteria. The failing task then passed 4 of 4 after a fix, without a new full round ([results](docs/TECH_STACK.md#writing-and-recovery-after-the-final-evaluation)). Most raw evaluation reports and the second AI model's label file are kept on the owner's computer, not in Git, so links to them don't open on GitHub.
 
 **Not ready for release.** The checker still accepts some unsupported claims.
+
+**Voice and platforms of 2026-12-19 (D-034), not committed.** At the owner's request, past the feature freeze: a voice profile learnt from the author's samples, editable and switchable per run, and formats for LinkedIn, X (post, thread) and Instagram (caption, carousel text), with goal, readers, tone wishes and hashtags. The checker never sees the voice or the brief.
+
+| Check | Status |
+|---|---|
+| Automated: 766 backend and evaluation tests pass, with 3 expected failures; 12 browser tests pass with scripted model replies | Done |
+| Live: two learnt voices, two cases, three platforms; 14 runs, read by the AI assistant only ([results](docs/TECH_STACK.md#voice-and-platforms-live-runs)) | Done; four problems found and fixed, others listed |
+| Live: a fresh fictional set given to the owner, 7 runs in three rounds with fixes between them | Done: main result kept in 5 of 5 drafts instead of 2 of 5; seven more problems fixed |
+| Final reliability fixes (owner's request of 2026-12-19): requested post and slide counts, instructions inside a passage, changed groups and "of them", repeats, the author's ask; 31 regression tests on a new fictional set | Done |
+| Live: the new set, 5 runs in two rounds with a fix between them, read by the AI assistant only | Done: the meeting date went from unsupported in all 3 drafts that had it to supported in all 4 that had it; slide and post counts kept; no leaked instruction, exaggeration, borrowed sample content or added feeling. The last three fixes (false group swap, repeats, repeated calls) are tested offline only |
+| Gate A and Gate B with the new code | **Not run** |
+| The owner's own browser tests of voice and platforms (the owner also tested a separate set by hand with another assistant; results not recorded here) | **Pending** |
+
+Three kinds of testing are kept apart: automated tests with recorded model replies; the AI assistant's live runs, which it designed, ran and read itself, so they are not independent validation; and the owner's manual browser tests. None of them shows that drafts sound like their author or are ready to publish. **Release blockers stay:** the Day 11 agent-task target was missed (16 of 24), the remediation did not meet its criteria, the checker still accepts some unsupported sentences, and Gate A and Gate B have not been rerun since the writing, voice, platform and reliability changes.
 
 **Writing changes of 2026-12-16 (D-033).** The owner's browser tests had shown short, copied and disjointed drafts, and two runs that got stuck.
 
@@ -62,8 +76,12 @@ Built: M1 to M12. PDF and DOCX evidence opens as text with its page or paragraph
 - [x] 2026-12-15: the owner postponed Day 12
 - [ ] Name the development work that must be finished before Day 12
 - [ ] Repeat the browser tests with the new writing step (D-033)
+- [x] 2026-12-19: the owner asked for tone analysis, tone adaptation and platform formats now, past the feature freeze (D-034)
+- [ ] Review the voice and platform changes, then decide whether to commit them
 
 ## Next action
+
+**The owner reviews and tries the voice and platform changes (D-034)** in the browser: add three or more of their own posts as samples, learn the voice, edit it, then write the same sources for LinkedIn, an X thread and Instagram with the voice on and off, and an Instagram carousel with a chosen number of slides. Look above all for feelings, experiences or details that the sources don't have, and for repeated points. Nothing is committed yet. The earlier writing test below still applies.
 
 **The owner tests the writing changes (D-033) in the browser**, best with the same cases as before. Images added before this change keep their old notes until they are added again. Look above all for sentences marked supported that no source states. After that, start nothing without the owner. When work resumes, the owner names the development work that must be finished before Day 12. No second model is downloaded or built in before the MVP is released, and a trial then still needs the owner's approval of the download.
 
@@ -82,7 +100,7 @@ Must stay unchanged:
 - Every report says that the AI assistant wrote the labels and that no person checked them.
 - Results, datasets and labels of Gate A and Gate B aren't changed.
 - Nothing is downloaded, committed or pushed without the owner's approval. Raw reports, recordings, photos and the second AI model's label file stay out of Git.
-- A second checker model, tone analysis and tone adaptation wait until after the MVP release ([scope](docs/PRODUCT_SPEC.md#deferred-until-after-the-mvp)).
+- A second checker model waits until after the MVP release ([scope](docs/PRODUCT_SPEC.md#deferred-until-after-the-mvp)). Tone analysis and adaptation were brought forward by the owner (D-034).
 
 ### Manual PDF test, 2026-12-13
 
@@ -131,3 +149,4 @@ Two technical questions are unresolved: the speech model's size and the input li
 | 2026-12-15 | Day 11: wrote a new test set and protocol, then ran the final evaluation once, with a plain prompt for comparison. Six of seven targets met; agent tasks 16 of 24. No product code changed |
 | 2026-12-15 | Remediation: traced ten accepted errors, added short follow-up questions (D-031), and ran one fresh evaluation before and after. One of five criteria met. Then fixed false conflicts, contest places and malformed tool calls within an hour. 625 backend and evaluation tests and 10 browser tests pass; Gate A, one round: 8 of 8. Closed the remediation, deferred the second checker model and Day 12 (D-032), updated the documents, then committed and pushed |
 | 2026-12-16 | Read the owner's browser runs and traced short, copied and stuck drafts, mostly to the code. Gave writing its own model call, with the original picture for images; added whole-draft repairs, fewer image notes, the `incomplete` ending and stricter rules for dates and photo details (D-033). 668 backend and evaluation tests and 11 browser tests pass; Gate A 22 of 24. Updated the documents, then committed and pushed at the owner's request, before the owner's manual tests |
+| 2026-12-19 | At the owner's request: author voice profile, tone adaptation and LinkedIn, X and Instagram formats (D-034). Live runs found borrowed sample situations, padding on a short source, a lost main result and an unflagged feeling; all four fixed. Then ran the test set given to the owner three times and fixed seven more problems, among them a false disagreement that deleted true results. Then the owner's final reliability request: post and slide counts the author chooses, instructions inside a passage, changed groups of people, repeats and the author's ask, checked on a new fictional set; a live run found that a fact sharing a passage with an instruction was lost as evidence, fixed. 766 backend and evaluation tests and 12 browser tests pass. Gate A not repeated. Not committed |
