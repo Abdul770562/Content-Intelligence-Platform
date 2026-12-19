@@ -37,10 +37,13 @@ from groundwork.agent.records import (
     check_length,
     outcome,
 )
+from groundwork.brief import Brief
 from groundwork.config import WordLimits
 from groundwork.ingest import Extracted, IngestError, extract, extract_text, sha256
 from groundwork.media import IMAGE_READING, IMAGES, MediaReader, prepare_image
 from groundwork.sources import EvidenceUnit, Ownership, Source
+from groundwork.textcheck import count_words
+from groundwork.voice import Sample, VoiceProfile, check_sample
 
 SCHEMA_VERSION = 2  # 2: word limits and author decisions
 
@@ -116,6 +119,7 @@ class RunRow(Base):
     objective: Mapped[str]
     limits: Mapped[dict[str, Any]] = mapped_column(JSON)
     word_limits: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    brief: Mapped[dict[str, Any] | None] = mapped_column(JSON)  # empty before D-034
     model: Mapped[dict[str, Any]] = mapped_column(JSON)
     started_at: Mapped[datetime]
     seconds: Mapped[float] = mapped_column(default=0)
@@ -209,6 +213,25 @@ class DecisionRow(Base):
     applies: Mapped[bool]
 
 
+class VoiceSampleRow(Base):
+    """The author's own writing, to learn their voice from. Never evidence."""
+
+    __tablename__ = "voice_sample"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str]
+    text: Mapped[str]
+    sha256: Mapped[str] = mapped_column(unique=True)
+    added_at: Mapped[datetime] = mapped_column(default=lambda: datetime.now(UTC))
+
+
+class VoiceProfileRow(Base):
+    """The one voice profile of this computer's author."""
+
+    __tablename__ = "voice_profile"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    profile: Mapped[dict[str, Any]] = mapped_column(JSON)
+
+
 class Conflict(Exception):
     """The request doesn't fit the current state. The message is written for the author."""
 
@@ -219,6 +242,8 @@ class DraftEdit(BaseModel):
     id: int | None = None
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1_000)]
     kind: Literal["fact", "experience", "opinion", "other"] | None = None
+    # A new paragraph, or a new post of a thread. Left out, it stays as it was.
+    starts_paragraph: bool | None = None
 
 
 class Database:
@@ -242,10 +267,14 @@ class Database:
             elif version not in (0, SCHEMA_VERSION):
                 raise RuntimeError(f"The database has version {version}, not {SCHEMA_VERSION}.")
             Base.metadata.create_all(connection)
-            # Optional, and earlier versions of the code ignore it, so it needs no new version.
-            columns = connection.execute(text("PRAGMA table_info(sentence)"))
-            if "starts_paragraph" not in {c.name for c in columns}:
-                connection.execute(text("ALTER TABLE sentence ADD COLUMN starts_paragraph BOOLEAN"))
+            # Optional, and earlier versions of the code ignore them, so they need no new version.
+            for table, column, kind in (
+                ("sentence", "starts_paragraph", "BOOLEAN"),
+                ("run", "brief", "JSON"),
+            ):
+                columns = connection.execute(text(f"PRAGMA table_info({table})"))
+                if column not in {c.name for c in columns}:
+                    connection.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {kind}"))
             connection.execute(text(f"PRAGMA user_version = {SCHEMA_VERSION}"))
 
     def close(self) -> None:
@@ -420,6 +449,7 @@ class Database:
                 objective=record.objective,
                 limits=record.limits.model_dump(),
                 word_limits=record.word_limits.model_dump(),
+                brief=record.brief.model_dump(mode="json"),
                 model=record.model,
                 started_at=record.started_at,
                 sources=[session.get_one(SourceRow, _number(i)) for i in record.source_ids],
@@ -457,6 +487,38 @@ class Database:
                 if record.checks:
                     stored.check = _check_row(sentence.text, record.checks[index])
                 row.sentences.append(stored)
+
+    # --- the author's voice
+
+    def add_sample(self, title: str, content: str) -> Sample:
+        """Raises NotEnough for text that can't show a voice, Conflict for a copy."""
+        content = check_sample(content)
+        with Session(self.engine) as session, session.begin():
+            digest = sha256(content.encode())
+            if session.scalar(select(VoiceSampleRow).where(VoiceSampleRow.sha256 == digest)):
+                raise Conflict("This sample is already there.")
+            row = VoiceSampleRow(title=title, text=content, sha256=digest)
+            session.add(row)
+            session.flush()
+            return _sample(row)
+
+    def samples(self) -> list[Sample]:
+        with Session(self.engine) as session:
+            rows = session.scalars(select(VoiceSampleRow).order_by(VoiceSampleRow.id))
+            return [_sample(r) for r in rows]
+
+    def remove_sample(self, sample_id: int) -> None:
+        with Session(self.engine) as session, session.begin():
+            session.delete(session.get_one(VoiceSampleRow, sample_id))
+
+    def voice(self) -> VoiceProfile | None:
+        with Session(self.engine) as session:
+            row = session.get(VoiceProfileRow, 1)
+            return VoiceProfile.model_validate(row.profile) if row else None
+
+    def save_voice(self, profile: VoiceProfile) -> None:
+        with Session(self.engine) as session, session.begin():
+            session.merge(VoiceProfileRow(id=1, profile=profile.model_dump(mode="json")))
 
     # --- drafts
 
@@ -517,6 +579,8 @@ class Database:
                     s.check = None
                     undecided.append(s.id)
                 s.kind = edit.kind or s.kind
+                if edit.starts_paragraph is not None:
+                    s.starts_paragraph = edit.starts_paragraph
                 s.position = position
             _withdraw(session, undecided)
             for number, before, after, check in changes:
@@ -635,6 +699,7 @@ class Database:
             return RunRecord(
                 **{name: getattr(row, name) for name in same},
                 word_limits=row.word_limits or {},
+                brief=Brief.model_validate(row.brief or {}),
                 started_at=row.started_at.replace(tzinfo=UTC),
                 source_ids=[f"S{s.id}" for s in row.sources],
                 steps=_steps(row),
@@ -670,7 +735,13 @@ def _check_row(text: str, check: SentenceCheck) -> VerificationRow:
 def _settle(row: RunRow) -> None:
     checks = [SentenceCheck(**s.check.result) for s in row.sentences if s.check]
     flagged = any(_sentence(s).unresolved for s in row.sentences)
-    length = check_length((s.text for s in row.sentences), WordLimits(**row.word_limits or {}))
+    brief = Brief.model_validate(row.brief or {})
+    length = check_length(
+        (s.text for s in row.sentences),
+        WordLimits(**row.word_limits or {}),
+        brief.shape,
+        (bool(s.starts_paragraph) for s in row.sentences),
+    )
     row.verification, row.stop_reason = outcome(checks, flagged, row.stop_reason, length)
 
 
@@ -712,6 +783,16 @@ def _steps(row: RunRow) -> list[Step]:
             step.revision = made[0]
         steps.append(step)
     return steps
+
+
+def _sample(row: VoiceSampleRow) -> Sample:
+    return Sample(
+        id=row.id,
+        title=row.title,
+        text=row.text,
+        words=count_words(row.text),
+        added_at=row.added_at.replace(tzinfo=UTC),
+    )
 
 
 def _unit(row: EvidenceRow) -> EvidenceUnit:

@@ -49,6 +49,66 @@ export interface Run {
   seconds: number;
   agent_summary: string;
   agent_open_issues: string[];
+  brief: BriefView;
+}
+
+export interface BriefView {
+  platform: string;
+  format: string;
+  label: string;
+  goal: Goal;
+  audience: string;
+  tone: string;
+  hashtags: boolean;
+  voice: boolean;
+}
+
+export type Goal = "" | "story" | "explain" | "announce" | "discuss";
+
+export interface Shape {
+  max_chars: number | null;
+  min_parts: number | null;
+  max_parts: number | null;
+  part_max_chars: number | null;
+  part_max_words: number | null;
+  part_label: string;
+}
+
+export interface Platform {
+  key: string;
+  name: string;
+  formats: { key: string; label: string; words: WordLimits; shape: Shape; max_hashtags: number }[];
+}
+
+export interface RunOptions {
+  objective: string;
+  source_ids: string[];
+  word_limits: WordLimits;
+  platform: string;
+  format: string;
+  goal: Goal;
+  audience: string;
+  tone: string;
+  hashtags: boolean;
+  use_voice: boolean;
+  min_parts?: number | null;
+  max_parts?: number | null;
+}
+
+export type Basis = "measured" | "observed" | "tentative" | "author";
+
+export interface Trait {
+  aspect: string;
+  instruction: string;
+  basis: Basis;
+  examples: string[];
+  samples: number;
+}
+
+export interface Voice {
+  samples: { id: number; title: string; words: number }[];
+  profile: { traits: Trait[]; samples: number; words: number; limited: boolean } | null;
+  stale: boolean;
 }
 
 export interface Step {
@@ -100,7 +160,14 @@ export interface Draft {
   run_id: number;
   verification: Verification;
   sentences: Sentence[];
-  length: WordLimits & { words: number; status: "within_limits" | "too_short" | "too_long" };
+  length: WordLimits & {
+    words: number;
+    status: "within_limits" | "too_short" | "too_long" | "wrong_parts";
+    chars: number;
+    parts: number;
+    long_parts: number[];
+    shape: Shape | null;
+  };
   ready: boolean;
   problems: Problem[];
 }
@@ -115,4 +182,5 @@ export interface Evidence {
 export interface SentenceEdit {
   id: number | null;
   text: string;
+  starts_paragraph?: boolean;
 }

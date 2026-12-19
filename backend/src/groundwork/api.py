@@ -24,14 +24,17 @@ from groundwork.agent.records import (
     check_length,
     draft_problems,
 )
-from groundwork.config import LINKEDIN_POST, WordLimits
+from groundwork.brief import Brief, Goal
+from groundwork.config import Shape, WordLimits
 from groundwork.db import Conflict, Database, DraftEdit
 from groundwork.ingest import MAX_CHARS, MAX_FILE_BYTES, IngestError
-from groundwork.llm import ChatModel
+from groundwork.llm import ChatModel, ModelError
 from groundwork.media import MEDIA_TYPES, MediaReader
+from groundwork.platforms import PLATFORMS
 from groundwork.service import Worker
 from groundwork.sources import EvidenceUnit, Ownership, Source
 from groundwork.verify import Judge
+from groundwork.voice import NotEnough, Sample, Trait, VoiceProfile, edited, learn, sample_key
 from groundwork.writer import Writer
 
 LOCAL_HOSTS = ["127.0.0.1", "localhost"]
@@ -49,13 +52,38 @@ class SourceDetail(Source):
     evidence: list[EvidenceUnit]
 
 
+Wish = Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)]
+
+
 class RunRequest(BaseModel):
     objective: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1_000)
     ]
     source_ids: list[str] = Field(min_length=1, max_length=20)
-    # Replaces the default as a whole: a bound that is left out doesn't apply.
-    word_limits: WordLimits = LINKEDIN_POST
+    # Replaces the format's default as a whole: a bound that is left out doesn't apply.
+    word_limits: WordLimits | None = None
+    platform: str = "linkedin"
+    format: str | None = None  # the platform's first format
+    goal: Goal = ""
+    audience: Wish = ""
+    tone: Wish = ""  # comes before the voice profile
+    hashtags: bool = False
+    use_voice: bool = False  # write in the author's voice profile
+    min_parts: int | None = Field(default=None, ge=1, le=20)  # posts or slides asked for
+    max_parts: int | None = Field(default=None, ge=1, le=20)
+
+
+class BriefView(BaseModel):
+    platform: str
+    format: str
+    label: str
+    goal: Goal
+    audience: str
+    tone: str
+    hashtags: bool
+    voice: bool
+    min_parts: int | None = None
+    max_parts: int | None = None
 
 
 class RunCreated(BaseModel):
@@ -79,6 +107,7 @@ class RunStatus(BaseModel):
     # The agent's own words about its work. Not verified.
     agent_summary: str
     agent_open_issues: list[str]
+    brief: BriefView
 
 
 class Draft(BaseModel):
@@ -116,6 +145,38 @@ class SentenceEvidence(BaseModel):
 
     sentence: StoredSentence
     evidence: list[EvidenceReference]
+
+
+class FormatView(BaseModel):
+    key: str
+    label: str
+    words: WordLimits
+    shape: Shape
+    max_hashtags: int
+
+
+class PlatformView(BaseModel):
+    key: str
+    name: str
+    formats: list[FormatView]
+
+
+class SampleRequest(BaseModel):
+    title: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] = ""
+    text: str = Field(min_length=1, max_length=20_000)
+
+
+class Voice(BaseModel):
+    """The author's samples and the profile learnt from them. `stale`: the samples changed
+    since. The profile is how the author writes, never evidence."""
+
+    samples: list[Sample]
+    profile: VoiceProfile | None
+    stale: bool
+
+
+class ProfileUpdate(BaseModel):
+    traits: list[Trait] = Field(max_length=40)
 
 
 class Health(BaseModel):
@@ -198,12 +259,49 @@ def get_source_file(request: Request, source_id: str) -> FileResponse:
 # --- runs
 
 
+@router.get("/platforms")
+def platforms() -> list[PlatformView]:
+    """Where a post can be published, with each format's default length and limits."""
+    return [
+        PlatformView(
+            key=p.key,
+            name=p.name,
+            formats=[
+                FormatView(**f.model_dump(include=set(FormatView.model_fields))) for f in p.formats
+            ],
+        )
+        for p in PLATFORMS.values()
+    ]
+
+
 @router.post("/runs", status_code=202)
 def start_run(request: Request, body: RunRequest) -> RunCreated:
     """Queue a run. Follow it with GET /runs/{id}."""
     try:
+        platform = PLATFORMS[body.platform]
+    except KeyError as error:
+        raise HTTPException(422, f"Unknown platform {body.platform!r}.") from error
+    voice = None
+    if body.use_voice and not (voice := _db(request).voice()):
+        raise HTTPException(409, "There is no voice profile yet. Learn it from your writing first.")
+    try:
+        brief = Brief(
+            platform=body.platform,
+            format=body.format or platform.formats[0].key,
+            goal=body.goal,
+            audience=body.audience,
+            tone=body.tone,
+            hashtags=body.hashtags,
+            voice=voice,
+            min_parts=body.min_parts,
+            max_parts=body.max_parts,
+        )
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
+    limits = brief.words if body.word_limits is None else body.word_limits
+    try:
         return RunCreated(
-            id=_worker(request).submit_run(body.objective, body.source_ids, body.word_limits)
+            id=_worker(request).submit_run(body.objective, body.source_ids, limits, brief)
         )
     except ValueError as error:
         raise HTTPException(404, str(error)) from error
@@ -230,6 +328,14 @@ def get_run(request: Request, run_id: int) -> RunStatus:
         seconds=run.seconds,
         agent_summary=run.summary,
         agent_open_issues=run.open_issues,
+        brief=BriefView(
+            **run.brief.model_dump(
+                include={"platform", "format", "goal", "audience", "tone", "min_parts", "max_parts"}
+            ),
+            label=run.brief.label,
+            hashtags=run.brief.hashtags,
+            voice=run.brief.voice is not None,
+        ),
     )
 
 
@@ -260,7 +366,12 @@ def get_draft(request: Request, run_id: int) -> Draft:
     """The draft with each sentence's verification result. Empty until the run finishes."""
     db = _db(request)
     run, sentences = db.run(run_id), db.draft(run_id)
-    length = check_length((s.text for s in sentences), run.word_limits)
+    length = check_length(
+        (s.text for s in sentences),
+        run.word_limits,
+        run.brief.shape,
+        (s.starts_paragraph for s in sentences),
+    )
     problems = draft_problems(sentences, run.verification, length)
     return Draft(
         run_id=run_id,
@@ -320,6 +431,64 @@ def get_evidence(request: Request, sentence_id: int) -> SentenceEvidence:
     return SentenceEvidence(sentence=sentence, evidence=evidence)
 
 
+# --- the author's voice
+
+
+@router.get("/voice")
+def get_voice(request: Request) -> Voice:
+    db = _db(request)
+    samples, profile = db.samples(), db.voice()
+    stale = profile is not None and profile.sample_key != sample_key(samples)
+    return Voice(samples=samples, profile=profile, stale=stale)
+
+
+@router.post("/voice/samples", status_code=201)
+def add_sample(request: Request, body: SampleRequest) -> Voice:
+    """Add a piece of the author's own writing. It is never used as evidence."""
+    db = _db(request)
+    try:
+        db.add_sample(body.title or f"Sample {len(db.samples()) + 1}", body.text)
+    except NotEnough as error:
+        raise HTTPException(422, str(error)) from error
+    return get_voice(request)
+
+
+@router.delete("/voice/samples/{sample_id}")
+def remove_sample(request: Request, sample_id: int) -> Voice:
+    try:
+        _db(request).remove_sample(sample_id)
+    except NoResultFound as error:
+        raise HTTPException(404, "There is no such sample.") from error
+    return get_voice(request)
+
+
+@router.post("/voice/profile")
+async def learn_voice(request: Request) -> Voice:
+    """Learn the profile from all samples with the local model. What the author wrote or
+    changed in the profile stays."""
+    db = _db(request)
+    model = request.app.state.model
+    try:
+        profile = await run_in_threadpool(learn, db.samples(), model, 120, db.voice())
+    except NotEnough as error:
+        raise HTTPException(422, str(error)) from error
+    except ModelError as error:
+        raise HTTPException(503, f"The local model couldn't read your samples: {error}") from error
+    db.save_voice(profile)
+    return get_voice(request)
+
+
+@router.put("/voice/profile")
+def edit_voice(request: Request, body: ProfileUpdate) -> Voice:
+    """The author's own version of the traits. Changed and new ones count as theirs."""
+    db = _db(request)
+    profile = db.voice()
+    if profile is None:
+        raise HTTPException(409, "There is no voice profile yet. Learn it from your writing first.")
+    db.save_voice(edited(profile, body.traits))
+    return get_voice(request)
+
+
 # --- application
 
 
@@ -340,6 +509,7 @@ def create_app(
 
     app = FastAPI(title="Groundwork", lifespan=lifespan)
     app.state.db = db
+    app.state.model = model
     app.state.worker = Worker(db, model, judge, writer)
     app.state.model_problem = model_problem
     app.state.media = media

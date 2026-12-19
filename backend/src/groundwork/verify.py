@@ -33,15 +33,21 @@ from groundwork.sources import EvidenceUnit
 from groundwork.textcheck import (
     TIME_WORDS,
     about_another,
+    added_link,
     added_rate,
     added_time,
     amounts,
+    claims_a_feeling,
     denies_proof,
     denies_what_is_unknown,
     drops_subject,
     earlier_figures,
+    feelings,
+    hashtag_words,
+    hashtags,
     inferred_from_looks,
     is_first_person,
+    is_hashtag_line,
     is_instruction,
     is_remark,
     is_taken_back,
@@ -49,13 +55,16 @@ from groundwork.textcheck import (
     lost_exception,
     lost_limit,
     mentions_picture,
+    more_than_said,
     names_topic,
     normalise,
     numbers,
     one_end,
     only_figures,
     other_figure,
+    other_people,
     other_thing_alone,
+    part_of,
     quotations,
     relies_on,
     repeats,
@@ -69,6 +78,7 @@ from groundwork.textcheck import (
     stronger_words,
     takes_back,
     unattributed_view,
+    without_instructions,
     words_only_in,
     wrong_speaker,
 )
@@ -245,11 +255,30 @@ class Verifier:
         `before` is the draft up to this sentence, because it decides what a reader takes "it" or
         "the first weekend" to mean.
         """
+        if is_hashtag_line(sentence.text):
+            return self._check_hashtags(sentence.text)
         started = self._clock()
         check = self._check_alone(sentence, retrieved, timeout_s, against)
         if check is None or check.status != "supported" or not self._follow_up:
             return check
         return self._check_context(sentence.text, before, check, started + timeout_s)
+
+    def _check_hashtags(self, text: str) -> SentenceCheck:
+        """A hashtag makes no statement if its words are in the sources. Others, such as
+        #Winners, may say what no source does, so the author has to keep them knowingly."""
+        known = {w for u in self._store.units.values() for w in re.findall(r"\w+", u.text.lower())}
+        strange = [f"#{t}" for t in hashtags(text) if not set(hashtag_words(t)) <= known]
+        if strange:
+            return SentenceCheck(
+                status="needs_confirmation",
+                reasons=[
+                    f"{', '.join(strange)} isn't made of words from your sources. Keep it only "
+                    "if it is true."
+                ],
+            )
+        return SentenceCheck(
+            status="not_checked", reasons=["Hashtags made of your sources' words."]
+        )
 
     def _check_alone(
         self,
@@ -316,18 +345,21 @@ class Verifier:
             else:
                 judgement = self._look_again(text, passages, judgement, deadline)
             if not self._follow_up:
-                return passages, judgement
+                return passages, _without_orders(judgement)
             shown = {p.id: p for p in passages}
             quoted = _real_quotes([*judgement.supports, *judgement.contradicts], shown)
             for unit in (shown[q.evidence_id] for q in quoted):
                 if unit.kind == "ai_description" or unit.id in self._orders:
                     continue
-                answer = self._ask(partial(self._follow_up.speaks, unit), deadline)
+                # "We meet at 9:30. Do not claim…" is asked about without its instruction, so
+                # that the time stays evidence.
+                stated = unit.model_copy(update={"text": without_instructions(unit.text)})
+                answer = self._ask(partial(self._follow_up.speaks, stated), deadline)
                 if answer is None:
                     return None
                 self._orders[unit.id] = answer.kind == "orders_text"
             if not any(self._orders.get(q.evidence_id) for q in quoted):
-                return passages, judgement
+                return passages, _without_orders(judgement)
 
     def _judge_closely(
         self, text: str, cited: list[str], deadline: float
@@ -601,7 +633,8 @@ def verify_run(
         for index, sentence in enumerate(record.draft)
     ]
     flagged = any(c.flagged for c in record.checks)
-    length = check_length(texts, record.word_limits)
+    starts = (s.starts_paragraph for s in record.draft)
+    length = check_length(texts, record.word_limits, record.brief.shape, starts)
     record.verification, record.stop_reason = outcome(
         record.checks, flagged, record.stop_reason, length
     )
@@ -846,6 +879,17 @@ def decide(
 
     if doubt := lost_doubt(sentence.text, [shown[q.evidence_id].text for q in usable]):
         return result("unsupported", f'The source is less certain: it says "{doubt}".')
+    quotes = [shown[q.evidence_id].text for q in usable]
+    if few := more_than_said(sentence.text, quotes):
+        return result("unsupported", f'The source says "{few}", not as many.')
+    # A group named in an uncited passage with the sentence's own figure isn't a swap.
+    with_figure = [u.text for u in shown.values() if numbers(u.text) & numbers(sentence.text)]
+    if (swapped := other_people(sentence.text, quotes)) and other_people(
+        sentence.text, quotes + with_figure
+    ):
+        return result("unsupported", f'The source says "{swapped[1]}", not "{swapped[0]}".')
+    if link := added_link(sentence.text, quotes):
+        return result("unsupported", f'The source doesn\'t make this link: "{link}".')
     if limit := lost_exception(sentence.text, [shown[q.evidence_id].text for q in usable]):
         return result("unsupported", f'The source makes an exception: it says "{limit}".')
 
@@ -883,7 +927,16 @@ def decide(
         return result("unsupported", f"Not in the evidence: {', '.join(missing)}.")
     if missing := [q for q in quoted if q not in normalise(evidence)]:
         return result("unsupported", f"Not a quotation from the evidence: {missing[0]!r}.")
+    if claims_a_feeling(sentence.text) and (added := feelings(sentence.text) - feelings(evidence)):
+        # The facts can be right and the feeling still made up: "I'm embarrassed the Wi-Fi died."
+        word = next(w for w in _words(sentence.text) if w.lower()[:7] in added)
+        status = "needs_confirmation" if first_person else "unsupported"
+        return result(status, f'The sources don\'t say anyone felt "{word}".')
     return result("supported")
+
+
+def _words(text: str) -> list[str]:
+    return re.findall(r"[\w'-]+", text)
 
 
 def _only_in_picture(text: str, usable: list[Quote], shown: dict[str, EvidenceUnit]) -> str | None:
@@ -957,10 +1010,15 @@ def _other_amount(
     years" may be about different things.
     """
     said = amounts(text)
-    passage = amounts(shown[evidence_id].text)
+    whole = shown[evidence_id].text
+    passage = amounts(whole)
     for mine in said:
         what = mine.what if accepted else mine.what - TIME_WORDS
-        same_thing = [a for a in passage if a.unit == mine.unit and a.what & what]
+        same_thing = [
+            a
+            for a in passage
+            if a.unit == mine.unit and a.what & what and not part_of(mine, a, whole)
+        ]
         elsewhere = [a for a in passage if a.number == mine.number]
         if mine.number in {a.number for a in same_thing} or not all(a.named for a in elsewhere):
             continue
@@ -982,6 +1040,15 @@ def _counted_before(number: str, text: str, evidence_ids: list[str], store: Evid
         if before and any(a.number == number and a.what & what for a in amounts(before.text)):
             return True
     return False
+
+
+def _without_orders(judgement: Judgement) -> Judgement:
+    """A quote that only tells a writer what to say supports nothing, whatever else its passage
+    says."""
+    supports = [f for f in judgement.supports if not is_instruction(f.quote.strip(" \"'"))]
+    if len(supports) == len(judgement.supports):
+        return judgement
+    return judgement.model_copy(update={"supports": supports})
 
 
 def _real_quotes(findings: list[Finding], shown: dict[str, EvidenceUnit]) -> list[Quote]:

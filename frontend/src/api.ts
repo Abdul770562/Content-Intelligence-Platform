@@ -2,13 +2,16 @@ import type {
   Draft,
   Evidence,
   Ownership,
+  Platform,
   Run,
+  RunOptions,
   Sentence,
   SentenceEdit,
   Source,
   SourceDetail,
   Step,
-  WordLimits,
+  Trait,
+  Voice,
 } from "./types";
 
 /** `status` is 0 if the server couldn't be reached. */
@@ -58,8 +61,14 @@ export const api = {
     request<Source>("POST", "/sources/text", { title, text, ownership }),
   addFile: (file: File, ownership: Ownership) =>
     request<Source>("POST", `/sources/file?${query({ name: file.name, ownership })}`, file),
-  startRun: (objective: string, source_ids: string[], word_limits: WordLimits) =>
-    request<{ id: number }>("POST", "/runs", { objective, source_ids, word_limits }),
+  startRun: (options: RunOptions) => request<{ id: number }>("POST", "/runs", options),
+  platforms: () => request<Platform[]>("GET", "/platforms"),
+  voice: () => request<Voice>("GET", "/voice"),
+  addSample: (title: string, text: string) =>
+    request<Voice>("POST", "/voice/samples", { title, text }),
+  removeSample: (id: number) => request<Voice>("DELETE", `/voice/samples/${id}`),
+  learnVoice: () => request<Voice>("POST", "/voice/profile"),
+  saveVoice: (traits: Trait[]) => request<Voice>("PUT", "/voice/profile", { traits }),
   run: (id: number) => request<Run>("GET", `/runs/${id}`),
   steps: (id: number, after: number) => request<Step[]>("GET", `/runs/${id}/steps?after=${after}`),
   cancel: (id: number) => request<Run>("POST", `/runs/${id}/cancel`),

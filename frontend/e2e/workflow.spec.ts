@@ -14,8 +14,8 @@ async function addText(page: Page, title: string, text: string, owner: "I did" |
 
 async function start(page: Page, objective: string, limits?: [string, string]) {
   await page.goto("/");
-  await expect(page.getByRole("checkbox")).toHaveCount(2);
-  for (const box of await page.getByRole("checkbox").all()) await box.check();
+  await expect(sourceBoxes(page)).toHaveCount(2);
+  for (const box of await sourceBoxes(page).all()) await box.check();
   await page.getByLabel("What should the post say").fill(objective);
   if (limits) {
     await page.getByLabel("From").fill(limits[0]);
@@ -25,6 +25,8 @@ async function start(page: Page, objective: string, limits?: [string, string]) {
   await expect(page.getByRole("heading", { name: objective })).toBeVisible();
 }
 
+const sourceBoxes = (page: Page) =>
+  page.getByRole("region", { name: "Sources" }).getByRole("checkbox");
 const row = (page: Page, text: string) => page.getByRole("listitem").filter({ hasText: text });
 const evidence = (page: Page) => page.getByRole("complementary", { name: "Evidence" });
 
@@ -45,7 +47,7 @@ test("sources are added by text and by file", async ({ page }) => {
   await page.getByRole("button", { name: "Add source" }).click();
   await expect(page.getByText("Added “notice”.")).toBeVisible();
   await expect(page.getByRole("alert")).toContainText("photo.png wasn't added.");
-  await expect(page.getByRole("checkbox")).toHaveCount(2);
+  await expect(sourceBoxes(page)).toHaveCount(2);
 });
 
 test("each kind of result is shown with its evidence", async ({ page }) => {
@@ -247,7 +249,7 @@ test("images and recordings are evidence that can be seen and heard", async ({ p
   await expect(page.getByText("Added “tent”.")).toBeVisible();
   await expect(page.getByText("Added “note”.")).toBeVisible();
 
-  for (const box of await page.getByRole("checkbox").all()) await box.check();
+  for (const box of await sourceBoxes(page).all()) await box.check();
   await page.getByLabel("What should the post say").fill("Tell people about the tent");
   await page.getByRole("button", { name: "Write the draft" }).click();
   await expect(page.getByText("Not ready yet")).toBeVisible();
@@ -282,4 +284,36 @@ test("images and recordings are evidence that can be seen and heard", async ({ p
   const sound = evidence(page).locator("audio");
   await expect.poll(() => sound.evaluate((a: HTMLAudioElement) => a.duration)).toBe(3);
   await expect.poll(() => sound.evaluate((a: HTMLAudioElement) => a.currentTime)).toBe(1);
+});
+
+test("the author's voice is learnt, edited and used for an X thread", async ({ page }) => {
+  await page.goto("/");
+  await page.getByText("Your writing voice").click();
+  const samples = [
+    "Here is what happened at the garden club. We planted forty bulbs along the fence. It rained, so we worked fast. Nobody minded the mud. By noon the beds were done and the kettle was on. Next month we plan to fix the shed roof before the frost comes. Bring gloves if you can.",
+    "Here is what happened on the walk. Twelve of us met at the bridge at eight. The path was wet but clear. We saw two herons near the weir. Lunch was at the old mill. Everyone made it back before dark, tired and happy, with muddy boots and full flasks. We walk again in May.",
+    "Here is what happened at the repair cafe. People brought lamps, kettles and one very old radio. We fixed nine of them. Two needed parts we did not have. The radio played again at four. Next time we will bring more fuses and a better soldering iron. All are welcome.",
+  ];
+  for (const [n, text] of samples.entries()) {
+    await page.getByLabel("Something you wrote").fill(text);
+    await page.getByRole("button", { name: "Add sample" }).click();
+    await expect(page.getByText(`Sample ${n + 1}`, { exact: true })).toBeVisible();
+  }
+  await page.getByRole("button", { name: "Learn my voice" }).click();
+  const profile = page.getByRole("region", { name: "Voice profile" });
+  const opening = profile.getByLabel("Voice: openings");
+  await expect(opening).toHaveValue("Open with the moment itself, then say why it matters.");
+  await expect(profile).toContainText("Seen in 3 samples");
+  await opening.fill("Open with the moment itself, then say plainly why it matters.");
+  await page.getByRole("button", { name: "Save the voice" }).click();
+  await expect(profile).toContainText("Yours");
+
+  await page.getByLabel("Platform").selectOption("x");
+  await page.getByRole("combobox", { name: /^Form/ }).selectOption("thread");
+  await page.getByLabel("Write in my voice").check();
+  for (const box of await sourceBoxes(page).all()) await box.check();
+  await page.getByLabel("What should the post say").fill("Tell people about the market");
+  await page.getByRole("button", { name: "Write the draft" }).click();
+  await expect(page.getByText("X thread · in your voice")).toBeVisible();
+  await expect(page.getByText(/^Post 1 of \d+ · \d+ of 270 characters$/)).toBeVisible();
 });

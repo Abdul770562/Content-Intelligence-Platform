@@ -5,6 +5,35 @@ import { plural, viewOf } from "./status";
 import type { Draft, Sentence, SentenceEdit } from "./types";
 
 const keep = ({ id, text }: Sentence): SentenceEdit => ({ id, text });
+const isHashtags = (text: string) => /^(#\w[\w-]*[.,]?\s*)+$/.test(text.trim());
+
+/** The posts of a thread or the slides of a carousel: sentences grouped by paragraph. */
+export function partsOf(draft: Draft): Sentence[][] {
+  const parts: Sentence[][] = [];
+  for (const s of draft.sentences) {
+    if (!parts.length || (s.starts_paragraph && !isHashtags(s.text))) parts.push([]);
+    parts.at(-1)!.push(s);
+  }
+  return parts;
+}
+
+/** The text to publish. A thread's posts are numbered, a carousel's slides labelled. */
+export function postText(draft: Draft): string {
+  const join = (sentences: Sentence[]) =>
+    sentences
+      .map((s, i) => (i === 0 ? "" : s.starts_paragraph || isHashtags(s.text) ? "\n\n" : " ") + s.text)
+      .join("");
+  const shape = draft.length.shape;
+  if (!shape?.max_parts) return join(draft.sentences);
+  const parts = partsOf(draft);
+  return parts
+    .map((part, i) =>
+      shape.part_label === "post"
+        ? `${i + 1}/${parts.length} ${join(part)}`
+        : `${shape.part_label.charAt(0).toUpperCase()}${shape.part_label.slice(1)} ${i + 1}\n${join(part)}`,
+    )
+    .join("\n\n");
+}
 
 /** Wide screens show the evidence beside the draft, narrow ones below the chosen sentence. */
 function useWide(): boolean {
@@ -54,7 +83,12 @@ export function DraftReview({
 
   const edit = (id: number, text: string) =>
     save(sentences.map((s) => (s.id === id ? { id, text } : keep(s))));
-  const append = (text: string) => save([...sentences.map(keep), { id: null, text }]);
+  const append = (text: string, newPart = false) =>
+    save([...sentences.map(keep), { id: null, text, ...(newPart && { starts_paragraph: true }) }]);
+  const shape = draft.length.shape;
+  const parted = !!shape?.max_parts;
+  const parts = parted ? partsOf(draft) : [];
+  const [newPart, setNewPart] = useState(false);
   const checkAgain = () => save(sentences.map(keep));
 
   async function remove(sentence: Sentence) {
@@ -102,6 +136,7 @@ export function DraftReview({
         <ol className="sentences">
           {sentences.map((s) => {
             const view = viewOf(s);
+            const part = parts.findIndex((p) => p[0] === s);
             return (
               <li
                 key={s.id}
@@ -109,6 +144,15 @@ export function DraftReview({
                   s.starts_paragraph ? " paragraph" : ""
                 }`}
               >
+                {part >= 0 && shape && (
+                  <PartLabel
+                    number={part + 1}
+                    of={parts.length}
+                    text={parts[part]!.map((x) => x.text).join(" ")}
+                    shape={shape}
+                    long={draft.length.long_parts.includes(part + 1)}
+                  />
+                )}
                 {editing === s.id ? (
                   <Editor
                     start={s.text}
@@ -137,7 +181,24 @@ export function DraftReview({
           })}
         </ol>
         {editing === "new" ? (
-          <Editor start="" busy={busy} onSave={append} onCancel={() => setEditing(null)} />
+          <>
+            <Editor
+              start=""
+              busy={busy}
+              onSave={(text) => append(text, parted && newPart)}
+              onCancel={() => setEditing(null)}
+            />
+            {parted && shape && (
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={newPart}
+                  onChange={(e) => setNewPart(e.target.checked)}
+                />
+                Start a new {shape.part_label}
+              </label>
+            )}
+          </>
         ) : (
           <button className="button small" onClick={() => setEditing("new")}>
             Add a sentence
@@ -168,6 +229,29 @@ export function DraftReview({
         </aside>
       )}
     </div>
+  );
+}
+
+function PartLabel({
+  number,
+  of,
+  text,
+  shape,
+  long,
+}: {
+  number: number;
+  of: number;
+  text: string;
+  shape: NonNullable<Draft["length"]["shape"]>;
+  long: boolean;
+}) {
+  const size = shape.part_max_chars
+    ? `${text.length} of ${shape.part_max_chars} characters`
+    : `${plural(text.split(/\s+/).filter(Boolean).length, "word")} of ${shape.part_max_words}`;
+  return (
+    <span className={long ? "part-label length-off" : "part-label"}>
+      {shape.part_label.charAt(0).toUpperCase() + shape.part_label.slice(1)} {number} of {of} · {size}
+    </span>
   );
 }
 
@@ -225,9 +309,7 @@ function Readiness({
   const { length, problems, ready, sentences } = draft;
   const [asking, setAsking] = useState(false);
   const [copied, setCopied] = useState("");
-  const text = sentences
-    .map((s, i) => (i === 0 ? "" : s.starts_paragraph ? "\n\n" : " ") + s.text)
-    .join("");
+  const text = postText(draft);
   useEffect(() => {
     setAsking(false);
     setCopied("");
@@ -245,15 +327,19 @@ function Readiness({
       case "unresolved_sentences":
         return `${plural(open, "sentence needs", "sentences need")} your review`;
       case "length":
-        return length.status === "too_short"
-          ? `it's ${plural(min! - words, "word")} too short`
-          : `it's ${plural(words - max!, "word")} too long`;
+        return lengthProblem(draft);
       default:
         return "there is no draft";
     }
   });
   const range =
     min && max ? `${min} to ${max}` : min ? `at least ${min}` : max ? `at most ${max}` : "no limit";
+  const shape = length.shape;
+  const extra = shape?.max_parts
+    ? ` · ${plural(length.parts, shape.part_label)} (${shape.min_parts} to ${shape.max_parts})`
+    : shape?.max_chars
+      ? ` · ${length.chars.toLocaleString()} of ${shape.max_chars.toLocaleString()} characters`
+      : "";
 
   async function copy() {
     try {
@@ -271,7 +357,7 @@ function Readiness({
         <strong>{ready ? "Ready for your final read" : "Not ready yet"}</strong>
         {todo.length > 0 && <span>: {todo.join("; ")}</span>}
         <p className={length.status === "within_limits" ? "quiet" : "length-off"}>
-          {plural(words, "word")} ({range})
+          {plural(words, "word")} ({range}){extra}
         </p>
       </div>
       <div className="actions">
@@ -307,4 +393,19 @@ function Readiness({
       )}
     </div>
   );
+}
+
+function lengthProblem({ length }: Draft): string {
+  const { words, min_words: min, max_words: max, shape } = length;
+  if (length.status === "too_short") return `it's ${plural(min! - words, "word")} too short`;
+  if (shape?.max_chars && length.chars > shape.max_chars)
+    return `it's ${plural(length.chars - shape.max_chars, "character")} too long`;
+  if (length.status === "too_long") return `it's ${plural(words - max!, "word")} too long`;
+  if (shape && length.long_parts.length)
+    return `${shape.part_label} ${length.long_parts.join(", ")} ${
+      length.long_parts.length === 1 ? "is" : "are"
+    } too long`;
+  return shape
+    ? `it needs ${shape.min_parts} to ${shape.max_parts} ${shape.part_label}s, not ${length.parts}`
+    : "the length doesn't fit";
 }

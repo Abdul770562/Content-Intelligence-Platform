@@ -1,30 +1,44 @@
 """The tool allowlist. Arguments are validated, and results contain only this run's sources."""
 
+import itertools
 import json
 import re
 from collections.abc import Callable, Collection, Sequence
 from contextlib import suppress
+from itertools import combinations
 from typing import Annotated, Any, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
-from groundwork.agent.records import Revision, Sentence, SentenceCheck, check_length
+from groundwork.agent.records import LengthCheck, Revision, Sentence, SentenceCheck, check_length
+from groundwork.brief import Brief
 from groundwork.config import Limits, WordLimits
 from groundwork.evidence import EvidenceStore
 from groundwork.ingest import sentences
 from groundwork.llm import ModelError, inline_refs
 from groundwork.sources import EvidenceUnit
 from groundwork.textcheck import (
+    adds_little,
     adds_nothing,
+    asks_readers,
+    claims_a_feeling,
     copies,
+    count_words,
     is_first_person,
+    is_hashtag_line,
     is_instruction,
     mentions_picture,
     named_things,
     normalise,
     numbers,
     repeats,
+    same_point,
+    says_again,
+    shared_words,
+    stock_phrase,
     tells_the_story,
+    to_readers,
+    without_instructions,
 )
 from groundwork.verify import Verifier
 from groundwork.writer import Writer, gather
@@ -35,6 +49,14 @@ _DESCRIBES = (
     "It describes a photo, which readers can see for themselves. Say instead, without mentioning "
     "any photo, something from the author's own passages that the post doesn't say yet, or leave "
     "the text empty."
+)
+_STOCK = (
+    'It uses the stock phrase "{}", which says nothing. Say the same plainly, in the author\'s '
+    "voice. Add nothing."
+)
+_COPIED = (
+    "It is copied from a passage. Say the same in fresh words that lead on from the sentence "
+    "before it. Add nothing."
 )
 
 # Added to passages that a model read from an image or a recording.
@@ -199,8 +221,10 @@ class Toolbox:
         word_limits: WordLimits | None = None,
         writer: Writer | None = None,
         objective: str = "",
+        brief: Brief | None = None,
     ):
         self._store = store
+        self._brief = brief or Brief()
         self._writer = writer
         self._objective = objective
         self._chosen: list[str] = []  # the passages that the agent picked for the draft
@@ -354,6 +378,12 @@ class Toolbox:
             words = max(words, round(low * 1.1))
         if high := self._word_limits.max_words:
             words = min(words, round(high * 0.9))
+        shape = self._brief.shape
+        if shape.max_chars:  # about seven characters a word
+            words = min(words, shape.max_chars // 7)
+        if shape.max_parts:
+            per_part = shape.part_max_words or (shape.part_max_chars or 280) // 7
+            words = min(words, shape.max_parts * per_part)
         written = self._writer.write(
             self._objective,
             args.idea,
@@ -362,6 +392,7 @@ class Toolbox:
             words if words < SHORT else round(words * 1.15),
             gather(self._store, self.retrieved.values(), args.evidence_ids),
             min(self._time_left(), WRITER_SECONDS),
+            self._brief,
         )
         if not written:
             raise Refused("The writer gave no text. Choose other passages or another idea.")
@@ -385,13 +416,17 @@ class Toolbox:
         """
         units = self.retrieved.values()
         copied = {
-            n: "It is copied from a passage. Say the same in fresh words that lead on from the "
-            "sentence before it. Add nothing."
+            n: _COPIED
             for n, s in self._sentences.items()
             if not self._is_flagged(n) and any(copies(s.text, u.text) for u in units)
         }
         if len(copied) < 2:  # one plain sentence does no harm
             copied = {}
+        copied |= {
+            n: _STOCK.format(found)
+            for n, s in self._sentences.items()
+            if (found := stock_phrase(s.text))
+        }
         copied |= {n: _DESCRIBES for n in self._photo_descriptions()}
         if not copied:
             return
@@ -403,6 +438,7 @@ class Toolbox:
                 copied,
                 gather(self._store, units, self._chosen, looks=False),
                 min(self._time_left(), WRITER_SECONDS),
+                self._brief,
             )
         except ModelError:
             return  # the draft is usable as it is
@@ -438,6 +474,7 @@ class Toolbox:
         else:
             new.kind = old.kind
             worse = bool(_details(old.text) - _details(new.text))
+        worse = worse or bool(stock_phrase(new.text))
         others = [s.text for n, s in self._sentences.items() if n != number]
         if (
             worse
@@ -510,6 +547,7 @@ class Toolbox:
             {n: _problem(checks[n]) for n in flagged},
             gather(self._store, self.retrieved.values(), self._chosen, looks=False),
             min(self._time_left(), WRITER_SECONDS),
+            self._brief,
         )
         rows = []
         starts = False  # what replaces or follows the first sentence starts the paragraph
@@ -553,6 +591,7 @@ class Toolbox:
             missing + 10,
             gather(self._store, self.retrieved.values(), self._chosen, looks=False),
             min(self._time_left(), WRITER_SECONDS),
+            self._brief,
         )
         rows = {n: [s] for n, s in self._sentences.items()}
         added = []
@@ -583,13 +622,23 @@ class Toolbox:
         A sentence that repeats an earlier one is left out, and the next one starts its paragraph.
         """
         self._sentences, self._checks, self._attempts = {}, {}, {}
+        # Hashtags close the post, also when a repair or an addition came after them.
+        tags = [s for row in rows for s in row if is_hashtag_line(s.text)]
+        rows = [[s for s in row if not is_hashtag_line(s.text)] for row in rows]
+        if tags and rows:
+            rows[-1] += tags
         places = []
         starts = False
         for row in rows:
             numbers = []
             for s in row:
                 starts = starts or s.starts_paragraph
-                if any(repeats(s.text, known.text) for known in self._sentences.values()):
+                if any(
+                    repeats(s.text, known.text)
+                    or adds_little(s.text, known.text)
+                    or same_point(s.text, known.text)
+                    for known in self._sentences.values()
+                ):
                     continue
                 if normalise(s.text) in self._claims:
                     s.kind = "fact"
@@ -599,6 +648,81 @@ class Toolbox:
             places.append(numbers)
         self._check_all()
         return places
+
+    def _length(self) -> LengthCheck:
+        sentences = list(self._sentences.values())
+        return check_length(
+            (s.text for s in sentences),
+            self._word_limits,
+            self._brief.shape,
+            (s.starts_paragraph for s in sentences),
+        )
+
+    def _fit_parts(self) -> None:
+        """Split posts of a thread, or slides, that are too long, between whole sentences.
+
+        Only where a part starts changes, never the text, so nothing needs a new check.
+        """
+        shape = self._brief.shape
+        if not shape.max_parts or not (shape.part_max_chars or shape.part_max_words):
+            return
+        text = [s for s in self._sentences.values() if not is_hashtag_line(s.text)]
+        breaks = self._pack(text, keep=[s.starts_paragraph for s in text])
+        # The writer gave a post to nearly every sentence: join the shortest neighbours that fit.
+        while sum(breaks) > shape.max_parts:
+            starts = [i for i, b in enumerate(breaks) if b] + [len(text)]
+            pairs = [
+                (sum(len(s.text) for s in text[a:c]), b)
+                for a, b, c in zip(starts, starts[1:], starts[2:], strict=False)
+                if self._fits(text[a:c])
+            ]
+            if not pairs:
+                break
+            breaks[min(pairs)[1]] = False
+        # Too few: the longest post that has more than one sentence is split in two.
+        while 0 < sum(breaks) < (shape.min_parts or 0):
+            starts = [i for i, b in enumerate(breaks) if b] + [len(text)]
+            splittable = [(c - a, a, c) for a, c in itertools.pairwise(starts) if c - a > 1]
+            if not splittable:
+                break
+            _, a, c = max(splittable)
+            breaks[(a + c) // 2] = True
+        for sentence, starts in zip(text, breaks, strict=True):
+            sentence.starts_paragraph = starts
+
+    def _fits(self, sentences: list[Sentence]) -> bool:
+        shape = self._brief.shape
+        joined = " ".join(s.text for s in sentences)
+        return (not shape.part_max_chars or len(joined) <= shape.part_max_chars) and (
+            not shape.part_max_words or count_words(joined) <= shape.part_max_words
+        )
+
+    def _pack(self, sentences: list[Sentence], keep: list[bool]) -> list[bool]:
+        """Where each part starts: at the breaks kept, and wherever the next would be too long."""
+        shape = self._brief.shape
+        size = words = 0
+        breaks = []
+        for sentence, kept in zip(sentences, keep, strict=True):
+            length, count = len(sentence.text) + 1, count_words(sentence.text)
+            too_long = (shape.part_max_chars and size + length > shape.part_max_chars + 1) or (
+                shape.part_max_words and words + count > shape.part_max_words
+            )
+            starts = not breaks or kept or bool(too_long and size)
+            if starts:
+                size = words = 0
+            breaks.append(starts)
+            size, words = size + length, words + count
+        return breaks
+
+    def _parts_note(self, length: LengthCheck) -> str:
+        shape, label = self._brief.shape, self._brief.shape.part_label
+        if length.long_parts:
+            numbers = ", ".join(map(str, length.long_parts))
+            return f"{label.capitalize()} {numbers} is too long even alone. Shorten its sentence."
+        return (
+            f"{length.parts} {label}s; {shape.min_parts} to {shape.max_parts} are needed. "
+            "Remove sentences, or repair the draft to add some."
+        )
 
     def _revise_sentence(self, args: ReviseSentence) -> dict[str, Any]:
         number = args.number
@@ -624,6 +748,17 @@ class Toolbox:
             return self._replace_by_several(number, old, args)
         try:
             new = self._replacement(old, args)
+            if same := next(
+                (
+                    n
+                    for n, s in self._sentences.items()
+                    if n != number and same_point(new.text, s.text)
+                ),
+                None,
+            ):
+                raise Refused(
+                    f"Sentence {same} already says this. Say something else, or remove it."
+                )
         except (Refused, LimitUsedUp):
             self.revision = None
             raise
@@ -656,7 +791,8 @@ class Toolbox:
         new = []
         for text in sentences(args.text):
             thought = not repeats(text, old.text) and not tells_the_story(text, known)
-            kind = "opinion" if thought and not is_first_person(text) else "fact"
+            personal = is_first_person(text) or claims_a_feeling(text)
+            kind = "opinion" if thought and not personal else "fact"
             sentence = Sentence(text=text, kind=kind, evidence_ids=ids)
             if _is_told(sentence, others):
                 continue
@@ -734,6 +870,7 @@ class Toolbox:
 
     def _check_all(self) -> None:
         """Other text before a sentence can change what it means. Known answers are reused."""
+        self._fit_parts()
         for n, s in self._sentences.items():
             self._checks[n] = self._verify(s, self._before(n)) or self._checks.get(n)
 
@@ -746,6 +883,44 @@ class Toolbox:
             return None
         against = against or self._disputed.get(normalise(sentence.text), ())
         return self._verifier.check(sentence, self.retrieved, self._time_left(), against, before)
+
+    def _unused(self) -> list[EvidenceUnit]:
+        """Chosen passages that no sentence cites or shares three meaningful words with."""
+        texts = [s.text for s in self._sentences.values()]
+        cited = {i for s in self._sentences.values() for i in s.evidence_ids}
+        units = [self._store.units[i] for i in self._chosen if i in self._store.units]
+        return [
+            u
+            for u in units
+            if u.id not in cited
+            and u.kind not in _NOTES
+            and not is_instruction(u.text)
+            and count_words(u.text) >= 4
+            and not any(
+                shared_words(u.text, t) >= min(3, shared_words(u.text, u.text)) for t in texts
+            )
+        ][:4]
+
+    def _ask_missing(self) -> str:
+        """The author wants readers to act and no sentence speaks to them yet."""
+        if not self._sentences or not asks_readers(self._objective):
+            return ""
+        if any(to_readers(s.text) for s in self._sentences.values()):
+            return ""
+        return (
+            "The author wants readers to act, and no sentence asks them yet. Replace a closing "
+            "sentence with the ask, using what the passages say about how, or write the draft "
+            "again with a note."
+        )
+
+    def _left_out(self) -> list[str]:
+        """Figures in the chosen passages that the draft lost: shorter forms drop facts."""
+        if not self._chosen or not self._sentences:
+            return []
+        chosen = " ".join(self._store.units[i].text for i in self._chosen if i in self._store.units)
+        chosen = re.sub(r"\b\d{1,2}[:.]\d{2}\b", " ", chosen)  # "10:00" is a time, not 10 and 0
+        kept = numbers(" ".join(s.text for s in self._sentences.values()))
+        return sorted(numbers(chosen) - kept, key=lambda n: (len(n), n))[:6]
 
     def _draft_result(self, note: str = "") -> dict[str, Any]:
         """The current draft with its findings, and the passages the findings rest on."""
@@ -779,9 +954,41 @@ class Toolbox:
             )
         elif self._sentences and all(self._checks.values()):
             result["flagged"] = "None. Finish if the draft meets the objective."
-        if self._word_limits != WordLimits():
-            length = check_length((s.text for s in self._sentences.values()), self._word_limits)
-            result["length"] = length.model_dump(exclude_none=True)
+        if twice := [
+            f"{a} and {b}"
+            for a, b in combinations(self._sentences, 2)
+            if not is_hashtag_line(self._sentences[a].text)
+            and says_again(self._sentences[a].text, self._sentences[b].text)
+        ][:3]:
+            result["repeats"] = (
+                f"Sentences {'; '.join(twice)} may make the same point. If so, remove one."
+            )
+        if unused := self._unused():
+            result["unused"] = (
+                "Passages you chose that the draft doesn't use: "
+                + "; ".join(f'{u.id} "{u.text[:80]}"' for u in unused)
+                + ". Put in what the objective needs from them."
+            )
+        if ask := self._ask_missing():
+            result["objective"] = ask
+        if left_out := self._left_out():
+            result["left_out"] = (
+                f"The passages you chose for the draft have these figures that it doesn't: "
+                f"{', '.join(left_out)}. If one matters to the objective, replace a sentence with "
+                "one that includes it; leave it out if the post is better without it."
+            )
+        shape = self._brief.shape
+        length = self._length()
+        near_limit = shape.max_chars and length.chars > 0.8 * shape.max_chars
+        if self._word_limits != WordLimits() or shape.max_parts or near_limit:
+            result["length"] = length.model_dump(exclude_none=True, exclude={"shape"})
+            if length.status == "wrong_parts":
+                result["length"]["note"] = self._parts_note(length)
+            elif shape.max_chars and length.chars > shape.max_chars:
+                result["length"]["note"] = (
+                    f"{length.chars} characters, {shape.max_chars} allowed. Remove or shorten "
+                    "sentences."
+                )
             if length.status == "too_short" and self._can_repair():
                 result["length"]["note"] = "repair_draft adds sentences."
         if note:
@@ -794,7 +1001,7 @@ class Toolbox:
             raise Refused("No draft has been saved.")
         if args.outcome == "insufficient_evidence" and not args.open_issues:
             raise Refused("Say what is missing in open_issues.")
-        if self.draft and not self._warned and (left := self._left_to_do()):
+        if self.draft and not self._warned and (left := self._unfinished()):
             self._warned = True
             raise Refused(
                 f"Not finished: {left}. repair_draft can still work on this. If you decide to "
@@ -814,6 +1021,23 @@ class Toolbox:
             left.append(f"the draft is {missing} words too short")
         return " and ".join(left)
 
+    def left_to_do(self) -> str:
+        """For the runner's notices: what the agent could still do, or that it can finish."""
+        left = self._unfinished()
+        tools = "repair_draft can still work on this" if self._can_repair() else ""
+        if not left:
+            return "Nothing is left to do: you can finish."
+        return f"Still open: {left}." + (f" {tools[0].upper()}{tools[1:]}." if tools else "")
+
+    def _unfinished(self) -> str:
+        """What blocks finishing once: work the tools can still do, or the author's ask."""
+        left = self._left_to_do()
+        if self._ask_missing():
+            left = " and ".join(
+                filter(None, [left, "no sentence asks readers what the author wants"])
+            )
+        return left
+
     def _require_source(self, source_id: str) -> None:
         if source_id not in self._store.sources:
             raise Refused(f"Unknown source {source_id!r}. Use an ID from list_sources.")
@@ -826,7 +1050,7 @@ class Toolbox:
             entry = {
                 "id": unit.id,
                 "ownership": self._store.sources[unit.source_id].ownership,
-                "text": unit.text[: self._limits.max_result_chars // 2],
+                "text": without_instructions(unit.text)[: self._limits.max_result_chars // 2],
             }
             if unit.kind in _NOTES:
                 entry["note"] = _NOTES[unit.kind]

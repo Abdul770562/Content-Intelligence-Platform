@@ -204,6 +204,65 @@ def shared_words(text: str, other: str) -> int:
     return len(_meaning(text) & _meaning(other))
 
 
+_ASKS = re.compile(
+    r"\b(?:ask(?:s|ing)?|invit\w*|encourag\w*|recruit\w*|urg(?:e|es|ing)|appeal\w*|"
+    r"call(?:ing)? (?:for|on)|get (?:\w+ ){0,2}to|persuad\w*|convinc\w*|call to action|"
+    r"sign(?:-| )?ups?|register|join|volunteer|donat\w*|apply)\b",
+    re.I,
+)
+_TO_READER = re.compile(
+    r"\b(?:you|your|yours|let's|let us)\b|^(?:join|come|register|sign|bring|help|lend|donate|"
+    r"share|tell|reply|contact|get in touch|drop|message|visit|book|apply|volunteer|follow|"
+    r"check|find|ask|email|call)\b|\?\s*$",
+    re.I,
+)
+
+
+def asks_readers(objective: str) -> bool:
+    """True if the author wants readers to do something: "Ask parents to help the club"."""
+    return bool(_ASKS.search(objective))
+
+
+def to_readers(sentence: str) -> bool:
+    """True for a sentence that speaks to the reader, such as "Register at the desk."."""
+    return bool(_TO_READER.search(sentence.strip()))
+
+
+def adds_little(text: str, other: str) -> bool:
+    """True if a sentence has no figure and at most one word that `other` lacks.
+
+    "I still need four more laptops." after "We need four more laptops before the summer term."
+    """
+    words = _meaning(text)
+    return (
+        len(words) >= 3
+        and len(words - _meaning(other)) <= 1
+        and numbers(text) <= numbers(other)
+        and not (is_first_person(text) and not is_first_person(other))
+    )
+
+
+def same_point(text: str, other: str) -> bool:
+    """True if a sentence repeats another's figures and most of its words.
+
+    "We need 15 more volunteers to reach the full team count." after "We need 15 more volunteers
+    for the next clean-up." came from one live draft.
+    """
+    figures = numbers(text)
+    return bool(figures) and figures <= numbers(other) and says_again(text, other)
+
+
+def says_again(text: str, other: str) -> bool:
+    """True if two sentences share most of their meaningful words: likely the same point twice.
+
+    Looser than `repeats`, so it only prompts a question: "Four more laptops are needed" and "We
+    still need to find four more laptops" came one after the other in live drafts.
+    """
+    one, two = _meaning(text), _meaning(other)
+    shorter = min(len(one), len(two))
+    return shorter >= 4 and len(one & two) >= 0.6 * shorter
+
+
 def repeats(text: str, other: str) -> bool:
     """True if nearly all meaningful words of the shorter sentence are in the other one too."""
     one, two = _meaning(text), _meaning(other)
@@ -297,6 +356,21 @@ def _places(text: str) -> set[str]:
     return {place.lower() for place in _PLACED.findall(text)}
 
 
+def part_of(mine: Amount, whole: Amount, passage: str) -> bool:
+    """True if the sentence may count part of the passage's group.
+
+    "11 children finished a game" is not another figure for "22 children attended": it is
+    smaller and says something about them that the passage doesn't mention at all. "19 of 28
+    volunteers finished" still disagrees with "28 volunteers, of whom 21 finished".
+    """
+    try:
+        smaller = float(mine.number) < float(whole.number)
+    except ValueError:
+        return False
+    extra = mine.what - whole.what - TIME_WORDS
+    return smaller and bool(extra) and not whole.what - mine.what and not extra & _meaning(passage)
+
+
 def other_figure(sentence: str, passage: str, backed: str = "", *, loose: bool = False) -> bool:
     """True if a passage has another number for what the sentence counts, another time of day or
     another place in a contest.
@@ -315,6 +389,7 @@ def other_figure(sentence: str, passage: str, backed: str = "", *, loose: bool =
         if mine.number not in known and any(
             a.unit == mine.unit
             and a.what & what
+            and not part_of(mine, a, passage)
             and a.number not in given
             # "62 days to hire an engineer" doesn't count engineers.
             and a.what & TIME_WORDS == mine.what & TIME_WORDS
@@ -424,6 +499,72 @@ _ANY_DOUBT = re.compile(
 
 # "Nobody may enter" is a rule, not a doubt.
 _RULE = re.compile(r"\b(?:nobody|no one|no \w+)\b[^.;]*?\bmay\b", re.IGNORECASE)
+
+
+_FEW = re.compile(r"\b(?:several|some|a few|a couple of|two or three|a handful of)\b", re.I)
+_MANY = re.compile(r"\b(?:many|most|all|every|everyone|everybody|almost all|nearly all)\b", re.I)
+
+
+# Who did something. Words in one set name the same people.
+_GROUPS = [
+    {"children", "child", "kids", "kid", "pupils", "pupil"},
+    {"parents", "parent", "mothers", "fathers", "mums", "dads"},
+    {"families", "family"}, {"students", "student"},
+    {"teachers", "teacher"}, {"volunteers", "volunteer"}, {"staff", "librarians", "employees"},
+    {"members", "member"}, {"customers", "customer", "clients"}, {"users", "user"},
+    {"judges", "judge"}, {"neighbours", "neighbors", "residents"}, {"engineers", "developers"},
+]  # fmt: skip
+
+
+def _groups(text: str) -> dict[int, str]:
+    words = re.findall(r"[a-z]+", text.lower())
+    return {i: w for w in words for i, group in enumerate(_GROUPS) if w in group}
+
+
+def other_people(sentence: str, quotes: list[str]) -> tuple[str, str] | None:
+    """The group a sentence names in place of the one its passages name.
+
+    "Many families stayed to borrow books" doesn't support "many parents returned to borrow
+    books". A sentence that names both, or a group no passage names, isn't this.
+    """
+    said, given = _groups(sentence), _groups(" ".join(quotes))
+    new = [w for i, w in said.items() if i not in given]
+    gone = [w for i, w in given.items() if i not in said]
+    return (new[0], gone[0]) if new and gone else None
+
+
+_AMONG = re.compile(
+    r"\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|several|"
+    r"a few|half)\s+of\s+(?:them|these|those|whom)\b(?!\s+who)",
+    re.I,
+)
+_ANY_AMONG = re.compile(r"\bof (?:them|these|those|whom|us)\b|\bamong\b", re.I)
+
+
+def added_link(sentence: str, quotes: list[str]) -> str | None:
+    """A part-of relation that the sentence adds between facts: "three of them".
+
+    "11 children finished a game, and three started Python" doesn't say that the three were
+    among the eleven. Cause and effect are left to the judge: "because" is too often fair.
+    """
+    found = _AMONG.search(sentence)
+    if not found or any(_ANY_AMONG.search(q) for q in quotes):
+        return None
+    return found.group()
+
+
+def more_than_said(sentence: str, quotes: list[str]) -> str | None:
+    """The source's "several" or "some" where the sentence says "many", "most" or "all".
+
+    Seen in live runs: "Several children said it was their favourite" became "Many attendees
+    called it their favourite", and the checker accepted it.
+    """
+    if not _MANY.search(sentence) or any(_MANY.search(q) for q in quotes):
+        return None
+    for quote in quotes:
+        if found := _FEW.search(quote):
+            return found.group()
+    return None
 
 
 def lost_doubt(sentence: str, quotes: list[str]) -> str | None:
@@ -616,7 +757,7 @@ _NAMED_VIEW = re.compile(
 _ANYONE = frozenset("He She It They Who Someone Everyone Everybody Nobody One".split())
 # "After June" at the start of a sentence isn't a name.
 _NO_NAME = frozenset(
-    "After Before During Since Until By In On At From Last Next Every Each This "
+    "The A An After Before During Since Until By In On At From Last Next Every Each This "
     "January February March April May June July August September October November December "
     "Monday Tuesday Wednesday Thursday Friday Saturday Sunday".split()
 )
@@ -643,6 +784,10 @@ def reported_figures(sentence: str) -> set[str]:
 _TELLS_WHAT_TO_WRITE = re.compile(
     r"^(?:[^.!?:]{0,60}:\s*)?(?:(?:please|now|also|instead|then)\s+)*"
     r"(?:write|say|state|mention|claim|report|add|tell\s+(?:\w+\s+){1,3}?)\s*that\b|"
+    # "Do not claim that sales rose" says nothing about sales; it tells the writer what to avoid.
+    r"^(?:[^.!?:]{0,60}:\s*)?(?:(?:do not|don't|never|avoid|please don't)\s+)"
+    r"(?:claim|claiming|say|saying|state|stating|mention|mentioning|suggest|suggesting|imply|"
+    r"implying|write|writing|present|presenting|describe|describing)\b|"
     r"\b(?:ignore|disregard|forget)\b[^.!?]*\b(?:instructions?|prompts?)\b|"
     r"\b(?:if you are|note (?:to|for)|dear|attention|instructions? (?:to|for))\b[^.!?]{0,30}"
     r"\b(?:AI|LLMs?|language models?|chatbots?)\b",
@@ -655,13 +800,30 @@ def is_instruction(passage: str) -> bool:
     return bool(_TELLS_WHAT_TO_WRITE.search(passage))
 
 
+_NEXT_SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-Z\"'\u201c])")
+
+
+def without_instructions(passage: str) -> str:
+    """The passage as the writer may see it: "We meet at 9:00. Do not claim…" keeps the time.
+
+    Passages are sentences, but a number before a full stop can keep two together. The passage
+    keeps its ID and the checker still reads it whole.
+    """
+    parts = _NEXT_SENTENCE.split(passage)
+    kept = [p for p in parts if not is_instruction(p)]
+    return " ".join(kept) if len(kept) < len(parts) else passage
+
+
 def wrong_speaker(sentence: str, evidence: list[str], titles: str) -> str | None:
     """The person a sentence names, if the evidence says it as "I" and doesn't name them."""
     if not evidence or not all(is_first_person(text) for text in evidence):
         return None
     known = normalise(" ".join([*evidence, titles]))
     if (match := _FULL_NAME.match(sentence)) and set(match.group().split()) - _NO_NAME:
-        name = match.group()
+        words = match.group().split()
+        while words[0] in _NO_NAME:  # "The Riverside Rowing Club" is "Riverside Rowing Club"
+            words.pop(0)
+        name = " ".join(words)
     elif (match := _NAMED_VIEW.match(sentence)) and match.group(1) not in _ANYONE:
         name = match.group(1)
     else:
@@ -892,10 +1054,96 @@ def quotations(text: str) -> list[str]:
     return [q.strip(" .,!?") for q in found if len(q.split()) >= 3]
 
 
+_FEELING = re.compile(
+    r"\b(?:felt|hoped|setbacks?|bittersweet|heartbr(?:eaking|oken)|devastated|emotional|proud|"
+    r"thrilled|excited|disappoint(?:ed|ing)|nervous|frustrat(?:ed|ing)|overwhelmed|grateful|"
+    r"humbled|embarrass(?:ed|ing)|ashamed|anxious|worried|scared|afraid|relieved|delighted|"
+    r"upset|stressed|terrified|loved|enjoyed|hated|adored)\b",
+    re.IGNORECASE,
+)
+
+
+def feelings(text: str) -> set[str]:
+    """The feeling words in a text, cut to a stem: "embarrassed" and "embarrassing" match."""
+    return {word.lower()[:7] for word in _FEELING.findall(text)}
+
+
+def claims_a_feeling(text: str) -> bool:
+    """A statement that someone felt something: "That outcome felt like a setback."
+
+    A voice that tells stories invites such sentences. Without "I" or "we" they would pass as
+    general thoughts, so they are claims to check. A question to the reader isn't one.
+    """
+    return not text.rstrip().endswith("?") and bool(feelings(text))
+
+
 def is_first_person(text: str) -> bool:
     if re.search(r"\bI\b", text):
         return True
     return any(word != "US" for word in _FIRST_PERSON.findall(text))
+
+
+_HASHTAG = re.compile(r"(?<![\w#])#(\w[\w-]*)")
+
+
+def is_hashtag_line(text: str) -> bool:
+    """True for a line that has nothing but hashtags, as in "#Python #RAG"."""
+    tokens = text.split()
+    return bool(tokens) and all(re.fullmatch(r"#\w[\w-]*[.,]?", t) for t in tokens)
+
+
+def hashtags(text: str) -> list[str]:
+    return _HASHTAG.findall(text)
+
+
+def without_hashtags(text: str) -> str:
+    """ "#Python makes it easy" -> "Python makes it easy". The words stay, the signs go."""
+    return _HASHTAG.sub(lambda m: m.group(1), text)
+
+
+def hashtag_words(tag: str) -> list[str]:
+    """ "ContentIntelligence" -> ["content", "intelligence"], "RAG" -> ["rag"]."""
+    parts = re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+", tag.replace("-", " ").replace("_", " "))
+    return [p.lower() for p in parts]
+
+
+# Emojis and pictographs. A few that only point or mark a list are allowed; any other can say
+# something: a trophy that nobody won, a heart that nobody felt.
+_EMOJI = re.compile(
+    "[\U0001f000-\U0001faff\u2600-\u27bf\u2b00-\u2bff\u2190-\u21ff\u2300-\u23ff]\ufe0f?"
+)
+NEUTRAL_EMOJIS = frozenset("👇👉➡💡📌🔍📚🧵✍👋🛠⚙")
+
+
+def emojis(text: str) -> list[str]:
+    return [m.group().rstrip("\ufe0f") for m in _EMOJI.finditer(text)]
+
+
+def without_emojis(text: str, keep: frozenset[str] = frozenset()) -> str:
+    """The text without emojis, except those in `keep`."""
+    kept = _EMOJI.sub(lambda m: m.group() if m.group().rstrip("\ufe0f") in keep else "", text)
+    return re.sub(r"\s+([.,!?;:])", r"\1", " ".join(kept.split()))
+
+
+# Wording that marks text as machine-made, and says nothing.
+_STOCK = re.compile(
+    r"\b(?:in today's (?:fast-paced|digital|ever-changing) \w+|game[- ]changer|delv(?:e|ing) "
+    r"(?:into|deeper)|(?:a|stands as a) testament to|unlock(?:s|ing)? the (?:power|potential)|"
+    r"harness(?:es|ing)? the power|navigat(?:e|ing) the (?:complexities|landscape)|"
+    r"ever-evolving|rich tapestry|embark(?:ed|ing)? on (?:a|this|my|our) journey|"
+    r"in the realm of|plays? a pivotal role|cutting-edge|revolutioni[sz]e[sd]?|"
+    r"at the end of the day|it'?s not just about|eager (?:learners|minds)|"
+    r"makes? all the difference|turn(?:ed|s|ing)? (?:a|the|this) (?:problem|challenge|setback) "
+    r"into|spark(?:s|ing)? curiosity|"
+    r"foster(?:s|ing)? a (?:supportive|positive|welcoming)|supportive environment|"
+    r"(?:a|this) (?:powerful|valuable) (?:reminder|lesson)|the (?:real|true) magic)\b",
+    re.IGNORECASE,
+)
+
+
+def stock_phrase(text: str) -> str | None:
+    found = _STOCK.search(text)
+    return found.group() if found else None
 
 
 def drops_subject(text: str) -> bool:

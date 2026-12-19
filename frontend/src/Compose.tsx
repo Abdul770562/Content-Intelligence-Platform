@@ -3,7 +3,16 @@ import { AddSource } from "./AddSource";
 import { api, message } from "./api";
 import { recentRuns, remember } from "./recent";
 import { plural } from "./status";
-import type { Source } from "./types";
+import type { Goal, Platform, Source, Voice } from "./types";
+import { VoicePanel } from "./VoicePanel";
+
+const GOALS: [Goal, string][] = [
+  ["", "Let the agent decide"],
+  ["story", "Share an experience and what it taught"],
+  ["explain", "Explain or teach something"],
+  ["announce", "Announce news or a result"],
+  ["discuss", "Start a discussion"],
+];
 
 const MAX_SOURCES = 20;
 
@@ -11,8 +20,19 @@ export function Compose({ ready }: { ready: boolean }) {
   const [sources, setSources] = useState<Source[] | null>(null);
   const [chosen, setChosen] = useState<string[]>([]);
   const [objective, setObjective] = useState("");
-  const [min, setMin] = useState("50");
+  const [min, setMin] = useState("80");
   const [max, setMax] = useState("400");
+  const [platforms, setPlatforms] = useState<Platform[]>([]);
+  const [platform, setPlatform] = useState("linkedin");
+  const [format, setFormat] = useState("post");
+  const [goal, setGoal] = useState<Goal>("");
+  const [audience, setAudience] = useState("");
+  const [tone, setTone] = useState("");
+  const [hashtags, setHashtags] = useState(false);
+  const [voice, setVoice] = useState<Voice | null>(null);
+  const [useVoice, setUseVoice] = useState(false);
+  const [fewest, setFewest] = useState("");
+  const [most, setMost] = useState("");
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState("");
   const recent = recentRuns();
@@ -20,7 +40,24 @@ export function Compose({ ready }: { ready: boolean }) {
   useEffect(() => {
     if (!ready && sources) return;
     api.sources().then(setSources, (e) => setError(message(e)));
+    api.platforms().then(setPlatforms, (e) => setError(message(e)));
   }, [ready]); // loads again once a lost server is back
+
+  const formats = platforms.find((p) => p.key === platform)?.formats ?? [];
+  /** A new platform or format brings its own default length. */
+  function choose(nextPlatform: string, nextFormat?: string) {
+    const options = platforms.find((p) => p.key === nextPlatform)?.formats ?? [];
+    const chosenFormat = options.find((f) => f.key === nextFormat) ?? options[0];
+    setPlatform(nextPlatform);
+    if (!chosenFormat) return;
+    setFormat(chosenFormat.key);
+    setMin(chosenFormat.words.min_words?.toString() ?? "");
+    setMax(chosenFormat.words.max_words?.toString() ?? "");
+    setFewest(chosenFormat.shape.min_parts?.toString() ?? "");
+    setMost(chosenFormat.shape.max_parts?.toString() ?? "");
+  }
+  const shape = formats.find((f) => f.key === format)?.shape;
+  const hasVoice = !!voice?.profile;
 
   const added = (source: Source) => {
     setSources((old) => [...(old ?? []).filter((s) => s.id !== source.id), source]);
@@ -33,11 +70,21 @@ export function Compose({ ready }: { ready: boolean }) {
   const badLimits =
     [low, high].some((v) => v != null && (!Number.isInteger(v) || v < 1)) ||
     (low != null && high != null && low > high);
+  const [fewParts, manyParts] = [fewest, most].map((v) => (v.trim() === "" ? null : Number(v)));
+  const badParts =
+    !!shape?.max_parts &&
+    [fewParts, manyParts].some(
+      (v) =>
+        v != null &&
+        (!Number.isInteger(v) || v < (shape.min_parts ?? 1) || v > (shape.max_parts ?? 0)),
+    ) ||
+    (fewParts != null && manyParts != null && fewParts > manyParts);
   const missing = [
     !chosen.length && "choose at least one source",
     chosen.length > MAX_SOURCES && `choose at most ${MAX_SOURCES} sources`,
     !objective.trim() && "say what the post should be about",
     badLimits && "correct the word limits",
+    badParts && `ask for ${shape?.min_parts} to ${shape?.max_parts} ${shape?.part_label}s`,
   ].filter(Boolean);
 
   async function start(event: FormEvent) {
@@ -45,8 +92,19 @@ export function Compose({ ready }: { ready: boolean }) {
     setStarting(true);
     setError("");
     try {
-      const limits = { min_words: low ?? null, max_words: high ?? null };
-      const { id } = await api.startRun(objective.trim(), chosen, limits);
+      const { id } = await api.startRun({
+        objective: objective.trim(),
+        source_ids: chosen,
+        word_limits: { min_words: low ?? null, max_words: high ?? null },
+        platform,
+        format,
+        goal,
+        audience: audience.trim(),
+        tone: tone.trim(),
+        hashtags,
+        use_voice: useVoice && hasVoice,
+        ...(shape?.max_parts && { min_parts: fewParts, max_parts: manyParts }),
+      });
       remember({ id, objective: objective.trim() });
       location.hash = `#/runs/${id}`;
     } catch (e) {
@@ -60,8 +118,9 @@ export function Compose({ ready }: { ready: boolean }) {
       <section className="intro">
         <h1>Write a post your own sources back up</h1>
         <p>
-          An agent reads the sources you choose and drafts a LinkedIn post. Then every sentence is
-          compared with those sources, and you see the passages behind it.
+          An agent reads the sources you choose and has a post written for LinkedIn, X or
+          Instagram, in your own voice if you like. Then every sentence is compared with those
+          sources, and you see the passages behind it.
         </p>
       </section>
 
@@ -93,6 +152,16 @@ export function Compose({ ready }: { ready: boolean }) {
         <AddSource onAdded={added} known={sources ?? []} />
       </section>
 
+      <section aria-label="Your writing voice">
+        <VoicePanel
+          ready={ready}
+          onChange={(v) => {
+            setVoice(v);
+            if (!v.profile) setUseVoice(false);
+          }}
+        />
+      </section>
+
       <form onSubmit={start} aria-labelledby="objective-title">
         <h2 id="objective-title">Objective</h2>
         <label className="field">
@@ -105,6 +174,110 @@ export function Compose({ ready }: { ready: boolean }) {
             placeholder="Explain why our database migration took twice as long as planned, for other small teams."
           />
         </label>
+        <fieldset className="brief">
+          <legend>Where and how</legend>
+          <label className="field">
+            <span>Platform</span>
+            <select value={platform} onChange={(e) => choose(e.target.value)}>
+              {platforms.map((p) => (
+                <option key={p.key} value={p.key}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {formats.length > 1 && (
+            <label className="field">
+              <span>Form</span>
+              <select value={format} onChange={(e) => choose(platform, e.target.value)}>
+                {formats.map((f) => (
+                  <option key={f.key} value={f.key}>
+                    {f.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <label className="field">
+            <span>Goal</span>
+            <select value={goal} onChange={(e) => setGoal(e.target.value as Goal)}>
+              {GOALS.map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span>Readers (optional)</span>
+            <input
+              value={audience}
+              maxLength={300}
+              onChange={(e) => setAudience(e.target.value)}
+              placeholder="Students new to machine learning"
+            />
+          </label>
+          <label className="field">
+            <span>Tone wishes (optional, they come first)</span>
+            <input
+              value={tone}
+              maxLength={300}
+              onChange={(e) => setTone(e.target.value)}
+              placeholder="Warm and plain, no questions at the end"
+            />
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={useVoice && hasVoice}
+              disabled={!hasVoice}
+              onChange={(e) => setUseVoice(e.target.checked)}
+            />
+            Write in my voice
+            {!hasVoice && <span className="quiet"> (learn it above first)</span>}
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={hashtags}
+              onChange={(e) => setHashtags(e.target.checked)}
+            />
+            Add hashtags made of my sources' words
+          </label>
+          {shape?.max_parts && (
+            <div className="parts">
+              <label>
+                {shape.part_label.charAt(0).toUpperCase() + shape.part_label.slice(1)}s from{" "}
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={shape.min_parts ?? 1}
+                  max={shape.max_parts}
+                  value={fewest}
+                  onChange={(e) => setFewest(e.target.value)}
+                />
+              </label>
+              <label>
+                to{" "}
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={shape.min_parts ?? 1}
+                  max={shape.max_parts}
+                  value={most}
+                  onChange={(e) => setMost(e.target.value)}
+                />
+              </label>
+              <span className="quiet">
+                {shape.part_max_chars ? `Each at most ${shape.part_max_chars} characters.` : ""}
+                {shape.part_max_words ? `Each at most ${shape.part_max_words} words.` : ""}
+              </span>
+            </div>
+          )}
+          {shape?.max_chars && !shape.max_parts && (
+            <p className="quiet">At most {shape.max_chars.toLocaleString()} characters.</p>
+          )}
+        </fieldset>
         <fieldset className="limits">
           <legend>Length in words</legend>
           <label>

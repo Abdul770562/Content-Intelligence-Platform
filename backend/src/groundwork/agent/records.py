@@ -6,8 +6,9 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, computed_field
 
-from groundwork.config import Limits, WordLimits
-from groundwork.textcheck import count_words, is_first_person
+from groundwork.brief import Brief
+from groundwork.config import Limits, Shape, WordLimits
+from groundwork.textcheck import count_words, is_first_person, is_hashtag_line
 
 StopReason = Literal[
     "completed",
@@ -118,18 +119,65 @@ class StoredSentence(Sentence):
 
 
 class LengthCheck(WordLimits):
-    words: int
-    status: Literal["within_limits", "too_short", "too_long"]
+    words: int  # without a line of hashtags
+    status: Literal["within_limits", "too_short", "too_long", "wrong_parts"]
+    chars: int = 0
+    parts: int = 1
+    long_parts: list[int] = Field(default_factory=list)  # numbered from 1
+    shape: Shape | None = None
 
 
-def check_length(texts: Iterable[str], limits: WordLimits) -> LengthCheck:
-    words = sum(map(count_words, texts))
+def check_length(
+    texts: Iterable[str],
+    limits: WordLimits,
+    shape: Shape | None = None,
+    starts: Iterable[bool] | None = None,
+) -> LengthCheck:
+    """Words, and with a shape also characters and parts. `starts`: which sentence starts a
+    paragraph, which is a part of a thread or a carousel."""
+    texts = list(texts)
+    words = sum(count_words(t) for t in texts if not is_hashtag_line(t))
     status = "within_limits"
     if limits.min_words and words < limits.min_words:
         status = "too_short"
     elif limits.max_words and words > limits.max_words:
         status = "too_long"
-    return LengthCheck(**limits.model_dump(), words=words, status=status)
+    chars = len(" ".join(texts))
+    parts = split_parts(texts, starts) if shape and shape.max_parts else [" ".join(texts)]
+    long_parts = []
+    if shape:
+        long_parts = [
+            n
+            for n, part in enumerate(parts, start=1)
+            if (shape.part_max_chars and len(part) > shape.part_max_chars)
+            or (shape.part_max_words and count_words(part) > shape.part_max_words)
+        ]
+        few = shape.min_parts and len(parts) < shape.min_parts
+        many = shape.max_parts and len(parts) > shape.max_parts
+        if status == "within_limits" and shape.max_chars and chars > shape.max_chars:
+            status = "too_long"
+        elif status == "within_limits" and (long_parts or few or many):
+            status = "wrong_parts"
+    return LengthCheck(
+        **limits.model_dump(),
+        words=words,
+        status=status,
+        chars=chars,
+        parts=len(parts),
+        long_parts=long_parts,
+        shape=shape,
+    )
+
+
+def split_parts(texts: list[str], starts: Iterable[bool] | None) -> list[str]:
+    """The paragraphs as texts. A line of hashtags belongs to the paragraph before it."""
+    parts: list[list[str]] = []
+    starts = [True] * len(texts) if starts is None else starts
+    for text, start in zip(texts, starts, strict=True):
+        if not parts or (start and not is_hashtag_line(text)):
+            parts.append([])
+        parts[-1].append(text)
+    return [" ".join(p) for p in parts] or [""]
 
 
 DraftProblem = Literal[
@@ -184,6 +232,7 @@ class RunRecord(BaseModel):
     open_issues: list[str] = Field(default_factory=list)
     verification: VerificationState = "not_run"
     checks: list[SentenceCheck] = Field(default_factory=list)
+    brief: Brief = Field(default_factory=Brief)  # platform, voice and the author's wishes
 
     @property
     def retrieved_evidence_ids(self) -> list[str]:

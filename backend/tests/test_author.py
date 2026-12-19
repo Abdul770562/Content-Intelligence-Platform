@@ -6,7 +6,7 @@ import pytest
 from pydantic import ValidationError
 
 from groundwork.agent.records import check_length
-from groundwork.config import LINKEDIN_POST, WordLimits
+from groundwork.config import WordLimits
 from groundwork.db import Database
 from groundwork.llm import ModelError
 from groundwork.textcheck import count_words
@@ -263,10 +263,9 @@ def test_invalid_limits_are_refused(start, bad):
 def test_a_generated_draft_is_measured_and_never_changed(start, limits, status):
     review = Review(start(READ, draft_of(LIBRARY), DONE), limits)
     draft = review.draft
-    assert draft["length"] == {"min_words": None, "max_words": None} | limits | {
-        "words": 5,
-        "status": status,
-    }
+    wanted = {"min_words": None, "max_words": None} | limits | {"words": 5, "status": status}
+    assert {k: draft["length"][k] for k in wanted} == wanted
+    assert draft["length"]["chars"] == len(LIBRARY) and draft["length"]["parts"] == 1
     fits = status == "within_limits"
     assert draft["ready"] is review.run["ready"] is fits
     assert draft["problems"] == ([] if fits else ["length"])
@@ -287,10 +286,9 @@ def test_an_edited_draft_is_measured_again(start):
 def test_the_default_limits_and_an_empty_draft(start):
     review = Review(start(READ, draft_of(LIBRARY), DONE), word_limits=None)
     length = review.draft["length"]
-    assert (length["min_words"], length["max_words"]) == (
-        LINKEDIN_POST.min_words,
-        LINKEDIN_POST.max_words,
-    )
+    # The platform's default, LinkedIn's if none is named.
+    assert (length["min_words"], length["max_words"]) == (80, 400)
+    assert length["shape"]["max_chars"] == 3_000
     assert review.save()["problems"] == ["no_draft"]
 
 
@@ -304,7 +302,7 @@ def test_the_agent_is_told_the_length_only_if_there_is_one(start):
 
     model = Scripted(READ, draft_of(LIBRARY), DONE)
     Review(start(model), NO_LIMITS, sources=False)
-    assert model.seen[0][1]["content"] == "Objective from the author:\nGo"
+    assert model.seen[0][1]["content"].startswith("Objective from the author:\nGo\n\nPlatform:")
     assert '"length"' not in model.seen[2][-1]["content"]
 
 

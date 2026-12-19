@@ -7,6 +7,7 @@ from collections.abc import Callable, Iterable
 
 from groundwork.agent.records import RunRecord, Step
 from groundwork.agent.runner import run_agent
+from groundwork.brief import Brief
 from groundwork.config import Limits, WordLimits
 from groundwork.db import Conflict, Database, DraftEdit
 from groundwork.evidence import EvidenceStore
@@ -24,6 +25,7 @@ def create_run(
     source_ids: Iterable[str],
     limits: Limits | None = None,
     word_limits: WordLimits | None = None,
+    brief: Brief | None = None,
 ) -> int:
     """Store a run that hasn't started. Raises ValueError for an unknown source."""
     store = EvidenceStore(db, dict.fromkeys(source_ids))
@@ -32,6 +34,7 @@ def create_run(
         source_ids=list(store.sources),
         limits=limits or Limits(),
         word_limits=word_limits or WordLimits(),
+        brief=brief or Brief(),
     )
     return db.start_run(record)
 
@@ -59,6 +62,7 @@ def execute_run(
             model,
             record.limits,
             word_limits=record.word_limits,
+            brief=record.brief,
             verifier=verifier,
             writer=writer,
             on_step=save,
@@ -86,9 +90,10 @@ def run_task(
     limits: Limits | None = None,
     word_limits: WordLimits | None = None,
     writer: Writer | None = None,
+    brief: Brief | None = None,
 ) -> int:
     """Create and execute a run in one call."""
-    run_id = create_run(db, objective, source_ids, limits, word_limits)
+    run_id = create_run(db, objective, source_ids, limits, word_limits, brief)
     execute_run(db, run_id, model, judge, writer=writer)
     return run_id
 
@@ -138,9 +143,13 @@ class Worker:
         self._thread.join(timeout_s)
 
     def submit_run(
-        self, objective: str, source_ids: Iterable[str], word_limits: WordLimits | None = None
+        self,
+        objective: str,
+        source_ids: Iterable[str],
+        word_limits: WordLimits | None = None,
+        brief: Brief | None = None,
     ) -> int:
-        run_id = create_run(self._db, objective, source_ids, word_limits=word_limits)
+        run_id = create_run(self._db, objective, source_ids, word_limits=word_limits, brief=brief)
         cancelled = self._cancelled[run_id] = threading.Event()
 
         def job() -> None:
@@ -165,7 +174,12 @@ class Worker:
 
     def save_draft(self, run_id: int, edits: list[DraftEdit]) -> None:
         split = [
-            DraftEdit(id=edit.id if index == 0 else None, text=text, kind=edit.kind)
+            DraftEdit(
+                id=edit.id if index == 0 else None,
+                text=text,
+                kind=edit.kind,
+                starts_paragraph=edit.starts_paragraph if index == 0 else None,
+            )
             for edit in edits
             for index, text in enumerate(sentences(edit.text))
         ]

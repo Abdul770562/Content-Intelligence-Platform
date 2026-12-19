@@ -70,8 +70,24 @@ class WordLimits(BaseModel):
         return self
 
 
-# The only output format so far. LinkedIn allows 3,000 characters, which is about 480 words.
+# The default before platforms were added (D-034). The frozen evaluations still use it.
 LINKEDIN_POST = WordLimits(min_words=50, max_words=400)
+
+
+class Shape(BaseModel):
+    """What a platform allows beyond the word count. A part is a post of a thread or a slide.
+
+    A draft's paragraphs are its parts when `max_parts` is set.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    max_chars: int | None = Field(default=None, ge=1)  # the whole text, hashtags included
+    min_parts: int | None = Field(default=None, ge=1)
+    max_parts: int | None = Field(default=None, ge=1)
+    part_max_chars: int | None = Field(default=None, ge=1)
+    part_max_words: int | None = Field(default=None, ge=1)
+    part_label: str = "part"
 
 
 def model_settings_from_env() -> ModelSettings:

@@ -20,6 +20,7 @@ from groundwork.db import Database
 from groundwork.llm import ModelError, ModelReply, ToolCall
 from groundwork.media import MediaReader, Word
 from groundwork.verify import Finding, Judgement, Look
+from groundwork.voice import VoiceReading
 from groundwork.writer import Additions, Fixes, Post, Writer
 
 
@@ -86,6 +87,16 @@ class Model:
             )
         if schema is Additions:
             return Additions(sentences=[])
+        if schema is VoiceReading:
+            return VoiceReading(
+                traits=[
+                    {
+                        "aspect": "openings",
+                        "instruction": "Open with the moment itself, then say why it matters.",
+                        "examples": ["Here is what happened"],
+                    }
+                ]
+            )
         return schema(
             kind="photo",
             visible_text=["The tent seats 90 people."],

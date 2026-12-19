@@ -118,7 +118,10 @@ export function RunPage({ id }: { id: number }) {
   return (
     <main className="run">
       <header className="run-head">
-        <p className="quiet">Objective</p>
+        <p className="quiet">
+          Objective · {run.brief.label}
+          {run.brief.voice ? " · in your voice" : ""}
+        </p>
         <h1>{run.objective}</h1>
       </header>
       {error && (

@@ -10,6 +10,7 @@ from pydantic import BaseModel, ValidationError
 
 from groundwork.agent.records import RunRecord, Step, StepStatus
 from groundwork.agent.tools import LimitUsedUp, Refused, Toolbox
+from groundwork.brief import Brief, for_agent
 from groundwork.config import Limits, WordLimits
 from groundwork.evidence import EvidenceStore
 from groundwork.llm import ChatModel, ModelError, ModelReply, ModelTimeout, UnreadableReply
@@ -28,6 +29,7 @@ def run_agent(
     verifier: Verifier | None = None,
     writer: Writer | None = None,
     word_limits: WordLimits | None = None,
+    brief: Brief | None = None,
     history_chars: int = 30_000,
     on_step: Callable[[Step], None] | None = None,
     cancelled: Callable[[], bool] = lambda: False,
@@ -43,6 +45,7 @@ def run_agent(
         source_ids=list(store.sources),
         limits=limits,
         word_limits=word_limits or WordLimits(),
+        brief=brief or Brief(),
     )
     if settings := getattr(model, "settings", None):
         record.model = settings.model_dump()
@@ -55,6 +58,7 @@ def run_agent(
         record.word_limits,
         writer,
         objective,
+        record.brief,
     )
     succeeded: dict[str, int] = {}  # call -> step number
     invalid_in_a_row = 0
@@ -151,7 +155,10 @@ def _act(
         return call.name, call.arguments, "invalid", {"error": "; ".join(problems[:5])}
 
     if _key(call.name, args) in visible_calls:
-        error = "You already made this exact call. Use its earlier result or do something else."
+        error = (
+            "You already made this exact call. Use its earlier result or do something else. "
+            + toolbox.left_to_do()
+        )
         return call.name, call.arguments, "duplicate", {"error": error}
     try:
         result = toolbox.run(call.name, args)
@@ -169,7 +176,7 @@ def _key(name: str, args: BaseModel) -> str:
 
 
 def _task(record: RunRecord) -> str:
-    task = f"Objective from the author:\n{record.objective}"
+    task = f"Objective from the author:\n{record.objective}\n\n{for_agent(record.brief)}"
     low, high = record.word_limits.min_words, record.word_limits.max_words
     bounds = [f"at least {low}" if low else "", f"at most {high}" if high else ""]
     if wanted := " and ".join(b for b in bounds if b):

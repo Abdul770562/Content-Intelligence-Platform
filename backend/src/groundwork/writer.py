@@ -6,6 +6,7 @@ Nothing here decides whether a sentence is true: that is the checker's job, in `
 """
 
 import base64
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from importlib.resources import files
 from typing import Literal, NamedTuple
@@ -13,17 +14,21 @@ from typing import Literal, NamedTuple
 from pydantic import BaseModel, Field
 
 from groundwork.agent.records import Sentence
+from groundwork.brief import Brief, clean, for_writer
 from groundwork.evidence import EvidenceStore
 from groundwork.ingest import sentences
 from groundwork.llm import JsonModel
 from groundwork.sources import EvidenceUnit
 from groundwork.textcheck import (
+    claims_a_feeling,
     count_words,
+    hashtag_words,
     is_first_person,
     is_instruction,
     named_things,
     tells_the_story,
     without_ids,
+    without_instructions,
 )
 
 TEMPERATURE = 0.5  # a higher one invents more, a lower one copies the sources
@@ -48,6 +53,7 @@ class Written(BaseModel):
 
 class Post(BaseModel):
     paragraphs: list[list[Written]] = Field(min_length=1, max_length=12)
+    hashtags: list[str] = Field(default=[], max_length=15)
 
 
 class Fix(BaseModel):
@@ -93,8 +99,14 @@ class Writer:
         words: int,
         material: Material,
         timeout_s: float,
+        brief: Brief | None = None,
     ) -> list[Sentence]:
-        task = [f"What the author wants:\n{objective}", f"Idea of the post: {idea}"]
+        brief = brief or Brief()
+        task = [
+            f"How the post should read:\n{for_writer(brief)}",
+            f"What the author wants:\n{objective}",
+            f"Idea of the post: {idea}",
+        ]
         if notes:
             task.append(f"Notes: {notes}")
         if material.names:
@@ -106,10 +118,14 @@ class Writer:
         post = self._ask(WRITE_PROMPT, material, task, Post, timeout_s)
         found = []
         for paragraph in post.paragraphs:
-            new = [s for written in paragraph for s in _as_sentences(written, material)]
+            new = [s for written in paragraph for s in _as_sentences(written, material, brief)]
             if new:
                 new[0].starts_paragraph = True
             found += new
+        if found and brief.hashtags and (tags := _hashtags(post.hashtags, brief, material)):
+            starts = not brief.shape.max_parts  # in a thread, they belong to the last post
+            found.append(Sentence(text=tags, kind="other", evidence_ids=[]))
+            found[-1].starts_paragraph = starts
         return found
 
     def repair(
@@ -120,15 +136,21 @@ class Writer:
         problems: Mapping[int, str],
         material: Material,
         timeout_s: float,
+        brief: Brief | None = None,
     ) -> dict[int, list[Sentence]]:
         """New sentences for the flagged ones. An empty list means that one should go."""
-        task = [f"What the author wants:\n{objective}", _numbered(draft)]
+        brief = brief or Brief()
+        task = [
+            f"How the post should read:\n{for_writer(brief, short=True)}",
+            f"What the author wants:\n{objective}",
+            _numbered(draft),
+        ]
         if notes:
             task.append(f"Notes: {notes}")
         listed = "\n".join(f"{number}: {problem}" for number, problem in problems.items())
         task.append(f"Flagged sentences and their problems:\n{listed}")
         answer = self._ask(REPAIR_PROMPT, material, task, Fixes, timeout_s)
-        return {f.number: _as_sentences(f, material) for f in answer.sentences}
+        return {f.number: _as_sentences(f, material, brief) for f in answer.sentences}
 
     def extend(
         self,
@@ -137,16 +159,19 @@ class Writer:
         missing_words: int,
         material: Material,
         timeout_s: float,
+        brief: Brief | None = None,
     ) -> list[tuple[int, Sentence]]:
         """More sentences, each with the number of the sentence that it follows."""
+        brief = brief or Brief()
         count = max(1, round(missing_words / 18) + 1)
         task = [
+            f"How the post should read:\n{for_writer(brief, short=True)}",
             f"What the author wants:\n{objective}",
             _numbered(draft),
             f"Write {count} new sentences, with {missing_words} words or more in total.",
         ]
         answer = self._ask(EXTEND_PROMPT, material, task, Additions, timeout_s)
-        return [(a.after, s) for a in answer.sentences for s in _as_sentences(a, material)]
+        return [(a.after, s) for a in answer.sentences for s in _as_sentences(a, material, brief)]
 
     def _ask[T: BaseModel](
         self, prompt: str, material: Material, task: list[str], answer: type[T], timeout_s: float
@@ -191,7 +216,10 @@ def gather(
         owner = "the author's own" if source.ownership == "mine" else "by somebody else"
         kind = source.details.get("image_kind") or source.kind
         lines = [f'Source "{source.title}" ({owner}, {kind}):']
-        lines += [f"[{u.id}] {_LABELS.get(u.kind, '')}{u.text}" for u in _in_order(units)]
+        lines += [
+            f"[{u.id}] {_LABELS.get(u.kind, '')}{without_instructions(u.text)}"
+            for u in _in_order(units)
+        ]
         blocks.append("\n".join(lines))
         shown = wanted & {u.id for u in store.source_units(source_id)}
         if (
@@ -220,18 +248,39 @@ def _numbered(draft: Mapping[int, Sentence]) -> str:
     return "Post:\n" + "\n".join(f"{n}. {s.text}" for n, s in draft.items())
 
 
-def _as_sentences(written: Written | Fix, material: Material) -> list[Sentence]:
+def _hashtags(tags: list[str], brief: Brief, material: Material) -> str:
+    """One line of hashtags. Each must be made of words that the passages use; the checker
+    looks at them again, because the author can change them."""
+    known = {w.lower() for w in re.findall(r"\w+", material.text)}
+    found: dict[str, str] = {}
+    for tag in tags:
+        tag = re.sub(r"[^\w]", "", tag.lstrip("#"))
+        words = hashtag_words(tag)
+        if tag and words and all(w in known for w in words):
+            found.setdefault(tag.lower(), f"#{tag}")
+    return " ".join(list(found.values())[: brief.format_spec.max_hashtags])
+
+
+def _as_sentences(
+    written: Written | Fix, material: Material, brief: Brief | None = None
+) -> list[Sentence]:
     """The writer's labels only say what to check. "I" and "we" always make it a claim."""
     ids = [i for i in dict.fromkeys(written.evidence_ids) if i in material.ids]
     found = []
-    for text in sentences(without_ids(written.text).rstrip("]} \n")):
-        if count_words(text) < 2:  # "(thought)"
+    cleaned = clean(without_ids(written.text).rstrip("]} \n"), brief or Brief())
+    for text in sentences(cleaned):
+        if count_words(text) < 2 or is_instruction(text):  # "(thought)", "Do not claim that…"
             continue
         if is_first_person(text):
             kind = "experience"
         elif written.kind == "thought" and not ids and text.endswith("?"):
             kind = "other"
-        elif written.kind == "source" or ids or tells_the_story(text, material.text):
+        elif (
+            written.kind == "source"
+            or ids
+            or tells_the_story(text, material.text)
+            or claims_a_feeling(text)  # "That outcome felt like a setback" is not a thought
+        ):
             kind = "fact"
         else:
             kind = "opinion"
