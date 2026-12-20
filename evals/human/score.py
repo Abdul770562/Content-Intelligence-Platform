@@ -10,6 +10,8 @@ Writes to `work/scores/`, which Git ignores:
 - `AGREEMENT.md`: Cohen's kappa per pair, Fleiss' kappa, agreement per category, confusion matrices.
 - `disagreements.xlsx`: every statement without three equal valid labels, for adjudication. Never
   overwritten once it exists.
+- with `--hybrid` instead: labels from construction rules and the AI panel (`hybrid.py`),
+  written to `work/hybrid/`. No human workbook is read.
 - with `--final`: `dev_labels.csv` (final labels, with every person's label and note kept),
   `ADJUDICATION.md` (which guide rules the disagreements came down to) and `AI_VS_HUMAN.md`.
 
@@ -471,7 +473,16 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--final", action="store_true", help="read the adjudication, write final labels"
     )
+    parser.add_argument(
+        "--hybrid", action="store_true", help="construction + AI panel labels (no human files)"
+    )
     args = parser.parse_args(argv)
+    if args.hybrid:
+        import hybrid
+
+        counts = hybrid.write(args.work)
+        print(f"Wrote dev_labels.csv and AI_VS_PANEL.md to {args.work / 'hybrid'}: {counts}")
+        return
     r = load(args.work)
     scores = args.work / "scores"
     scores.mkdir(parents=True, exist_ok=True)

@@ -491,7 +491,7 @@ def build(out: Path = OUT, size: int = SAMPLE_SIZE) -> dict:
             for k in sorted(names, key=names.get)
         },
         "statements": [
-            {"anon_id": sid, "packet": names[item.packet]} | asdict(item)
+            asdict(item) | {"anon_id": sid, "packet_id": names[item.packet]}
             for sid, item in ids.items()
         ],
     }

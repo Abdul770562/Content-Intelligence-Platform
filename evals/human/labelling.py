@@ -165,6 +165,22 @@ def fleiss_kappa(counts: Sequence[Sequence[int]]) -> float:
     return (observed - expected) / (1 - expected)
 
 
+def eligible(rows: Sequence[dict]) -> tuple[dict[str, str], Counter]:
+    """Reference labels a checker evaluation may score against, and what was left out, by reason.
+
+    `rows` are the lines of a hybrid `dev_labels.csv`. Only `construction` and `panel_unanimous`
+    labels count. Uncertain statements (disagreement, invalid, context_overflow) are never scored;
+    report the returned counts beside every result.
+    """
+    usable, left_out = {}, Counter()
+    for row in rows:
+        if row["label_source"] in ("construction", "panel_unanimous") and row["label"] in CODES:
+            usable[row["anon_id"]] = row["label"]
+        else:
+            left_out[row.get("uncertain_reason") or row["label_source"]] += 1
+    return usable, left_out
+
+
 def category_counts(
     ratings: Sequence[Sequence[str]], categories: Sequence[str] = CODES
 ) -> list[list[int]]:
