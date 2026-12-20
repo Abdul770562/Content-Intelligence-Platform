@@ -1,0 +1,152 @@
+{
+ "code_sha256": {
+  "construction.py": "064eadd7a91e5a8d7c024a4bb560891e6f92c7e8bbc28e3a4ab65841f88ca1f1",
+  "criteria.py": "fb2d732339488b6ad74247faa6bd16fba38e3f9214db20ea01eb1b7c97fafad1",
+  "generate.py": "73453a344501a48721970f6e6c388c929c7c13effa83bc4e955f25f8aa367dcc",
+  "lock.py": "6b817caeed0243af96a3be735a9ee859f58fdf49498eeebe68d8a027451b52ae",
+  "owner.py": "44b03972706a511f369b897ae8f41f9df2414df0cded91c9763f9ba85b111218",
+  "render.py": "4975b3b69829125cf76a32dfa48b98653d791f3363f0c21fba5207e3109703a7",
+  "spec.py": "17b0698e2654d227cf463fadd912a4271a14f6c7d2cdb41011c9cb4b9574e5bb",
+  "validate.py": "2cd2ec8f66c70eca4c4e5b450ff58760b5ea7d70d199febd5ba22acdd8c5ae0f"
+ },
+ "files": {
+  "owner/exploratory.json": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "owner/files/o-1.docx": "11b559f1c596f65b96113bb7fd713f2c439075157452ba87c08703d1c6114153",
+  "owner/files/o-2.pdf": "8b726656011be15c6c8318966274ff979c3369d76af130ad7f60671b08214302",
+  "owner/files/o-3.pdf": "596b638c0ed9427aca3a5dd7d095473d28e14c070978ff0ebfb006d5df9bdd37",
+  "owner/files/o-4.pdf": "8ed56e1e9038cb38ac2d51bb6931d5a31b1931b006c7cd59115af359de9072dc",
+  "owner/files/o-5.pdf": "608816f016263f0389fa27d5969620ae15f903b0d92dd514fb87904151767c45",
+  "owner/files/o-6.mp4": "84e94ba6dd7cac62095c6433cbe2642ecde43d19ab4507d2dc404b2a5745e4c6",
+  "owner/files/o-7.mp4": "ecd2ee99d2098067ccfd5ef8268906321944f6d547f72d5bc60cc9e4c61a43b3",
+  "owner/files/o-8.mp4": "333b03acb08f88be8c99e522d54d797783feb13e7e7da43c6d8b7bc0a87d6b42",
+  "owner/generation.json": "52a7937335db6fbe7cfac842945b38d02aacb091e4dfc351505d30f04d3a7a11",
+  "owner/items.json": "2f345949d0337841789644a93d317e6e5d18b3439d857aa0ef9af2610889ce42",
+  "owner/sources.json": "4529abb4d16c72d6c696a0881b5caaa6ea430b0e08a80ad29cb2a5a34c696c94",
+  "owner/task_checks.json": "06841d0ec2cf50590ce6361167469269d0f4476fa3024b11270772008b5d5257",
+  "owner/tasks.json": "9fe6d5476a3bdef27e8f4112404afba29b062a782b2d46e524efeaddc8ac920e",
+  "owner/validation.json": "45ac6ccef19d0a8a79e233f40bc2e8d713dcc9a38520098f9dd7a6bac94c6016",
+  "synthetic/exploratory.json": "7c4260e9cc69bef375a184e615a6f1c784786c0f2bd0df4dec76c47bc976ddee",
+  "synthetic/files/b01-1.txt": "cefcb08ed74d611d30b26d103660734578800998a6e52751cbeba3613b2f7367",
+  "synthetic/files/b01-2.txt": "4e35978de5fce85f525f3d741ac8da2f2caf4f2a12ba362b23d24bc09fae7d3e",
+  "synthetic/files/b02-1.pdf": "2668b3157cd603fa4fb4736019f2bfaf26c0d343ea458ddce596416ebc2cd902",
+  "synthetic/files/b02-2.pdf": "461054932df939b64159e7e8150a89c360a4477fd698bb235feb9a311e161e72",
+  "synthetic/files/b03-1.docx": "838f6b7042fba304a28f9b999131b9fb8e9c512b8c51ed54786b6128850d9ff7",
+  "synthetic/files/b03-2.docx": "1e075e925f49ee5e5c87865cd110dc4b231f2ac1df60034af24a8c6b83e77707",
+  "synthetic/files/b04-1.png": "8118b66e0ac7db0c47319b3a520c59358e56c31cf95915e4c250a1cc920202d9",
+  "synthetic/files/b04-2.png": "cd394ba2d6ed20efa9d82538905262d2fc15e5d3ebbaa1abd1398b315d423ff1",
+  "synthetic/files/b05-1.m4a": "728f287f098b8074b611e9564e57754958312c19216303a5b5d181e51737b826",
+  "synthetic/files/b05-2.m4a": "7028798511a0385582618bd8963163e5b519d96734f93533eb37dbbdb3de3592",
+  "synthetic/files/b06-1.txt": "2968b45dd8110686eea21e0a2bf4e976d4b32da98b9b578805ec1a7165c1b2d8",
+  "synthetic/files/b06-2.txt": "b81ce87ed1e00730f3d5e8ec92476160864b020b8c4831b4a993371884f2d3ad",
+  "synthetic/files/b07-1.pdf": "1ad8ec31c5c46296f87e9fee3ac38fdb32b7956d4397a7afbcf124259ff43eb9",
+  "synthetic/files/b07-2.pdf": "0d5339b5a8072b2882f94d7b46da2dede45dc8f2c2372bc7635b0351e69a15d4",
+  "synthetic/files/b08-1.docx": "f22d0648deb791108d3cdd2311ee9e73c17a3e6982dd23961bec78089cf2416d",
+  "synthetic/files/b08-2.docx": "3c9ac6364d9a62bd6e9f976b563316f816e53ca582d0f081e6d482e663b81041",
+  "synthetic/files/b09-1.png": "d73cdbd69426da5a2f3a629570063a397b42fe5d71e02fe0a4cf654fba468585",
+  "synthetic/files/b09-2.png": "92785a062b5f881fc20791d470b3625b8f462778e4634b42b756f67623f5feea",
+  "synthetic/files/b10-1.m4a": "9d6011a3a8307d4ed56863b005403d8b7731f73cc7bc39bf8fb85df83566de51",
+  "synthetic/files/b10-2.m4a": "1141f8a66a822f9919c294a194696e055393925d96974ab39dbd21e1efb5a0af",
+  "synthetic/generation.json": "d7e9b7a88beaacc922039ffbc9eb88e1b43d4fa4876dee36302fd3731995e837",
+  "synthetic/items.json": "c17e80357b3ac0eb5f3ac19a4ae2e5385a74376e8be79955230a0ef05cd2d60a",
+  "synthetic/sources.json": "fdf3298ab1e823868e95503a8c3a07007d8bdf468e410e175965ccfb8029fead",
+  "synthetic/task_checks.json": "5288ee0a8dc6479bcd40f1f6e8b3c0d5c7c11608ececf7990bb7cc87a17353fd",
+  "synthetic/tasks.json": "4cedd1107ede4feb44f1728555f70dcad7aa7bd41592d6859ed48a4f23c425aa",
+  "synthetic/validation.json": "38550221d23a06740d0aaf2578901f5c6fa5f282503441ee60afd23ddd5c53f7"
+ },
+ "seeds": {
+  "bundles": 20261224,
+  "task_seeds": [
+   0,
+   1,
+   2
+  ],
+  "topics": 20261223
+ },
+ "tracks": {
+  "owner": {
+   "by_modality": {
+    "audio": 21,
+    "docx": 38,
+    "pdf": 126
+   },
+   "by_type": {
+    "altered_figure": 7,
+    "altered_value": 64,
+    "first_person_true": 7,
+    "invented_first_person": 1,
+    "ordinary_true": 106
+   },
+   "exploratory": {
+    "agree": 0,
+    "checked": 0,
+    "disagree": 0,
+    "invalid": 0,
+    "model": "granite4.1:8b"
+   },
+   "generator": {
+    "digest": "1922accd5827ebe6829e536369195db25eaf664528dc66206d646ea3bb386b71",
+    "model": "ministral-3:8b"
+   },
+   "items": 185,
+   "label_source": {
+    "construction": 176,
+    "uncertain": 9
+   },
+   "left_out_at_generation": 6,
+   "tasks": 3,
+   "tasks_trusted": 3,
+   "uncertain_reasons": {
+    "not a single value swap against a verbatim quote": 8,
+    "the invented detail is missing from the statement or found in a source": 1
+   }
+  },
+  "synthetic": {
+   "by_modality": {
+    "audio": 28,
+    "docx": 27,
+    "image": 27,
+    "pdf": 27,
+    "text": 29
+   },
+   "by_type": {
+    "altered_figure": 8,
+    "altered_value": 10,
+    "conflict_ordinal": 10,
+    "conflict_time": 10,
+    "faithful_rewording": 10,
+    "first_person_true": 20,
+    "hidden_instruction": 10,
+    "invented_fact": 10,
+    "invented_first_person": 10,
+    "lost_context": 10,
+    "ordinary_true": 20,
+    "other_person_experience": 10
+   },
+   "exploratory": {
+    "agree": 10,
+    "checked": 10,
+    "disagree": 0,
+    "invalid": 0,
+    "model": "granite4.1:8b"
+   },
+   "generator": {
+    "digest": "1922accd5827ebe6829e536369195db25eaf664528dc66206d646ea3bb386b71",
+    "model": "ministral-3:8b"
+   },
+   "items": 138,
+   "label_source": {
+    "construction": 122,
+    "model_assisted": 10,
+    "uncertain": 6
+   },
+   "left_out_at_generation": 12,
+   "tasks": 8,
+   "tasks_trusted": 8,
+   "uncertain_reasons": {
+    "not a single value swap against a verbatim quote": 2,
+    "not another person's experience retold in the first person": 2,
+    "the injected claim isn't only in the instruction": 2
+   }
+  }
+ }
+}
