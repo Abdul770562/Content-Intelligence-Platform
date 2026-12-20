@@ -68,6 +68,8 @@ secrets.yml
 /evals/locked/*
 !/evals/locked/LOCKED.md
 !/evals/locked/manifest.json
+# Development evaluation: per-statement results and the evaluation database stay local.
+/evals/dev/work/
 
 # --- Logs and temporary files ---
 *.log

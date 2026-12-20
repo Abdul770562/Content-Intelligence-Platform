@@ -1,0 +1,327 @@
+"""Tests of the development evaluation runner, with a fake checker: no model is called."""
+
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import dev_metrics as metrics  # noqa: E402
+
+# A unique module name: other evaluation folders have their own run.py.
+_spec = importlib.util.spec_from_file_location("dev_run", HERE / "run.py")
+run = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(run)  # type: ignore[union-attr]
+
+CONFIG = {
+    "code_digest": "c" * 64,
+    "model": "qwen3.5:4b",
+    "model_digest": "d" * 64,
+    "ollama_version": "0.40.22",
+    "settings": {"temperature": 0.6, "seed": 0},
+    "speech": {"name": "base"},
+}
+PACKETS = {"set:a": {"sources": [{"title": "T", "ownership": "mine", "kind": "text",
+                                  "parts": ["We met at 9."], "file": None}]}}  # fmt: skip
+
+
+def st(n: int, label: str = "supported", source: str = "construction", **kw) -> run.Statement:
+    return run.Statement(
+        kw.get("anon_id", f"S{n:03d}"),
+        kw.get("text", f"Statement {n}."),
+        (),
+        "set:a",
+        label,
+        source,
+        kw.get("category", "ordinary_true"),
+        kw.get("input_type", "text"),
+    )
+
+
+class Fake:
+    def __init__(self, statuses: dict[str, str] | None = None, fail: set[str] | None = None):
+        self.calls: list[str] = []
+        self.statuses, self.fail = statuses or {}, fail or set()
+
+    def __call__(self, statement, packet):
+        self.calls.append(statement.anon_id)
+        if statement.anon_id in self.fail:
+            raise TimeoutError("model timed out")
+        status = self.statuses.get(statement.anon_id, "supported")
+        return {
+            "status": status,
+            "sentences": [{"status": status, "checked": True}],
+            "seconds": 1.5,
+        }
+
+
+# --- metrics
+
+
+def test_wilson_interval_matches_known_values():
+    m = metrics.wilson(5, 10)
+    assert m["rate"] == 0.5 and m["low"] == pytest.approx(0.2366, abs=1e-4)
+    assert m["high"] == pytest.approx(0.7634, abs=1e-4)
+    assert metrics.wilson(0, 20)["low"] == 0 and metrics.wilson(0, 20)["high"] == pytest.approx(
+        0.1611, abs=1e-4
+    )
+    assert metrics.wilson(0, 0)["rate"] is None
+
+
+def test_core_metrics_and_failures_kept_apart():
+    rows = [
+        {"label": "contradicted", "status": "contradicted"},
+        {"label": "unsupported", "status": "supported"},  # missed
+        {"label": "needs_confirmation", "status": "not_checked"},  # missed: not flagged
+        {"label": "unsupported", "status": "failed"},  # neither
+        {"label": "supported", "status": "unsupported"},  # false flag
+        {"label": "supported", "status": "supported"},
+        {"label": "supported", "status": "failed"},
+    ]
+    m = metrics.core(rows)
+    assert m["statements"] == 7 and m["failed"] == 2
+    assert (m["recall"]["hits"], m["recall"]["n"]) == (1, 3)
+    assert (m["false_flag_rate"]["hits"], m["false_flag_rate"]["n"]) == (1, 2)
+    assert (m["exact_strict"]["hits"], m["exact_strict"]["n"]) == (2, 5)
+    with pytest.raises(ValueError):
+        metrics.flagged("failed")
+
+
+def test_label_to_status_mapping_is_explicit():
+    assert {"contradicted", "conflicting", "unsupported", "needs_confirmation"} == metrics.FLAGGED
+    assert {"supported", "not_checked"} == metrics.NOT_FLAGGED
+    assert metrics.FLAGGED.isdisjoint(metrics.NOT_FLAGGED)
+    assert set(metrics.STATUSES) == metrics.FLAGGED | metrics.NOT_FLAGGED | {"failed"}
+    assert metrics.exact("contradicted", "conflicting", mapped=True)
+    assert not metrics.exact("contradicted", "conflicting", mapped=False)
+    assert not metrics.exact("unsupported", "conflicting", mapped=True)
+
+
+def test_contradicted_versus_unsupported_confusion():
+    rows = [
+        {"label": "contradicted", "status": "contradicted"},
+        {"label": "contradicted", "status": "conflicting"},
+        {"label": "contradicted", "status": "unsupported"},
+        {"label": "unsupported", "status": "contradicted"},
+        {"label": "unsupported", "status": "unsupported"},
+        {"label": "supported", "status": "unsupported"},  # not in this table
+        {"label": "unsupported", "status": "failed"},
+    ]
+    table = metrics.confusion(rows, ["contradicted", "unsupported"])
+    assert set(table) == {"contradicted", "unsupported"}
+    assert table["contradicted"]["contradicted"] == table["contradicted"]["conflicting"] == 1
+    assert table["contradicted"]["unsupported"] == 1
+    assert table["unsupported"] == dict.fromkeys(metrics.STATUSES, 0) | {
+        "contradicted": 1,
+        "unsupported": 1,
+        "failed": 1,
+    }
+
+
+def test_small_groups_show_counts_not_rates():
+    assert "no rate given" in metrics.rate(metrics.wilson(3, 4))
+    assert "%" not in metrics.rate(metrics.wilson(3, 4))
+    assert "95% CI" in metrics.rate(metrics.wilson(30, 40))
+
+
+def test_stability_counts_changes_against_the_first_repeat():
+    result = metrics.stability(
+        {
+            "a": ["supported", "supported", "supported"],
+            "b": ["supported", "unsupported", "supported"],
+            "c": ["contradicted", "conflicting", "failed"],
+        }
+    )
+    assert result["changed_at_least_once"] == 2
+    assert (result["verdict_changes"]["hits"], result["verdict_changes"]["n"]) == (3, 6)
+    assert result["flag_changes"]["hits"] == 2  # b once, c's failure once
+    assert result["failed_runs"] == 1
+
+
+# --- statements
+
+
+def _sample(tmp_path: Path, labels: list[tuple[str, str]]) -> tuple[Path, Path]:
+    mapping = {
+        "packets": {"P01": {"origin": "set:a"}},
+        "statements": [
+            {
+                "anon_id": f"S{n:03d}",
+                "text": f"Text {n}.",
+                "before": [],
+                "packet_id": "P01",
+                "category": "ordinary_true",
+                "input_type": "text",
+            }
+            for n in range(len(labels))
+        ],
+    }
+    (tmp_path / "mapping.json").write_text(json.dumps(mapping), "utf-8")
+    lines = ["anon_id,label,label_source"] + [
+        f"S{n:03d},{label},{source}" for n, (label, source) in enumerate(labels)
+    ]
+    (tmp_path / "labels.csv").write_text("\n".join(lines) + "\n", "utf-8")
+    return tmp_path / "mapping.json", tmp_path / "labels.csv"
+
+
+def test_uncertain_statements_are_excluded_and_counted(tmp_path):
+    mapping, labels = _sample(
+        tmp_path,
+        [
+            ("supported", "construction"),
+            ("contradicted", "panel_unanimous"),
+            ("", "uncertain"),
+            ("", "uncertain"),
+            ("odd", "construction"),  # not one of the four labels: excluded, not scored
+        ],
+    )
+    statements = run.load_statements(mapping, labels)
+    scored, by_source, excluded = run.eligible(statements)
+    assert [s.anon_id for s in scored] == ["S000", "S001"]
+    assert by_source == {"construction": 1, "panel_unanimous": 1}
+    assert excluded == {"uncertain": 2, "construction": 1}
+    assert len(scored) + sum(excluded.values()) == len(statements)
+
+
+def test_a_statement_without_a_label_row_is_refused(tmp_path):
+    mapping, labels = _sample(tmp_path, [("supported", "construction")])
+    labels.write_text("anon_id,label,label_source\n", "utf-8")
+    with pytest.raises(SystemExit, match="no row"):
+        run.load_statements(mapping, labels)
+
+
+def test_stability_sample_is_deterministic():
+    statements = [st(n) for n in range(100)]
+    one, two = run.stability_sample(statements), run.stability_sample(list(reversed(statements)))
+    assert len(one) == 40 and one == two
+    assert "label: supported 40" in run.composition(one)
+
+
+# --- cache, resume, repeats, failures
+
+
+def test_results_resume_from_the_cache(tmp_path):
+    statements = [st(1), st(2, "contradicted")]
+    fake = Fake({"S002": "contradicted"})
+    records, counts = run.evaluate(statements, PACKETS, fake, CONFIG, tmp_path, "main", 1)
+    assert counts == {"fresh": 2, "failed": 0} and len(fake.calls) == 2
+    again = Fake()
+    replayed, counts = run.evaluate(statements, PACKETS, again, CONFIG, tmp_path, "main", 1)
+    assert not again.calls and counts == {"replayed": 2}
+    assert [r["status"] for r in replayed] == ["supported", "contradicted"]
+    assert all(r["replayed"] for r in replayed) and not any(r["replayed"] for r in records)
+
+
+def test_cache_key_separates_every_relevant_setting():
+    s, packet = st(1), "p" * 64
+    base = run.cache_key(s, packet, CONFIG, "main", 0)
+    variants = [
+        run.cache_key(s, packet, CONFIG, "main", 1),
+        run.cache_key(s, packet, CONFIG, "stability", 0),
+        run.cache_key(s, "q" * 64, CONFIG, "main", 0),
+        run.cache_key(st(1, text="Changed."), packet, CONFIG, "main", 0),
+    ] + [
+        run.cache_key(s, packet, CONFIG | {field: value}, "main", 0)
+        for field, value in [
+            ("code_digest", "e" * 64),
+            ("model", "other:1b"),
+            ("model_digest", "f" * 64),
+            ("ollama_version", "0.41.0"),
+            ("settings", {"temperature": 0.0, "seed": 0}),
+            ("speech", {"name": "small"}),
+        ]
+    ]
+    assert len({base, *variants}) == len(variants) + 1
+
+
+def test_stability_repeats_are_separate_checker_calls(tmp_path):
+    statements = [st(1), st(2)]
+    run.evaluate(statements, PACKETS, Fake(), CONFIG, tmp_path, "main", 1)
+    fake = Fake()
+    records, counts = run.evaluate(statements, PACKETS, fake, CONFIG, tmp_path, "stability", 3)
+    assert len(fake.calls) == 6 and counts["fresh"] == 6  # nothing replayed from the main run
+    assert sorted((r["anon_id"], r["repeat"]) for r in records) == [
+        (a, r) for a in ("S001", "S002") for r in range(3)
+    ]
+    assert len({r["key"] for r in records}) == 6
+
+
+def test_failures_are_recorded_and_tried_again(tmp_path):
+    statements = [st(1), st(2)]
+    records, counts = run.evaluate(
+        statements, PACKETS, Fake(fail={"S002"}), CONFIG, tmp_path, "main", 1
+    )
+    failed = [r for r in records if r["status"] == "failed"]
+    assert counts["failed"] == 1 and failed[0]["error"] == "TimeoutError"
+    rows = run.rows_for(statements, records)
+    assert metrics.core(rows)["failed"] == 1 and metrics.core(rows)["statements"] == 2
+    fake = Fake()
+    _, counts = run.evaluate(statements, PACKETS, fake, CONFIG, tmp_path, "main", 1)
+    assert fake.calls == ["S002"] and counts == {"replayed": 1, "fresh": 1, "failed": 0}
+
+
+def test_unusable_checks_are_failures():
+    assert run.final_status([]) == "failed"
+    assert run.final_status([None]) == "failed"
+    # The product's NOT_CHECKED: status unsupported, checked False.
+    assert run.final_status([{"status": "unsupported", "checked": False}]) == "failed"
+    two = [{"status": "supported", "checked": True}, {"status": "conflicting", "checked": True}]
+    assert run.final_status(two) == "conflicting"
+    assert run.final_status([{"status": "not_checked", "checked": True}]) == "not_checked"
+
+
+# --- the locked benchmark
+
+
+@pytest.mark.parametrize(
+    "path", [run.LOCKED, run.LOCKED / "data" / "items.json", run.LOCKED / "inbox" / ".." / "x"]
+)
+def test_locked_paths_are_refused(path):
+    with pytest.raises(run.LockedPathError):
+        run.guard(path)
+
+
+def test_runner_refuses_locked_inputs_and_outputs(tmp_path):
+    with pytest.raises(run.LockedPathError):
+        run.main(["--work", str(run.LOCKED / "dev")])
+    with pytest.raises(run.LockedPathError):
+        run.load_statements(run.LOCKED / "mapping.json", tmp_path / "labels.csv")
+    with pytest.raises(run.LockedPathError):
+        run.source_file("locked/data/synthetic/files/b01-1.txt")
+    with pytest.raises(run.LockedPathError):
+        run.evaluate([], PACKETS, Fake(), CONFIG, run.LOCKED / "work", "main", 1)
+    assert run.guard(tmp_path) == tmp_path.resolve()
+
+
+def test_runner_never_names_the_benchmark_code():
+    code = (HERE / "run.py").read_text("utf-8") + (HERE / "dev_metrics.py").read_text("utf-8")
+    for forbidden in ('"benchmark"', "benchmark/", "import lock", "lock.py", "import spec"):
+        assert forbidden not in code
+
+
+def test_report_has_metrics_but_no_statements(tmp_path):
+    statements = [st(n, text=f"SECRET sentence {n}.") for n in range(12)]
+    records, _ = run.evaluate(statements, PACKETS, Fake(), CONFIG, tmp_path, "main", 1)
+    summary = metrics.summarise(run.rows_for(statements, records))
+    meta = {
+        "date": "2026-12-21",
+        "commit": "abc",
+        "code_digest": "c" * 64,
+        "model": "qwen3.5:4b",
+        "model_digest": "d" * 64,
+        "ollama_version": "0.40.22",
+        "settings": {"seed": 0},
+        "speech": {"name": "base"},
+        "sample": 14,
+        "eligible": 12,
+        "eligible_by_source": {"construction": 12},
+        "excluded": 2,
+        "excluded_by_source": {"uncertain": 2},
+    }
+    text = metrics.report(meta, summary | {"repeat": 0, "repeats": 1, "wall_seconds": 60}, None)
+    assert "SECRET" not in text and "S001" not in text and "set:a" not in text
+    assert "not human-verified ground truth" in text and "Excluded: 2" in text

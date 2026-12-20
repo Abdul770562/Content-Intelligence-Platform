@@ -711,8 +711,10 @@ def test_manifest_reveals_no_content(synthetic):
 
 
 def test_no_development_code_reads_the_locked_folder():
+    # The development runner names the folder only to refuse it; evals/dev/test_dev.py tests that.
+    refusers = {REPO / "evals/dev/run.py", REPO / "evals/dev/test_dev.py"}
     for path in REPO.joinpath("evals").rglob("*.py"):
-        if "benchmark" in path.parts or "reports" in path.parts:
+        if "benchmark" in path.parts or "reports" in path.parts or path in refusers:
             continue
         assert "locked" not in path.read_text("utf-8", errors="ignore"), path
     for path in REPO.joinpath("backend/src").rglob("*.py"):

@@ -1,0 +1,494 @@
+"""Development-set evaluation of the frozen checker, with the real local model (Step 5).
+
+    uv run --project backend python evals/dev/run.py                 # every eligible statement
+    uv run --project backend python evals/dev/run.py --repeats 3
+    uv run --project backend python evals/dev/run.py --stability     # 40 statements, 3 times
+
+Statements come from the hybrid-labelled development sample (`evals/human/work/`); only those
+whose label source is construction or panel_unanimous are scored, the rest are counted. Each is
+checked the way the product checks a sentence the author saved: its packet's sources are stored in
+a product database (files read by the product's own readers), a finished run holds the context
+sentences, `Worker.save_draft` saves the statement as a new sentence, and the check job that this
+queues runs here, in this thread. One model call at a time.
+
+Results are cached per statement under `evals/dev/work/` (Git ignores it), keyed by the statement,
+its packet, the product code digest, the model digest, the Ollama version, the settings, the mode
+and the repeat index. A failed check is recorded and tried again on the next invocation; it is
+never counted as a result. Nothing under `evals/locked/` is ever read or written: every path goes
+through `guard`, which refuses it. Only counts are printed.
+"""
+
+import argparse
+import csv
+import hashlib
+import importlib.util
+import json
+import subprocess
+import sys
+import time
+from collections import Counter
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Protocol
+
+HERE = Path(__file__).resolve().parent
+EVALS = HERE.parent
+ROOT = EVALS.parent
+LOCKED = EVALS / "locked"
+WORK = HERE / "work"
+MAPPING = EVALS / "human" / "work" / "private" / "mapping.json"
+LABELS = EVALS / "human" / "work" / "hybrid" / "dev_labels.csv"
+PRODUCT = ROOT / "backend" / "src" / "groundwork"
+BASELINE = HERE / "BASELINE.md"
+sys.path.insert(0, str(HERE))
+
+import dev_metrics as metrics  # noqa: E402
+
+PRIMARY = ("construction", "panel_unanimous")
+STABILITY_SIZE = 40
+STABILITY_REPEATS = 3
+STABILITY_SALT = "groundwork-dev-stability-v1"
+OBJECTIVE = "Development evaluation: check one saved sentence."
+SEVERITY = ["contradicted", "conflicting", "unsupported", "needs_confirmation", "supported"]
+
+
+class LockedPathError(Exception):
+    """A path inside the locked benchmark. The development runner never touches it."""
+
+
+def guard(path: Path | str) -> Path:
+    resolved = Path(path).resolve()
+    locked = LOCKED.resolve()
+    if resolved == locked or locked in resolved.parents:
+        raise LockedPathError("The locked benchmark is not used by the development evaluation.")
+    return resolved
+
+
+@dataclass(frozen=True)
+class Statement:
+    anon_id: str
+    text: str
+    before: tuple[str, ...]
+    packet: str
+    label: str
+    label_source: str
+    category: str
+    input_type: str
+
+
+def load_statements(mapping: Path = MAPPING, labels: Path = LABELS) -> list[Statement]:
+    """All statements of the sample, joined with their hybrid labels; refuses a mismatch."""
+    rows = json.loads(guard(mapping).read_text("utf-8"))
+    with guard(labels).open(encoding="utf-8", newline="") as f:
+        found = {r["anon_id"]: r for r in csv.DictReader(f)}
+    packets = rows["packets"]
+    out = []
+    for r in rows["statements"]:
+        lab = found.pop(r["anon_id"], None)
+        if lab is None:
+            raise SystemExit("A statement of the sample has no row in the label file.")
+        origin = packets[r["packet_id"]]["origin"]
+        out.append(
+            Statement(
+                r["anon_id"],
+                r["text"],
+                tuple(r["before"]),
+                origin,
+                lab["label"],
+                lab["label_source"],
+                r["category"],
+                r["input_type"],
+            )
+        )
+    if found:
+        raise SystemExit("The label file has rows for statements not in the sample.")
+    return sorted(out, key=lambda s: s.anon_id)
+
+
+def eligible(statements: list[Statement]) -> tuple[list[Statement], Counter, Counter]:
+    """(scored, eligible counts by source, excluded counts by source). A primary label must be one
+    of the four labels; anything else is excluded and counted, never scored."""
+    keep = [s for s in statements if s.label_source in PRIMARY and s.label in metrics.LABELS]
+    excluded = Counter(s.label_source for s in statements if s not in keep)
+    return keep, Counter(s.label_source for s in keep), excluded
+
+
+def stability_sample(statements: list[Statement], size: int = STABILITY_SIZE) -> list[Statement]:
+    """The first `size` eligible statements in order of SHA-256(salt + anonymous ID)."""
+    ranked = sorted(
+        statements, key=lambda s: hashlib.sha256(f"{STABILITY_SALT}{s.anon_id}".encode()).digest()
+    )
+    return ranked[:size]
+
+
+def composition(statements: list[Statement]) -> str:
+    parts = []
+    for field in ("label", "label_source", "category", "input_type"):
+        counts = Counter(getattr(s, field) for s in statements)
+        parts.append(f"{field}: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())))
+    return "; ".join(parts)
+
+
+# --- packets
+
+
+def _build_module():
+    spec = importlib.util.spec_from_file_location("dev_human_build", EVALS / "human" / "build.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.path.insert(0, str(EVALS / "human"))
+    spec.loader.exec_module(module)  # type: ignore[union-attr]
+    return module
+
+
+def load_packets() -> dict[str, dict]:
+    """Every packet of the development pool, rebuilt from the original datasets."""
+    packets, _, _ = _build_module().pool()
+    return {key: {"sources": [asdict(s) for s in p.sources]} for key, p in packets.items()}
+
+
+def source_file(relative: str) -> Path:
+    return guard(EVALS / relative)
+
+
+def packet_digest(packet: dict) -> str:
+    body = []
+    for s in packet["sources"]:
+        entry = {k: s[k] for k in ("title", "ownership", "kind", "parts", "file")}
+        if s["file"]:
+            entry["file_sha256"] = hashlib.sha256(source_file(s["file"]).read_bytes()).hexdigest()
+        body.append(entry)
+    return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
+
+
+# --- configuration and cache
+
+
+def code_digest(folder: Path = PRODUCT) -> str:
+    """SHA-256 over the product package's source files (paths and bytes), caches left out."""
+    h = hashlib.sha256()
+    for path in sorted(
+        p for p in folder.rglob("*") if p.is_file() and "__pycache__" not in p.parts
+    ):
+        h.update(path.relative_to(folder).as_posix().encode() + b"\0" + path.read_bytes() + b"\0")
+    return h.hexdigest()
+
+
+def cache_key(statement: Statement, packet: str, config: dict, mode: str, repeat: int) -> str:
+    body = {
+        "statement": [statement.anon_id, statement.text, list(statement.before)],
+        "packet": packet,
+        "code": config["code_digest"],
+        "model": config["model"],
+        "model_digest": config["model_digest"],
+        "ollama": config["ollama_version"],
+        "settings": config["settings"],
+        "speech": config["speech"],
+        "mode": mode,
+        "repeat": repeat,
+    }
+    return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
+
+
+class Checker(Protocol):
+    def __call__(self, statement: Statement, packet: dict) -> dict:
+        """{"status", "sentences": [...], "seconds"}; raises on failure."""
+        ...
+
+
+def final_status(checks: list[dict]) -> str:
+    """The statement's status from its sentences' checks; failed if any check is unusable."""
+    if not checks or any(c is None or not c.get("checked", False) for c in checks):
+        return "failed"
+    statuses = {c["status"] for c in checks}
+    return next((s for s in SEVERITY if s in statuses), "not_checked")
+
+
+def evaluate(
+    statements: list[Statement],
+    packets: dict[str, dict],
+    checker: Checker,
+    config: dict,
+    work: Path,
+    mode: str,
+    repeats: int,
+) -> tuple[list[dict], Counter]:
+    """One record per statement and repeat. Returns the records and counts (fresh, replayed,
+    failed). A cached success is replayed and marked so; a cached failure is tried again."""
+    folder = guard(work) / "results"
+    folder.mkdir(parents=True, exist_ok=True)
+    digests = {key: packet_digest(packets[key]) for key in {s.packet for s in statements}}
+    records, counts = [], Counter()
+    for repeat in range(repeats):
+        for s in statements:
+            key = cache_key(s, digests[s.packet], config, mode, repeat)
+            path = folder / f"{key}.json"
+            if path.exists():
+                record = json.loads(path.read_text("utf-8"))
+                if record["status"] != "failed":
+                    counts["replayed"] += 1
+                    records.append(record | {"replayed": True})
+                    continue
+            started = time.perf_counter()
+            try:
+                result = checker(s, packets[s.packet])
+                record = {"status": result["status"], "sentences": result["sentences"]}
+                seconds = result["seconds"]
+            except Exception as error:  # recorded, never a result
+                record = {"status": "failed", "sentences": [], "error": type(error).__name__}
+                seconds = time.perf_counter() - started
+            record |= {
+                "anon_id": s.anon_id,
+                "mode": mode,
+                "repeat": repeat,
+                "key": key,
+                "seconds": seconds,
+                "at": datetime.now(UTC).isoformat(),
+            }
+            path.write_text(json.dumps(record), encoding="utf-8")
+            counts["fresh"] += 1
+            counts["failed"] += record["status"] == "failed"
+            records.append(record | {"replayed": False})
+    return records, counts
+
+
+def rows_for(statements: list[Statement], records: list[dict]) -> list[dict]:
+    by_id = {s.anon_id: s for s in statements}
+    return [
+        {
+            "label": by_id[r["anon_id"]].label,
+            "label_source": by_id[r["anon_id"]].label_source,
+            "category": by_id[r["anon_id"]].category,
+            "input_type": by_id[r["anon_id"]].input_type,
+            "status": r["status"],
+            "seconds": r["seconds"] if r["status"] != "failed" else None,
+        }
+        for r in records
+    ]
+
+
+# --- the product
+
+
+class ProductChecker:
+    """The product's own save-draft verification, run in this thread, one call at a time."""
+
+    def __init__(self, folder: Path, settings, speech):
+        from groundwork.db import Database
+        from groundwork.llm import OllamaModel
+        from groundwork.media import MediaReader
+        from groundwork.service import Worker
+        from groundwork.verify import ModelJudge
+
+        model = OllamaModel(settings)
+        self.db = Database(guard(folder))
+        self.media = MediaReader(model, speech)
+        self.worker = Worker(self.db, model, ModelJudge(model))  # never started
+        self.sources: dict[str, list[str]] = {}
+        self.ingestion: list[dict] = []
+
+    def _ingest(self, key: str, packet: dict) -> list[str]:
+        if key not in self.sources:
+            ids = []
+            for s in packet["sources"]:
+                started = time.perf_counter()
+                if s["file"]:
+                    path = source_file(s["file"])
+                    stored = self.db.add_file(
+                        path.read_bytes(), path.name, s["ownership"], s["title"], self.media
+                    )
+                else:
+                    stored = self.db.add_text(s["title"], "\n\n".join(s["parts"]), s["ownership"])
+                ids.append(stored.id)
+                self.ingestion.append(
+                    {"kind": s["kind"], "seconds": round(time.perf_counter() - started, 2)}
+                )
+            self.sources[key] = ids
+        return self.sources[key]
+
+    def __call__(self, statement: Statement, packet: dict) -> dict:
+        from groundwork.agent.records import Sentence, SentenceCheck
+        from groundwork.db import DraftEdit
+        from groundwork.ingest import sentences
+        from groundwork.service import create_run
+
+        source_ids = self._ingest(statement.packet, packet)
+        run_id = create_run(self.db, OBJECTIVE, source_ids)
+        context = [Sentence(text=t, kind="fact", evidence_ids=[]) for t in statement.before]
+        done = SentenceCheck(status="not_checked", reasons=["Context, not evaluated."])
+        record = self.db.run(run_id).model_copy(
+            update={
+                "stop_reason": "completed",
+                "verification": "complete",
+                "draft": context,
+                "checks": [done] * len(context),
+            }
+        )
+        self.db.finish_run(run_id, record)
+        kept = [DraftEdit(id=s.id, text=s.text) for s in self.db.draft(run_id)]
+        self.worker.save_draft(run_id, [*kept, DraftEdit(text=statement.text)])
+        job = self.worker._jobs.get_nowait()  # the product's queued check_edits job
+        started = time.perf_counter()
+        job()
+        seconds = time.perf_counter() - started
+        count = len(sentences(statement.text))
+        checked = self.db.draft(run_id)[-count:]
+        found = [s.check.model_dump(mode="json") if s.check else None for s in checked]
+        return {"status": final_status(found), "sentences": found, "seconds": seconds}
+
+
+def _get(base_url: str, path: str) -> dict:
+    import httpx
+
+    return httpx.get(f"{base_url}{path}", timeout=10, trust_env=False).raise_for_status().json()
+
+
+def configuration() -> tuple[dict, object, object]:
+    from groundwork.config import SpeechSettings, model_settings_from_env
+
+    settings, speech = model_settings_from_env(), SpeechSettings()
+    tags = {m["name"]: m for m in _get(settings.base_url, "/api/tags")["models"]}
+    if settings.name not in tags:
+        raise SystemExit(f"The model {settings.name} is not installed; nothing is downloaded.")
+    commit = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True
+    ).stdout.strip()
+    dirty = subprocess.run(
+        ["git", "status", "--porcelain", "--", "backend/src"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    config = {
+        "code_digest": code_digest(),
+        "model": settings.name,
+        "model_digest": tags[settings.name]["digest"],
+        "ollama_version": _get(settings.base_url, "/api/version")["version"],
+        "settings": settings.model_dump(mode="json"),
+        "speech": speech.model_dump(mode="json"),
+        "commit": commit,
+        "dirty": bool(dirty),
+    }
+    return config, settings, speech
+
+
+# --- command line
+
+
+def meta_for(config: dict, statements: list[Statement]) -> dict:
+    scored, by_source, excluded = eligible(statements)
+    return {
+        "date": datetime.now(UTC).date().isoformat(),
+        "commit": config["commit"],
+        "dirty": config["dirty"],
+        "code_digest": config["code_digest"],
+        "model": config["model"],
+        "model_digest": config["model_digest"],
+        "ollama_version": config["ollama_version"],
+        "settings": {k: v for k, v in config["settings"].items() if k not in ("name", "base_url")},
+        "speech": config["speech"],
+        "sample": len(statements),
+        "eligible": len(scored),
+        "eligible_by_source": dict(sorted(by_source.items())),
+        "excluded": sum(excluded.values()),
+        "excluded_by_source": dict(sorted(excluded.items())),
+    }
+
+
+def write_report(work: Path) -> None:
+    folder = guard(work)
+    load = lambda name: (  # noqa: E731
+        json.loads((folder / name).read_text("utf-8")) if (folder / name).exists() else None
+    )
+    main, stable = load("main-summary.json"), load("stability-summary.json")
+    meta = (main or stable)["meta"]
+    guard(BASELINE).write_text(
+        metrics.report(meta, main and main["metrics"], stable), encoding="utf-8", newline="\n"
+    )
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--repeats", type=int, default=1)
+    parser.add_argument("--stability", action="store_true")
+    parser.add_argument("--limit", type=int, help="only the first N eligible statements (smoke)")
+    parser.add_argument("--work", type=Path, default=WORK)
+    args = parser.parse_args(argv)
+    work = guard(args.work)
+    if args.repeats < 1:
+        raise SystemExit("--repeats must be at least 1.")
+    statements = load_statements()
+    scored, _, excluded = eligible(statements)
+    config, settings, speech = configuration()
+    if args.stability:
+        chosen, mode, repeats = stability_sample(scored), "stability", STABILITY_REPEATS
+    else:
+        chosen, mode, repeats = scored, "main", args.repeats
+    if args.limit:
+        chosen = chosen[: args.limit]
+    packets = load_packets()
+    missing = {s.packet for s in chosen} - packets.keys()
+    if missing:
+        raise SystemExit(f"{len(missing)} packet(s) not found in the development pool.")
+    checker = ProductChecker(work / f"db-{config['code_digest'][:12]}", settings, speech)
+    started = time.perf_counter()
+    records, counts = evaluate(chosen, packets, checker, config, work, mode, repeats)
+    wall = time.perf_counter() - started
+    meta = meta_for(config, statements)
+    (work / f"{mode}-records.json").write_text(json.dumps(records), encoding="utf-8")
+    (work / f"{mode}-ingestion.json").write_text(json.dumps(checker.ingestion), encoding="utf-8")
+    print(json.dumps({"mode": mode, "statements": len(chosen), "repeats": repeats} | counts))
+    if args.limit:
+        print("Smoke run (--limit): no summary or report written.")
+        return
+    if args.stability:
+        runs: dict[str, list[str]] = {}
+        for r in sorted(records, key=lambda r: r["repeat"]):
+            runs.setdefault(r["anon_id"], []).append(r["status"])
+        summary = {
+            "meta": meta,
+            "selection": (
+                f"the first {STABILITY_SIZE} eligible statements in order of "
+                f"SHA-256('{STABILITY_SALT}' + anonymous ID)"
+            ),
+            "composition": composition(chosen),
+            "repeats": repeats,
+            "result": metrics.stability(runs),
+            "counts": dict(counts),
+            "wall_seconds": wall,
+        }
+        (work / "stability-summary.json").write_text(json.dumps(summary), encoding="utf-8")
+        r = summary["result"]
+        print(json.dumps({k: r[k] for k in ("statements", "changed_at_least_once", "failed_runs")}))
+    else:
+        per_repeat = []
+        for repeat in range(repeats):
+            found = [r for r in records if r["repeat"] == repeat]
+            per_repeat.append(
+                metrics.summarise(rows_for(chosen, found))
+                | {"repeat": repeat, "repeats": repeats, "wall_seconds": wall}
+            )
+        summary = {
+            "meta": meta,
+            "metrics": per_repeat[0],
+            "per_repeat": per_repeat,
+            "counts": dict(counts),
+        }
+        (work / "main-summary.json").write_text(json.dumps(summary), encoding="utf-8")
+        o = per_repeat[0]["overall"]
+        print(
+            json.dumps(
+                {
+                    "failed": o["failed"],
+                    "recall": [o["recall"]["hits"], o["recall"]["n"]],
+                    "false_flags": [o["false_flag_rate"]["hits"], o["false_flag_rate"]["n"]],
+                    "excluded": sum(excluded.values()),
+                }
+            )
+        )
+    write_report(work)
+
+
+if __name__ == "__main__":
+    main()
