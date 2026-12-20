@@ -60,7 +60,7 @@ Don't rewrite an accepted decision; add a new one that replaces it. Library comp
 
 ### D-011: SQLite and one process
 
-**Decision:** SQLite for data and keyword search, NumPy for similarity, one background thread.
+**Decision:** SQLite for data and keyword search (FTS5), one background thread. Corrected 2026-12-20: this entry also named NumPy for similarity, but no similarity search was built; retrieval is keyword-only, and NumPy is used only to decode audio.
 **Alternatives:** PostgreSQL with a vector extension; a job queue.
 **Why:** No extra services, and enough for one local user with hundreds of evidence units.
 **Trade-off:** Work doesn't survive a restart, and the design isn't for many users.
@@ -117,14 +117,14 @@ Don't rewrite an accepted decision; add a new one that replaces it. Library comp
 
 ### D-019: Checks happen on every save
 
-**Decision:** `save_draft` and `revise_sentence` check the text and return the result, instead of a separate `verify_draft` tool. Findings about a text last for the whole run. The author's edits arrive as one whole draft (`PUT`), not as changes to single sentences.
+**Decision:** The tools that change the draft check the text and return the result, instead of a separate `verify_draft` tool. In the app these are `write_draft`, `repair_draft` and `revise_sentence` (D-033). `save_draft`, the agent writing sentences itself, is registered only when no writer is given: in tests and in the evaluation scripts from before D-033. Findings about a text last for the whole run. The author's edits arrive as one whole draft (`PUT`), not as changes to single sentences.
 **Alternatives:** A `verify_draft` tool; asking the judge afresh each time; one endpoint per sentence.
 **Why:** The agent can't forget to check, and saves steps. In a live run, citing other passages for the same text got a second opinion that cleared a conflict, so answers must last. Saving the whole draft covers editing, adding, removing and reordering in one request.
 **Trade-off:** A false flag can't be cleared by asking again: the sentence must be reworded, given new evidence, or left for the author.
 
 ### D-020: Author decisions are kept apart from checks
 
-**Decision:** A confirmation or rejection is its own record and never a verification status. Only personal claims can be confirmed, and a confirmation doesn't settle a claim that a source contradicts. Word limits belong to the run; the default for LinkedIn posts, 50 to 400 words, is the only format-specific value.
+**Decision:** A confirmation or rejection is its own record and never a verification status. Only personal claims can be confirmed, and a confirmation doesn't settle a claim that a source contradicts. Word limits belong to the run. The app's default for LinkedIn posts is 80 to 400 words (D-034); it was 50 to 400 until then, and the Day 10 and Day 11 evaluation scripts keep that range.
 **Alternatives:** A "confirmed" verification status; refusing to record a confirmation of a contradicted claim.
 **Why:** If a confirmation replaced the status, what the sources say would be lost. Recording it for a contradicted claim keeps both sides visible. The maximum stays under LinkedIn's limit of 3,000 characters; the minimum is a judgement and hasn't been tested.
 **Trade-off:** A true claim that one of the author's sources contradicts can't become ready: the author must reword it or report the disagreement.
