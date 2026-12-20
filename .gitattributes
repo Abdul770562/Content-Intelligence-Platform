@@ -1,0 +1,3 @@
+# Locked benchmark: keep the lock files byte for byte, or their hashes stop matching.
+/evals/locked/manifest.json -text
+/evals/locked/LOCKED.md -text

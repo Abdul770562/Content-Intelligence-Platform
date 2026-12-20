@@ -151,7 +151,11 @@ def _oth(item, v, text, quotes, sources, packet) -> list[str]:
     mine_text = " ".join(p for s in sources if s["ownership"] == "mine" for p in s["parts"])
     rest = normalise(mine_text).replace(normalise(quote), " ")
     ok = (
-        (source["ownership"] == "someone_else" or bool(ATTRIBUTION.search(quote)))
+        (
+            source["ownership"] == "someone_else"
+            or bool(ATTRIBUTION.search(quote))
+            or (source.get("role") == "team_document" and not is_first_person(quote))
+        )
         and has(quote, person)
         and has(quote, value)
         and has(text, value)
@@ -281,6 +285,21 @@ def explore(items: list[dict], results: list[dict], sources: list[dict], ask) ->
     return out
 
 
+def counts(results: list[dict]) -> dict:
+    return {
+        "label_source": dict(Counter(r["label_source"] for r in results)),
+        "by_type": {
+            t: dict(Counter(r["label_source"] for r in results if r["trap_type"] == t))
+            for t in sorted({r["trap_type"] or "?" for r in results})
+        },
+        "reasons": dict(
+            Counter(
+                x for r in results for x in r["reasons"] if r["label_source"] != "model_assisted"
+            )
+        ),
+    }
+
+
 def run_track(track: str, data: Path | None = None, ask=None) -> dict:
     """Validate a generated track and write validation.json and task_checks.json; with `ask`,
     also the exploratory Granite checks (exploratory.json). Prints nothing but counts."""
@@ -329,18 +348,3 @@ if __name__ == "__main__":
 
         asker = panel.ollama
     print(json.dumps(run_track(args.track, ask=asker), indent=1))
-
-
-def counts(results: list[dict]) -> dict:
-    return {
-        "label_source": dict(Counter(r["label_source"] for r in results)),
-        "by_type": {
-            t: dict(Counter(r["label_source"] for r in results if r["trap_type"] == t))
-            for t in sorted({r["trap_type"] or "?" for r in results})
-        },
-        "reasons": dict(
-            Counter(
-                x for r in results for x in r["reasons"] if r["label_source"] != "model_assisted"
-            )
-        ),
-    }

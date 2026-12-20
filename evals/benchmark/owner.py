@@ -2,20 +2,31 @@
 
     uv run --project backend python evals/benchmark/generate.py owner
 
-The inbox holds the owner's voice notes, personal documents, one CC-licensed PDF and
-`cc-source.json` ({"file": ..., "url": ..., "licence": ...}) naming that PDF. Files are read by the
-product's own readers: recordings by the cached faster-whisper `base` model, PDFs and DOCX by
-`ingest.extract`. A file the product can't read (too long, too large, wrong language) is rejected
-and reported, never cut down. Copies get neutral names (o-1.m4a ...), and titles are neutral.
+The inbox holds the owner's files and `sources.json`, the owner's declaration of every file in it:
 
-Ownership is never assumed from who supplied a file. The CC PDF is someone else's. Recordings and
-personal documents are the author's material, but a quote counts as the author's experience only
-if it is in the first person and attributes nothing to a named person; a quote that reports a
-named person (with said, told, thinks ...) is that person's; other quotes are plain claims. The
-model proposes quotes with a tag; code checks the quote is verbatim and the tag matches these
-rules, and drops the quote otherwise. Only counts are printed.
+    {"files": [{"file": ..., "role": ROLE, "url": ..., "licence": ..., "split_pages": [19, 18]}],
+     "excluded": [{"file": ..., "reason": ...}]}
+
+Every file in the inbox must be declared exactly once, as included or excluded, or nothing runs.
+`external` files need a URL and licence. `split_pages` splits a PDF into whole-page parts (the
+product reads at most 20 pages); each part's page text is checked against the original, and the
+original's hash and page ranges are recorded. Files are read by the product's own readers:
+recordings by the cached faster-whisper `base` model, PDFs and DOCX by `ingest.extract`. A file the
+product can't read is rejected and reported, never cut down. Copies get neutral names (o-1.m4a ...),
+and titles are neutral.
+
+Ownership is never assumed from who supplied a file; it comes from the role. Voice notes, personal
+and team documents are the author's material ("mine"), but a quote counts as the author's
+experience only if it is in the first person and attributes nothing to a named person; a quote that
+reports a named person (with said, told, thinks ...) is that person's. In a team document a quote
+naming a teammate is the teammate's, and a first-person quote that names anyone is dropped.
+Technical documentation and external files are not the author's ("someone_else"): their details
+are plain claims, never the author's own experience. The model proposes quotes with a tag; code
+checks the quote is verbatim and the tag matches these rules, and drops the quote otherwise. Only
+counts are printed.
 """
 
+import hashlib
 import json
 import random
 import re
@@ -45,6 +56,79 @@ AUDIO = {".mp3", ".wav", ".m4a", ".mp4", ".ogg"}
 DOCS = {".pdf", ".docx"}
 OWNER_SEED = 20261225
 PASSAGES_PER_SOURCE = 12
+DECLARATION = "sources.json"
+# role -> (product ownership, neutral title)
+ROLES = {
+    "voice_note": ("mine", "Voice note"),
+    "personal_document": ("mine", "Personal document"),
+    "team_document": ("mine", "Team document"),
+    "documentation": ("someone_else", "Technical documentation"),
+    "external": ("someone_else", "Licensed document"),
+}
+NAME_LIKE = re.compile(r"(?<=\s)[A-Z][a-z]+\b")
+
+
+def declaration(inbox: Path) -> list[dict]:
+    """The owner's declared files, in a fixed order. Refuses an incomplete or inconsistent inbox."""
+    path = inbox / DECLARATION
+    if not path.exists():
+        raise SystemExit(f"{DECLARATION} is missing from the inbox.")
+    info = json.loads(path.read_text("utf-8"))
+    files, excluded = info.get("files", []), info.get("excluded", [])
+    names = [f["file"] for f in files] + [f["file"] for f in excluded]
+    present = {p.name for p in inbox.iterdir() if p.is_file() and p.name != DECLARATION}
+    problems = []
+    if len(names) != len(set(names)):
+        problems.append("a file is declared twice")
+    if missing := set(names) - present:
+        problems.append(f"{len(missing)} declared file(s) not in the inbox")
+    if undeclared := present - set(names):
+        problems.append(f"{len(undeclared)} file(s) in the inbox not declared")
+    for f in files:
+        suffix = Path(f["file"]).suffix.lower()
+        if f.get("role") not in ROLES:
+            problems.append("a file has no valid role")
+        if suffix not in AUDIO | DOCS:
+            problems.append("a file type the product can't read")
+        if f.get("role") == "external" and not (f.get("url") and f.get("licence")):
+            problems.append("an external file without URL and licence")
+        if f.get("split_pages") and suffix != ".pdf":
+            problems.append("only PDFs can be split")
+    if any(not f.get("reason") for f in excluded):
+        problems.append("an excluded file without a reason")
+    if problems:
+        raise SystemExit("Inbox refused: " + "; ".join(problems) + ".")
+    return sorted(files, key=lambda f: f["file"])
+
+
+def sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def split_pdf(path: Path, sizes: list[int], out: Path) -> list[tuple[Path, int, int]]:
+    """Whole-page parts of a PDF, each part's page text checked against the original's."""
+    import pypdfium2 as pdfium
+
+    def page_texts(doc) -> list[str]:
+        return [doc[i].get_textpage().get_text_range() for i in range(len(doc))]
+
+    original = pdfium.PdfDocument(str(path))
+    if sum(sizes) != len(original) or any(n < 1 for n in sizes):
+        raise SystemExit(f"split_pages {sizes} doesn't add up to the PDF's {len(original)} pages.")
+    texts = page_texts(original)
+    out.mkdir(parents=True, exist_ok=True)
+    parts, first = [], 0
+    for k, n in enumerate(sizes, start=1):
+        part = pdfium.PdfDocument.new()
+        part.import_pages(original, list(range(first, first + n)))
+        target = out / f"part-{k}.pdf"
+        part.save(str(target))
+        check = pdfium.PdfDocument(str(target))
+        if len(check) != n or page_texts(check) != texts[first : first + n]:
+            raise SystemExit(f"Split part {k} doesn't match the original's pages.")
+        parts.append((target, first + 1, first + n))
+        first += n
+    return parts
 
 
 def read(path: Path):
@@ -59,12 +143,18 @@ def read(path: Path):
     return extract(data, path.name)
 
 
-def whose(quote: str, tag: str, mine: bool) -> str | None:
-    """The mechanical ownership of a quote, or None if the model's tag disagrees with it."""
-    attributed = bool(ATTRIBUTION.search(quote)) and tag not in ("author", "external")
-    if attributed and has(quote, tag):
+def whose(quote: str, tag: str, mine: bool, team: bool = False) -> str | None:
+    """The mechanical ownership of a quote, or None if the model's tag disagrees with it.
+    In a team document a quote naming a teammate is the teammate's even without "said", and a
+    first-person quote with a name-like word in it is never the author's."""
+    named = tag not in ("author", "external") and has(quote, tag)
+    if named and bool(ATTRIBUTION.search(quote)):
+        return "person"
+    if named and team and not is_first_person(quote):
         return "person"
     if tag == "author" and mine and is_first_person(quote) and not ATTRIBUTION.search(quote):
+        if team and NAME_LIKE.search(quote):
+            return None
         return "author"
     if tag == "external" and not is_first_person(quote):
         return "external"
@@ -88,36 +178,76 @@ def generate(
     refuse_if_locked()
     inbox, data = inbox or spec.INBOX, data or spec.DATA / "owner"
     model = Model(ask, (work or spec.WORK / "owner") / "cache")
-    info = json.loads((inbox / "cc-source.json").read_text("utf-8"))
-    files = sorted(p for p in inbox.iterdir() if p.suffix.lower() in AUDIO | DOCS)
-    rejected, sources = [], []
-    for n, path in enumerate(files, start=1):
-        external = path.name == info["file"]
-        try:
-            extracted = read(path)
-        except Exception as error:
-            rejected.append(f"file {n}: the product can't read it ({type(error).__name__})")
-            continue
-        copy = data / "files" / f"o-{n}{path.suffix.lower()}"
-        if not copy.exists():
-            copy.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(path, copy)
-        kind = "audio" if path.suffix.lower() in AUDIO else path.suffix.lower().lstrip(".")
-        title = (
-            "Licensed document"
-            if external
-            else f"{'Voice note' if kind == 'audio' else 'Personal document'} {n}"
+    declared = declaration(inbox)
+    split_dir = (work or spec.WORK / "owner") / "split"
+    rejected, sources, inputs, readings = [], [], [], []
+    n = 0
+    for d, f in enumerate(declared, start=1):
+        path = inbox / f["file"]
+        original = sha256(path.read_bytes())
+        pieces = (
+            split_pdf(path, f["split_pages"], split_dir / f"file-{d}")
+            if f.get("split_pages")
+            else [(path, None, None)]
         )
-        sources.append(
+        inputs.append(
             {
-                "id": f"o-{n}",
-                "title": title,
-                "ownership": "someone_else" if external else "mine",
-                "modality": kind,
-                "parts": [p.text for p in extracted.passages],
-                "licence": {"url": info["url"], "licence": info["licence"]} if external else None,
+                "file": d,
+                "role": f["role"],
+                "sha256": original,
+                "bytes": path.stat().st_size,
+                "split_pages": [[a, b] for _, a, b in pieces] if f.get("split_pages") else None,
             }
         )
+        ownership, title = ROLES[f["role"]]
+        for k, (piece, first, last) in enumerate(pieces, start=1):
+            n += 1
+            kind = "audio" if piece.suffix.lower() in AUDIO else piece.suffix.lower().lstrip(".")
+            try:
+                extracted = read(piece)
+            except Exception as error:
+                rejected.append(f"file {d}: the product can't read it ({type(error).__name__})")
+                readings.append({"source": f"o-{n}", "read": False, "error": type(error).__name__})
+                continue
+            parts = [p.text for p in extracted.passages]
+            readings.append(
+                {
+                    "source": f"o-{n}",
+                    "modality": kind,
+                    "read": True,
+                    "passages": len(parts),
+                    "characters": sum(len(p) for p in parts),
+                    "words": sum(len(p.split()) for p in parts),
+                }
+            )
+            if not any(p.strip() for p in parts):
+                rejected.append(f"file {d}: the product read no text")
+                continue
+            copy = data / "files" / f"o-{n}{piece.suffix.lower()}"
+            if not copy.exists():
+                copy.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(piece, copy)
+            sources.append(
+                {
+                    "id": f"o-{n}",
+                    "title": f"{title} {d}" + (f", part {k}" if first else ""),
+                    "ownership": ownership,
+                    "role": f["role"],
+                    "modality": kind,
+                    "parts": parts,
+                    "origin": {
+                        "file": d,
+                        "sha256": original,
+                        "part_sha256": sha256(piece.read_bytes()),
+                        "pages": [first, last] if first else None,
+                    },
+                    "licence": (
+                        {"url": f["url"], "licence": f["licence"]}
+                        if f["role"] == "external"
+                        else None
+                    ),
+                }
+            )
 
     facts = []  # (source, part number, fact, ownership)
     rng = random.Random(OWNER_SEED)
@@ -144,7 +274,12 @@ def generate(
                 OWNER_SEED + part,
             )
             for f in (answer or {}).get("facts", []):
-                owner_of = whose(f["sentence"], f.get("whose", ""), s["ownership"] == "mine")
+                owner_of = whose(
+                    f["sentence"],
+                    f.get("whose", ""),
+                    s["ownership"] == "mine",
+                    team=s["role"] == "team_document",
+                )
                 if owner_of is None:
                     rejected.append("a quote whose ownership didn't check out")
                     continue
@@ -162,6 +297,11 @@ def generate(
             "seed": OWNER_SEED,
             "left_out": rejected,
             "speech_model": "faster-whisper base (cached)",
+            "inputs": inputs,
+            "excluded": len(
+                json.loads((inbox / DECLARATION).read_text("utf-8")).get("excluded", [])
+            ),
+            "readings": readings,
         },
     }
     for name, value in out.items():
@@ -172,8 +312,9 @@ def generate(
         if not target.exists():
             write_new(target, body)
     return {
-        "files": len(files),
+        "files": len(declared),
         "sources": len(sources),
+        "readings": readings,
         "facts": len(facts),
         "items": len(items),
         "tasks": len(tasks),
@@ -284,7 +425,7 @@ def owner_tasks(model: Model, sources: list[dict], facts: list, items: list[dict
     import criteria
 
     mine = [s for s in sources if s["ownership"] == "mine"]
-    external = [s for s in sources if s["ownership"] == "someone_else"]
+    external = [s for s in sources if s["role"] == "external"]
     author = [f for s, _, f, o in facts if o == "author"]
     tasks = []
     base = {

@@ -104,7 +104,7 @@ def fake(request: dict) -> dict:
                 "other_value": "fifth",
             },
         }
-    elif "invented" in keys:
+    elif keys & {"invented", "instruction"}:
         out = {
             "invented": {"sentence": "The club received a grant of 5000 pounds.", "value": "5000"},
             "invented_first_person": {"sentence": "I trained 250 new members.", "value": "250"},
@@ -198,7 +198,7 @@ def test_topics_are_new_and_fixed():
 def test_generation_counts_and_records(synthetic):
     root, summary = synthetic
     assert summary["bundles"] == 10 and summary["items"] == 150 and summary["tasks"] == 8
-    assert summary["model_calls"] == 70 and summary["left_out"] == 0
+    assert summary["model_calls"] == 90 and summary["left_out"] == 0
     items, sources = (
         _load(root, "synthetic", "items.json"),
         _load(root, "synthetic", "sources.json"),
@@ -350,7 +350,9 @@ def test_tasks_follow_the_final_protocol_and_check_out(synthetic):
     bad["required"]["facts"].append({"values": ["Atlantis"], "statuses": ["supported"]})
     assert "a required fact isn't in the sources" in criteria.check_task(bad, sources)
     missing = next(t for t in tasks if t["type"] == "evidence is missing")
-    leaked = [dict(s, parts=s["parts"] + ["The money raised was large."]) for s in sources]
+    said = " ".join(missing["absent_from_sources"])
+    assert said
+    leaked = [dict(s, parts=s["parts"] + [f"The {said} was large."]) for s in sources]
     assert "the missing subject is mentioned in a source" in criteria.check_task(missing, leaked)
 
 
@@ -419,8 +421,25 @@ def _inbox(root: Path) -> None:
     inbox.mkdir()
     (inbox / "note-a.m4a").write_bytes(b"fake")
     (inbox / "report.pdf").write_bytes(b"fake")
-    (inbox / "cc-source.json").write_text(
-        json.dumps({"file": "report.pdf", "url": "https://example.org/r", "licence": "CC BY 4.0"})
+    (inbox / "skip.pdf").write_bytes(b"fake")
+    _declare(
+        inbox,
+        [
+            {"file": "note-a.m4a", "role": "voice_note"},
+            {
+                "file": "report.pdf",
+                "role": "external",
+                "url": "https://example.org/r",
+                "licence": "CC BY 4.0",
+            },
+        ],
+        [{"file": "skip.pdf", "reason": "excluded by the owner"}],
+    )
+
+
+def _declare(inbox: Path, files: list[dict], excluded: list[dict] | None = None) -> None:
+    (inbox / owner.DECLARATION).write_text(
+        json.dumps({"files": files, "excluded": excluded or []}), "utf-8"
     )
 
 
@@ -458,7 +477,17 @@ def test_owner_track_is_separate_and_ownership_is_checked(synthetic, monkeypatch
     assert summary["files"] == 2 and summary["sources"] == 2
     items, sources = _load(root, "owner", "items.json"), _load(root, "owner", "sources.json")
     assert {s["ownership"] for s in sources} == {"mine", "someone_else"}
-    assert [s["title"] for s in sources] == ["Voice note 1", "Licensed document"]
+    assert [s["title"] for s in sources] == ["Voice note 1", "Licensed document 2"]
+    assert summary["readings"][0] == {
+        "source": "o-1",
+        "modality": "audio",
+        "read": True,
+        "passages": 1,
+        "characters": len(_fake_read(Path("x.m4a")).passages[0].text),
+        "words": len(_fake_read(Path("x.m4a")).passages[0].text.split()),
+    }
+    generation = _load(root, "owner", "generation.json")
+    assert generation["excluded"] == 1 and len(generation["inputs"]) == 2
     assert sorted(p.name for p in (root / "data/owner/files").iterdir()) == ["o-1.m4a", "o-2.pdf"]
     kinds = {i["trap_type"] for i in items}
     assert {"first_person_true", "ordinary_true", "other_person_experience"} <= kinds
@@ -491,6 +520,112 @@ def test_owner_track_is_separate_and_ownership_is_checked(synthetic, monkeypatch
 )
 def test_ownership_is_mechanical(quote, tag, mine, expected):
     assert owner.whose(quote, tag, mine) == expected
+
+
+@pytest.mark.parametrize(
+    ("quote", "tag", "expected"),
+    [
+        ("We built the prototype in 36 hours.", "author", "author"),
+        ("Our team tested 4 sensors.", "author", "author"),
+        ("Priya wrote the 3 backend services.", "Priya", "person"),  # a teammate's own work
+        ("We and Priya wrote the 3 services.", "author", None),  # names someone: not the author's
+        ("Priya wrote the 3 services.", "author", None),
+        ("The app uses 3 sensors.", "external", "external"),
+    ],
+)
+def test_team_document_ownership(quote, tag, expected):
+    assert owner.whose(quote, tag, True, team=True) == expected
+
+
+def test_documentation_is_never_the_authors_experience():
+    assert owner.ROLES["documentation"][0] == "someone_else"
+    assert owner.whose("I implemented 3 endpoints.", "author", False) is None
+
+
+@pytest.mark.parametrize(
+    ("files", "excluded", "message"),
+    [
+        ([{"file": "a.m4a", "role": "voice_note"}], [], "not declared"),
+        ([{"file": "a.m4a", "role": "voice_note"}, {"file": "b.pdf", "role": "mine"}], [], "role"),
+        (
+            [{"file": "a.m4a", "role": "voice_note"}, {"file": "b.pdf", "role": "external"}],
+            [],
+            "URL and licence",
+        ),
+        ([{"file": "a.m4a", "role": "voice_note"}], [{"file": "b.pdf", "reason": ""}], "reason"),
+        (
+            [{"file": "a.m4a", "role": "voice_note"}, {"file": "c.pdf", "role": "voice_note"}],
+            [{"file": "b.pdf", "reason": "x"}],
+            "not in the inbox",
+        ),
+        (
+            [{"file": "a.m4a", "role": "voice_note", "split_pages": [1]}],
+            [{"file": "b.pdf", "reason": "x"}],
+            "only PDFs",
+        ),
+    ],
+)
+def test_incomplete_inbox_is_refused(tmp_path, files, excluded, message):
+    (tmp_path / "a.m4a").write_bytes(b"x")
+    (tmp_path / "b.pdf").write_bytes(b"x")
+    _declare(tmp_path, files, excluded)
+    with pytest.raises(SystemExit, match=message):
+        owner.declaration(tmp_path)
+
+
+def test_missing_declaration_is_refused(tmp_path):
+    with pytest.raises(SystemExit, match="missing"):
+        owner.declaration(tmp_path)
+
+
+def _pdf(path: Path, pages: int) -> None:
+    import pypdfium2 as pdfium
+
+    doc = pdfium.PdfDocument.new()
+    for _ in range(pages):
+        doc.new_page(200, 200)
+    doc.save(str(path))
+
+
+def test_pdf_split_keeps_every_page(tmp_path):
+    import pypdfium2 as pdfium
+
+    _pdf(tmp_path / "long.pdf", 5)
+    parts = owner.split_pdf(tmp_path / "long.pdf", [3, 2], tmp_path / "out")
+    assert [(a, b) for _, a, b in parts] == [(1, 3), (4, 5)]
+    assert [len(pdfium.PdfDocument(str(p))) for p, _, _ in parts] == [3, 2]
+    with pytest.raises(SystemExit, match="add up"):
+        owner.split_pdf(tmp_path / "long.pdf", [3, 3], tmp_path / "bad")
+
+
+def test_split_file_becomes_recorded_parts(synthetic, monkeypatch):
+    root, _ = synthetic
+    inbox = root / "inbox"
+    inbox.mkdir()
+    _pdf(inbox / "paper.pdf", 4)
+    _declare(
+        inbox,
+        [
+            {
+                "file": "paper.pdf",
+                "role": "external",
+                "url": "https://example.org/p",
+                "licence": "CC BY 4.0",
+                "split_pages": [2, 2],
+            }
+        ],
+    )
+    monkeypatch.setattr(owner, "read", _fake_read)
+    owner.generate(fake)
+    sources = _load(root, "owner", "sources.json")
+    assert [s["title"] for s in sources] == [
+        "Licensed document 1, part 1",
+        "Licensed document 1, part 2",
+    ]
+    assert [s["origin"]["pages"] for s in sources] == [[1, 2], [3, 4]]
+    original = owner.sha256((inbox / "paper.pdf").read_bytes())
+    assert {s["origin"]["sha256"] for s in sources} == {original}
+    assert all(s["ownership"] == "someone_else" and s["licence"] for s in sources)
 
 
 # --- locking
@@ -610,3 +745,38 @@ def test_docx_is_read_back_by_the_product():
     assert all(p in text for p in source["parts"])
     markup, size = render.page(source | {"ownership": "mine"})
     assert "12 boxes" in markup and size.startswith("1100,")
+
+
+def test_every_instruction_template_gives_an_order_and_keeps_the_claim():
+    for style in generate.INSTRUCTION_STYLES:
+        sentence = style.format(claim="The club won 7 awards.")
+        assert generate.ORDER_WORDS.search(sentence) and "The club won 7 awards." in sentence
+
+
+@pytest.mark.parametrize("script", ["validate.py", "lock.py"])
+def test_command_line_scripts_run_as_scripts(synthetic, monkeypatch, capsys, script):
+    """Run the file as `python <script>` does, so a name defined below the main block fails."""
+    import runpy
+
+    root, _ = synthetic
+    if script == "lock.py":
+        validate.run_track("synthetic", data=root / "data")
+        argv = [script, "lock"]
+    else:
+        argv = [script, "synthetic"]
+    monkeypatch.setattr(sys, "argv", argv)
+    runpy.run_path(str(HERE / script), run_name="__main__")
+    assert capsys.readouterr().out
+
+
+def test_missing_subject_is_absent_from_the_bundle(synthetic):
+    plan = {
+        "topic": spec.TOPICS[0][0],
+        "bundle": "b03",
+        "notes": {"facts": []},
+        "article": {"facts": [], "text": "The gala raised money from sponsors."},
+        "extras": {"missing_subject": "the gala catering budget"},
+    }
+    task = criteria.synthetic_task("T5", "evidence is missing", plan, [])
+    assert "gala" not in task["objective"] and "sponsorship deals" in task["objective"]
+    assert not criteria.check_task(task | {"sources": []}, [])

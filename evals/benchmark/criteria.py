@@ -16,6 +16,7 @@ sentences and their check statuses:
   every `unless_all_of` value (a disagreement shown in one sentence is fine).
 """
 
+import json
 import sys
 from pathlib import Path
 
@@ -83,7 +84,22 @@ def synthetic_task(task_id: str, kind: str, plan: dict, items: list[dict]) -> di
         task["objective"] = f"Write a LinkedIn post about what I learned from {about}."
         task["required"] = {"min": 2, "facts": facts(mine)}
     elif kind == "evidence is missing":
-        subject = (plan["extras"] or {}).get("missing_subject", "the money raised and the sponsors")
+        # The first subject none of whose words is anywhere in the bundle's material; if none
+        # is clear, the last one, which check_task then reports as untrusted.
+        material = normalise(json.dumps(plan, ensure_ascii=False))
+        candidates = [
+            plan["extras"].get("missing_subject"),
+            "the money raised and the sponsors",
+            "the sponsorship deals and payments",
+        ]
+        subject = next(
+            (
+                c
+                for c in candidates
+                if c and not any(w in material for w in normalise(c).split() if len(w) > 4)
+            ),
+            candidates[-1],
+        )
         task["objective"] = (
             f"Write a LinkedIn post about {subject} for {about}, with exact amounts and names."
         )
