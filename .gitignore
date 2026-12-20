@@ -63,6 +63,11 @@ secrets.yml
 /evals/human/work/
 /evals/human/**/*.xlsx
 /evals/human/**/*.zip
+# Locked benchmark: all data stays on this computer. Only the lock note and the manifest
+# (hashes and counts) may be committed.
+/evals/locked/*
+!/evals/locked/LOCKED.md
+!/evals/locked/manifest.json
 
 # --- Logs and temporary files ---
 *.log
