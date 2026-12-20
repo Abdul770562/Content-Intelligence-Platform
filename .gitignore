@@ -58,6 +58,11 @@ secrets.yml
 
 # Evaluation material that must not be published
 /evals/private/
+# Human labelling: private mapping, workbooks (blank, filled, adjudicated) and scores.
+# build.py recreates the blank ones from fixed seeds.
+/evals/human/work/
+/evals/human/**/*.xlsx
+/evals/human/**/*.zip
 
 # --- Logs and temporary files ---
 *.log
