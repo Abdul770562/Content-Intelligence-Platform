@@ -2,7 +2,13 @@
 
 Turn your own notes, documents, images and recordings into publishable content, without invented facts or made-up personal experiences.
 
-> **Status: early development.** The agent reads text, PDF and DOCX files, images and English recordings, decides what a post should be about, has it written in a separate step, has each sentence checked and repairs what fails. You can edit the result and confirm personal claims. This works in the browser on your own computer, and the agent passed its first [benchmark](docs/TECH_STACK.md#gate-a-result). With the newer writing step it [missed two of the benchmark's criteria](docs/TECH_STACK.md#writing-and-recovery-after-the-final-evaluation) in the last full round, when sources disagreed; that case passed after a fix, but the whole benchmark hasn't been repeated. Images and recordings have been tested on only a few files; the original is shown or played beside each passage so that you can compare. **Checking still makes mistakes.** In the largest [test](evals/verification/gate_b/RESULTS-3.md), on text, it caught 75 of 78 problem statements and wrongly flagged 14 of 96 correct ones. In the smaller [development evaluation](evals/mvp/RESULTS-DEV.md), with all input types except DOCX, it caught 32 of 32 and wrongly flagged 3 of 28, but 3 of 143 sentences in the agent's drafts were misleading without a flag. In the [final evaluation](evals/mvp/RESULTS-FINAL.md), on new material, it caught 31 of 32 and wrongly flagged 7 of 28, but **7 of the agent's 18 drafts had a misleading sentence without a flag**, so the target for agent tasks was missed. [Fixes](evals/mvp/RESULTS-REMEDIATION.md) since then reduced such sentences from 11 to 3 in 24 runs on other new material, but the checker wrongly flagged about one correct statement in four, missed about half of the sentences taken out of their context, and the criteria for these fixes weren't met. Later changes, including the separate writing step, have only been checked on material that was already known. Posts are now longer and keep more details, but **the checker still accepts some invented or exaggerated sentences**. Until this improves, read every sentence yourself before you publish. No person has independently checked the labels of any of these tests. A flag means "please review", not "this is false", and a sentence without a flag can still be wrong. Author voice profiles and LinkedIn, X and Instagram formats were added after the final evaluation. They have automated tests and the AI assistant's own live runs, but neither benchmark has been repeated with them, and no person has judged whether drafts sound like their author. The project isn't ready for release: the release is postponed, and a separate model as the checker is planned for after the MVP. The next two sections describe the intended product. Current state: [progress.md](progress.md).
+> **Status: early development, not ready for release.** The agent reads text, PDF and DOCX files, images and English recordings, decides what a post should be about, has it written in a separate step, has each sentence checked and repairs what fails. You can edit the result and confirm personal claims. This works in the browser on your own computer. Author voice profiles and LinkedIn, X and Instagram formats are built; no person has judged whether drafts sound like their author. Images and recordings have been tested on only a few files; the original is shown or played beside each passage so that you can compare.
+>
+> **Agent benchmark (Gate A):** passed on 2026-12-13, [not since](docs/TECH_STACK.md#gate-a-after-steps-6-and-7). With the separate writing step it missed two criteria (2026-12-16). On 2026-12-26 it completed 21 of 24 tasks and missed three criteria with Qwen checking alone, then 20 of 24 and missed four with the independent verifier. It hasn't been run on the current checker.
+>
+> **How sentences are checked now:** Qwen3.5 4B judges each sentence against your sources. MiniCheck-Flan-T5-Large, a second model on the CPU, is on by default: when the judge finds a sentence not stated or overstated, but not contradicted, MiniCheck can accept it at a support probability of at least 0.9. Code checks for numbers, quotations, citations, first-person ownership and contradictions decide last. On a development set of 164 statements, with labels from construction rules or an AI panel that no person has checked, and which was also used while making these changes, the current checker caught 88 of 89 problems and wrongly flagged 11 of 75 correct statements ([results](evals/dev/BASELINE.md#step-10-fuzzy-rule-pruning-d-038)). Contextual chunks and checking several facts in a sentence separately were tested there and stay off; six hand-written wording rules were removed.
+>
+> **Checking still makes mistakes.** In the largest [test](evals/verification/gate_b/RESULTS-3.md), on text, it caught 75 of 78 problem statements and wrongly flagged 14 of 96 correct ones. In the smaller [development evaluation](evals/mvp/RESULTS-DEV.md), with all input types except DOCX, it caught 32 of 32 and wrongly flagged 3 of 28, but 3 of 143 sentences in the agent's drafts were misleading without a flag. In the [final evaluation](evals/mvp/RESULTS-FINAL.md), on new material, it caught 31 of 32 and wrongly flagged 7 of 28, but **7 of the agent's 18 drafts had a misleading sentence without a flag**, so the target for agent tasks was missed. [Fixes](evals/mvp/RESULTS-REMEDIATION.md) since then reduced such sentences from 11 to 3 in 24 runs on other new material, but the checker wrongly flagged about one correct statement in four, missed about half of the sentences taken out of their context, and the criteria for these fixes weren't met. Later changes, including the separate writing step, have only been checked on material that was already known. Posts are now longer and keep more details, but **the checker still accepts some invented or exaggerated sentences**. Until this improves, read every sentence yourself before you publish. No person has independently checked the labels of any of these tests. A flag means "please review", not "this is false", and a sentence without a flag can still be wrong. The release is postponed. The next two sections describe the intended product. Current state: [progress.md](progress.md).
 
 ## The problem
 
@@ -35,11 +41,11 @@ Not in the MVP: video, publishing to social networks, scheduling, analytics, acc
 
 ## Planned technology
 
-Python and FastAPI, with React, TypeScript and Vite for the interface. Open-source models run on your own computer, with no paid services. The agent is a small hand-written loop using Qwen3.5 4B through Ollama. It also reads images. faster-whisper turns recordings into text.
+Python and FastAPI, with React, TypeScript and Vite for the interface. Open-source models run on your own computer, with no paid services. The agent is a small hand-written loop using Qwen3.5 4B through Ollama. It also reads images. faster-whisper turns recordings into text, and MiniCheck-Flan-T5-Large, through PyTorch and Transformers on the CPU, gives the checker an independent second opinion.
 
 ## Run it
 
-Recordings also need the faster-whisper `base` model in the local Hugging Face cache; Groundwork never downloads it.
+Recordings also need the faster-whisper `base` model in the local Hugging Face cache. The independent verifier needs MiniCheck-Flan-T5-Large (`lytang/MiniCheck-Flan-T5-Large`, revision `96eafd01`, about 3.1 GB) in the same cache and about 3.4 GB of free RAM; its weights are checked against a pinned SHA-256. Groundwork never downloads either model. Without MiniCheck, sentences are checked by Qwen and code alone; `GROUNDWORK_VERIFIER_MODE=qwen` skips loading it.
 
 Needs Windows, [uv](https://docs.astral.sh/uv/), Node.js, and an NVIDIA GPU with Ollama and `qwen3.5:4b`. `start-ollama.ps1` expects the Ollama standalone zip extracted to `%LOCALAPPDATA%\Groundwork\ollama`.
 
@@ -70,6 +76,7 @@ cd ..
 uv run --project backend python evals/gate_a/run.py           # needs Ollama
 uv run --project backend python evals/verification/dev.py     # needs Ollama
 uv run --project backend python evals/mvp/run.py              # needs Ollama
+uv run --project backend python evals/dev/run.py              # development set; needs Ollama and MiniCheck
 ```
 
 The API is described at http://127.0.0.1:8000/docs while the app runs.
@@ -85,6 +92,7 @@ The API is described at http://127.0.0.1:8000/docs while the app runs.
 | [Free-tier constraints](docs/FREE_TIER_CONSTRAINTS.md) | Zero-cost rules and hardware limits |
 | [Roadmap](docs/ROADMAP.md) | 12-day plan, evaluation and risks |
 | [Decisions](docs/DECISIONS.md) | Decisions and open questions |
+| [Code map](docs/CODE_MAP.md) | A guided tour of the code |
 | [Claude Code setup](docs/CLAUDE_CODE_SETUP.md) | Development tool record |
 
 ## Licence

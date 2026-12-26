@@ -217,7 +217,7 @@ A sentence is left unchecked only if the agent and the judge both call it an opi
 
 ### Independent verifier
 
-An optional second checker, MiniCheck-Flan-T5-Large (MIT, `lytang/MiniCheck-Flan-T5-Large` at revision `96eafd01`), runs on the CPU beside Qwen ([D-036](DECISIONS.md#d-036-independent-verifier-minicheck-flan-t5-large)). `GROUNDWORK_VERIFIER_MODE` chooses how it is used. The default is `verifier_clears`, the only mode that met the development-set rule; `qwen` is the checker as above and never loads the model.
+A second checker, MiniCheck-Flan-T5-Large (MIT, `lytang/MiniCheck-Flan-T5-Large` at revision `96eafd01`), runs on the CPU beside Qwen and is **on by default** ([D-036](DECISIONS.md#d-036-independent-verifier-minicheck-flan-t5-large)). `GROUNDWORK_VERIFIER_MODE` chooses how it is used. The default is `verifier_clears`, the only mode that met the development-set rule; `qwen` is the checker as above and never loads the model. If the model isn't in the local cache, it gives no opinion and the judge's answer stands.
 
 | Mode | What the verifier does |
 |---|---|

@@ -33,8 +33,13 @@ Don't rewrite an accepted decision; add a new one that replaces it. Library comp
 | D-023 | A small interface without extra tooling | Accepted |
 | D-024 | A claim that its source takes back isn't support | Accepted |
 | D-025 to D-031 | Images and recordings, checking rules, frozen settings and follow-up questions | In use; D-031 ended the freeze of D-030 |
-| D-032 | Second checker model after the MVP; release postponed | Accepted |
+| D-032 | Second checker model after the MVP; release postponed | Partly superseded: D-036 reversed the "one model checks" part; the release stays postponed |
 | D-033 | Writing gets its own model call | In use; the owner's manual tests are pending |
+| D-034 | Author voice and platform formats brought forward | In use; Gate A ran with it on 2026-12-26 (not passed); Gate B not rerun; the owner's browser tests are pending |
+| D-035 | Contextual chunks | Built; all three flags off (no configuration met the rule) |
+| D-036 | Independent verifier (MiniCheck-Flan-T5-Large) | In use; `verifier_clears` is the default |
+| D-037 | Claim decomposition, kept off | Built; `GROUNDWORK_DECOMPOSE` stays `false` |
+| D-038 | Six fuzzy wording rules removed | In use since `9e09146` |
 
 ## Accepted on 2026-12-13
 

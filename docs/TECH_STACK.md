@@ -1,6 +1,6 @@
 # Technology stack
 
-Planned technology for the MVP. The agent model and runtime have been [benchmarked](#gate-a-result) and verification has been [evaluated](#gate-b-result), also as part of the [whole workflow](../evals/mvp/RESULTS-FINAL.md). Images and speech have been tested on [a few files](#other-checks). Costs and hardware are in [FREE_TIER_CONSTRAINTS.md](FREE_TIER_CONSTRAINTS.md).
+Technology for the MVP. The agent model and runtime have been [benchmarked](#gate-a-result) (but [not passed since](#gate-a-after-steps-6-and-7)) and verification has been [evaluated](#gate-b-result), also as part of the [whole workflow](../evals/mvp/RESULTS-FINAL.md). Images and speech have been tested on [a few files](#other-checks). Costs and hardware are in [FREE_TIER_CONSTRAINTS.md](FREE_TIER_CONSTRAINTS.md).
 
 | Label | Meaning |
 |---|---|
@@ -24,6 +24,9 @@ Planned technology for the MVP. The agent model and runtime have been [benchmark
 | API types in the frontend | Written by hand | Decided (D-023) | |
 | Tests and linting | pytest, Ruff | Decided | |
 | Browser tests | Playwright with the installed Edge | Decided (D-023) | Apache-2.0; no browser download |
+| Audio decoding | PyAV and NumPy | In use | Decode recordings for faster-whisper; BSD licences |
+| Verifier runtime | PyTorch (CPU build, from the PyTorch CPU index), Transformers 5.27.1 or later below 6, safetensors, sentencepiece | Decided ([D-036](DECISIONS.md#d-036-independent-verifier-minicheck-flan-t5-large)) | BSD-3-Clause and Apache-2.0. No CUDA build; weights load with `weights_only=True` |
+| Development labelling workbooks | openpyxl (development dependency only) | In use | MIT; not part of the app |
 
 ## Agent and models
 
@@ -31,7 +34,11 @@ Planned technology for the MVP. The agent model and runtime have been [benchmark
 |---|---|---|
 | Agent loop | Hand-written loop | Decided ([D-016](DECISIONS.md#d-016-hand-written-agent-loop)) |
 | Agent and writing model | Qwen3.5 4B, in separate calls | Decided ([D-017](DECISIONS.md#d-017-qwen35-4b-on-ollama-with-built-in-tool-calling), [D-033](DECISIONS.md#d-033-writing-gets-its-own-model-call)) |
-| Verification model | The same model | Decided for the MVP ([D-030](DECISIONS.md#d-030-settings-frozen-for-the-final-evaluation), [D-032](DECISIONS.md#d-032-second-checker-model-after-the-mvp-release-postponed)) |
+| Verification model | Qwen3.5 4B as the judge, with MiniCheck-Flan-T5-Large as an independent verifier in `verifier_clears` mode | Decided ([D-036](DECISIONS.md#d-036-independent-verifier-minicheck-flan-t5-large)), reversing the "same model" part of [D-032](DECISIONS.md#d-032-second-checker-model-after-the-mvp-release-postponed) |
+| Independent verifier | MiniCheck-Flan-T5-Large (MIT), `lytang/MiniCheck-Flan-T5-Large` at revision `96eafd01`, on the CPU with 4 threads; about 3.1 GB to download once and 3.4 GB of RAM while loaded; never downloaded by the app | In use, default ([D-036](DECISIONS.md#d-036-independent-verifier-minicheck-flan-t5-large)); `GROUNDWORK_VERIFIER_MODE=qwen` turns it off |
+| Claim decomposition | Qwen3.5 4B proposes, MiniCheck validates | Built, off ([D-037](DECISIONS.md#d-037-claim-decomposition-kept-off)) |
+| Section notes (contextual chunks) | Qwen3.5 4B | Built, off ([D-035](DECISIONS.md#d-035-contextual-chunks)) |
+| Development labels and test-set generation | `granite4.1:8b` and `ministral-3:8b` through Ollama, temperature 0 | Used for Steps 3b and 4 only, never by the app |
 | Reading images | Qwen3.5 4B, the same model | Decided ([D-025](DECISIONS.md#d-025-the-agents-model-reads-images-whisper-base-hears-recordings)) |
 | Model runtime | Ollama 0.40.22, started with `scripts/start-ollama.ps1` | Decided (D-017) |
 | Speech recognition | faster-whisper, `base` model, on the CPU | In use; size not settled (U-06) |
@@ -164,7 +171,7 @@ Measured on 2026-12-16 with the separate writer (D-033). The cases are five of t
 
 None of the ten ended with an open flag. The photo was no longer described at the start and end of the post. It adds mostly the names written in it, so posts still rest mainly on the text sources.
 
-**Gate A failed two of its criteria** in the last full round with the writer: 22 of 24 tasks, where T6 (sources disagree) passed only 1 of 3, and 22 of 24 final results in the right format. After one more change to the writing and repair prompts, T6 alone passed 4 of 4. The whole benchmark hasn't been repeated since, so Gate A isn't passed with the current code.
+**Gate A failed two of its criteria** in the last full round with the writer: 22 of 24 tasks, where T6 (sources disagree) passed only 1 of 3, and 22 of 24 final results in the right format. After one more change to the writing and repair prompts, T6 alone passed 4 of 4. The whole benchmark was repeated on 2026-12-26 and still wasn't passed: see [Gate A after Steps 6 and 7](#gate-a-after-steps-6-and-7).
 
 The checker before and after these changes, on two Gate B sets that it had already been tuned on or tested with:
 
@@ -182,6 +189,20 @@ So the checker is no better at catching problems than before. Set 2 wasn't repea
 - A very short source still gives a thin post.
 - With disagreeing sources, a post can use odd wording such as "the author's records", or report a disagreement that isn't there.
 - The agent sometimes tries more single revisions than it has.
+
+### Gate A after Steps 6 and 7
+
+Two full rounds on 2026-12-26, with the D-034 voice and platform code and the Step 6 code (all context flags off). Same model digest, Ollama 0.40.22, settings and seed as before. The raw records are on the owner's computer.
+
+| Criterion | Step 6: Qwen checks alone | Step 7: with MiniCheck (`verifier_clears`) |
+|---|---|---|
+| Correct outcome (24 runs) | 21 of 24 (T6 2 of 3, T8 1 of 3): **missed** | 20 of 24 (T3, T6, T8 lost runs): **missed** |
+| Valid actions | 94.7% of 170, needs 95%: **missed** | 94.1% of 170: **missed** |
+| Structured output | 22 of 24: **missed** | 21 of 24: **missed** |
+| Stops by itself | 22 of 24: met | 21 of 24: **missed** |
+| Adapts, fabrication, limits, 3-step cap, speed (median step 1.7 s, fully on the GPU) | Met | Met |
+
+**Gate A isn't passed.** With one round each, the difference of one run isn't shown to come from the verifier. In both rounds T8 twice stopped after replies without a tool call, before reading any evidence. No round has run since Step 8 or on the code after Step 10 (`9e09146`), which changed the checker.
 
 ### Voice and platforms, live runs
 
@@ -265,7 +286,7 @@ A first speech trial used two synthetic Windows voices reading a 425-word script
 
 | Technology | Add it when |
 |---|---|
-| Second small model as the checker | The MVP is released. It must fit beside Qwen in 8 GB of GPU memory, have a suitable licence and beat Qwen on the known statements. Possible candidates, none downloaded or tested: MiniCheck-Flan-T5-Large, HHEM-2.1-Open, Granite Guardian |
+| A custom verifier trained by distillation (Step 9) | Deferred by the owner. It would need its own decision: fine-tuning is rejected for the MVP (below). MiniCheck-Flan-T5-Large, once a candidate here, is in use (D-036) |
 | PostgreSQL, vector database | There are several users or far more evidence |
 | Job queue | Work must survive restarts |
 | Docling or similar | Scanned files, slides or complex tables are needed |
