@@ -418,3 +418,47 @@ def test_report_has_metrics_but_no_statements(tmp_path):
     text = metrics.report(meta, summary | {"repeat": 0, "repeats": 1, "wall_seconds": 60}, None)
     assert "SECRET" not in text and "S001" not in text and "set:a" not in text
     assert "not human-verified ground truth" in text and "Excluded: 2" in text
+
+
+def test_decomposition_on_and_off_have_their_own_cache_keys():
+    s, packet = st(1), "p" * 64
+    off = CONFIG | {"decompose": {"enabled": False, "version": "v1", "prompt": "a"}}
+    on = CONFIG | {"decompose": {"enabled": True, "version": "v1", "prompt": "a"}}
+    other_prompt = CONFIG | {"decompose": {"enabled": True, "version": "v1", "prompt": "b"}}
+    keys = {run.cache_key(s, packet, c, "main", 0) for c in (off, on, other_prompt)}
+    assert len(keys) == 3
+
+
+def test_step8_report_counts_decompositions_and_shows_no_statements(tmp_path, monkeypatch):
+    two_facts = "SECRET opened in May and has 40 raised beds."
+    statements = [st(1, text=two_facts), st(2, text=two_facts), st(3, text="SECRET one fact.")]
+    note = {"outcome": "decomposed", "reason": "", "proposed": 2, "seconds": 2.0, "claims": [
+        {"text": "SECRET claim one.", "status": "supported"},
+        {"text": "SECRET claim two.", "status": "unsupported"}]}  # fmt: skip
+    fallback = {"outcome": "fallback", "reason": 'grounding: "SECRET claim" adds "x"',
+                "proposed": 2, "seconds": 4.0, "claims": []}  # fmt: skip
+    folders = {}
+    for name, notes in (("off", [None, None, None]), ("on", [note, fallback, None])):
+        records = [
+            {"anon_id": s.anon_id, "status": "supported", "seconds": 3.0 + 2 * (name == "on"),
+             "sentences": [{"status": "supported", "checked": True, "decomposition": n}]}
+            for s, n in zip(statements, notes, strict=True)
+        ]  # fmt: skip
+        folder = tmp_path / name
+        folder.mkdir()
+        summary = {"metrics": metrics.summarise(run.rows_for(statements, records))}
+        (folder / "main-summary.json").write_text(json.dumps(summary), encoding="utf-8")
+        (folder / "main-records.json").write_text(json.dumps(records), encoding="utf-8")
+        folders[name] = folder
+    baseline = tmp_path / "BASELINE.md"
+    baseline.write_text("# Step 5\n\n## Step 7: kept\n\n## Step 8: old\n", encoding="utf-8")
+    monkeypatch.setattr(run, "BASELINE", baseline)
+    monkeypatch.setattr(run, "load_statements", lambda: statements)
+    run.write_step8(folders)
+    text = baseline.read_text("utf-8")
+    assert "## Step 7: kept" in text and text.count("## Step 8") == 1 and "old" not in text
+    assert "SECRET" not in text and "S001" not in text
+    assert "heuristic: 2 of 3" in text
+    assert "2 sentences picked; 1 decomposed into 2 claims (4 claims proposed in all)" in text
+    assert "grounding 1" in text and "supported 1, unsupported 1" in text
+    assert "median of 3.0 s (max 4.0 s)" in text and "+2.0 s median" in text

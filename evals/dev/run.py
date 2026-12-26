@@ -32,6 +32,13 @@ no-opinion counts and the process's memory and CPU use.
     uv run --project backend python evals/dev/run.py --verifier either_flags \
         --work evals/dev/work/step7/either_flags
     uv run --project backend python evals/dev/run.py --step7-report   # BASELINE.md, Step 7 part
+
+Step 8 (D-037): `--decompose` checks with claim decomposition on; whether it is on, the prompt and
+the rules' version are part of every cache key. The report adds the statements the heuristic picks,
+how many were decomposed, the fallbacks by kind (never their text) and the extra time.
+
+    uv run --project backend python evals/dev/run.py --decompose --work evals/dev/work/step8/on
+    uv run --project backend python evals/dev/run.py --step8-report   # BASELINE.md, Step 8 part
 """
 
 import argparse
@@ -77,6 +84,7 @@ CONFIGURATIONS = {
 STEP6 = WORK / "step6"
 VERIFIER_MODES = ("qwen", "verifier_only", "either_flags", "verifier_clears")
 STEP7 = WORK / "step7"
+STEP8 = WORK / "step8"
 STEP6_FOLDERS = {"Baseline (pre-change control)": "control", "A": "A", "A+C": "A+C",
                  "A+B+C": "A+B+C"}  # fmt: skip
 
@@ -219,6 +227,8 @@ def cache_key(statement: Statement, packet: str, config: dict, mode: str, repeat
         body["context"] = config["context"]
     if config.get("verifier") is not None:  # Step 7: the independent verifier
         body["verifier"] = config["verifier"]
+    if config.get("decompose") is not None:  # Step 8: claim decomposition
+        body["decompose"] = config["decompose"]
     return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
 
 
@@ -432,6 +442,14 @@ def configuration(
         "clear_threshold": v.CLEAR_THRESHOLD,
         "scoring": v.SCORING,
     }
+    from groundwork import decompose as dc
+    from groundwork.config import decompose_from_env
+
+    config["decompose"] = {
+        "enabled": decompose_from_env(),
+        "version": dc.VERSION,
+        "prompt": dc.PROMPT_SHA,
+    }
     return config, settings, speech
 
 
@@ -457,6 +475,7 @@ def meta_for(config: dict, statements: list[Statement]) -> dict:
         "excluded_by_source": dict(sorted(excluded.items())),
         "context": config.get("context"),
         "verifier": config.get("verifier"),
+        "decompose": config.get("decompose"),
     }
 
 
@@ -713,6 +732,142 @@ def write_step7(folders: dict[str, Path] | None = None) -> None:
     )
 
 
+def multi_fact(text: str) -> bool:
+    """True if the decomposition heuristic picks any sentence of the statement."""
+    from groundwork.decompose import eligible as picked
+    from groundwork.ingest import sentences
+
+    return any(picked(t) for t in sentences(text))
+
+
+def _median(values: list[float]) -> float | None:
+    values = sorted(values)
+    if not values:
+        return None
+    mid = len(values) // 2
+    return values[mid] if len(values) % 2 else (values[mid - 1] + values[mid]) / 2
+
+
+def decomposition_counts(records: list[dict]) -> dict:
+    """What decomposition did, from the checks' notes. Only counts and kinds, never text."""
+    notes = [
+        c["decomposition"]
+        for r in records
+        for c in r.get("sentences") or []
+        if c and c.get("decomposition")
+    ]
+    done = [n for n in notes if n["outcome"] == "decomposed"]
+    kinds = Counter(n["reason"].split(":", 1)[0] for n in notes if n["outcome"] == "fallback")
+    seconds = [n["seconds"] for n in notes]
+    return {
+        "sentences": len(notes),
+        "decomposed": len(done),
+        "fallback": dict(sorted(kinds.items())),
+        "claims": sum(len(n["claims"]) for n in done),
+        "proposed": sum(n["proposed"] for n in notes),
+        "semantic_failures": sum(n for k, n in kinds.items() if k.startswith("semantic")),
+        "claim_statuses": dict(Counter(c["status"] for n in done for c in n["claims"])),
+        "proposal_seconds": {"median": _median(seconds), "max": max(seconds, default=None)},
+    }
+
+
+def step8_section(statements: list[Statement], rows: dict[str, dict], records: dict) -> str:
+    """The Step 8 comparison part of BASELINE.md: decomposition off against on."""
+    multi = {s.anon_id for s in statements if multi_fact(s.text)}
+    out = [
+        "## Step 8: claim decomposition (D-037)",
+        "",
+        "Same 164 statements, labels, definitions, model settings and source packets; both runs "
+        "use the `verifier_clears` default. Rates are hits/n with 95% Wilson intervals; a failed "
+        "check is counted apart, never as a result.",
+        "",
+        "| Decomposition | Recall | False-flag rate | Exact (app-mapped) | Failed "
+        "| Median / max check (s) |",
+        "|---|---|---|---|---|---|",
+    ]
+    for name, s in rows.items():
+        o, t = s["metrics"]["overall"], s["metrics"]["seconds"]
+        out.append(
+            f"| {name} | {_cell(o['recall'])} | {_cell(o['false_flag_rate'])} | "
+            f"{_cell(o['exact_app_mapped'])} | {o['failed']} of {o['statements']} | "
+            f"{t['median']:.1f} / {t['max']:.1f} |"
+        )
+    names = list(records)
+    p = paired(statements, records[names[0]], records[names[1]])
+    s, q = p["supported"], p["problem"]
+    out += [
+        "",
+        f"**Paired, {names[1]} against {names[0]}:** statements with a changed status: "
+        f"{p['changed_status']}; "
+        f"correct statements {s['flag_removed']} flags removed / {s['flag_added']} added "
+        f"(p = {s['mcnemar_p']}, n = {s['n']}); problem statements {q['flag_removed']} removed / "
+        f"{q['flag_added']} added (p = {q['mcnemar_p']}, n = {q['n']}). Exact McNemar, two-sided.",
+        "",
+        f"**Multi-fact statements** (picked by the heuristic: {len(multi)} of {len(statements)}) "
+        "against the others",
+        "",
+        "| Group | Decomposition | n | Recall | False-flag rate | Exact (app-mapped) "
+        "| Median / max check (s) |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    by_id = {r["anon_id"]: r for r in records[names[0]]}
+    for group, wanted in (("Multi-fact", True), ("Other", False)):
+        chosen = [x for x in statements if (x.anon_id in multi) == wanted]
+        for name, found in records.items():
+            mine = [r for r in found if (r["anon_id"] in multi) == wanted]
+            m = metrics.summarise(rows_for(chosen, mine))
+            o, t = m["overall"], m["seconds"]
+            timing = "–" if t["median"] is None else f"{t['median']:.1f} / {t['max']:.1f}"
+            out.append(
+                f"| {group} | {name} | {o['statements']} | {_cell(o['recall'])} | "
+                f"{_cell(o['false_flag_rate'])} | {_cell(o['exact_app_mapped'])} | {timing} |"
+            )
+    c = decomposition_counts(records[names[1]])
+    extra = [
+        r["seconds"] - by_id[r["anon_id"]]["seconds"]
+        for r in records[names[1]]
+        if r["anon_id"] in multi and "failed" not in (r["status"], by_id[r["anon_id"]]["status"])
+    ]
+    fallbacks = ", ".join(f"{k} {n}" for k, n in c["fallback"].items()) or "none"
+    ps = c["proposal_seconds"]
+    out += [
+        "",
+        f"**What decomposition did ({names[1]}):** {c['sentences']} sentences picked; "
+        f"{c['decomposed']} decomposed into {c['claims']} claims "
+        f"({c['proposed']} claims proposed in all); fallbacks to the whole sentence: {fallbacks}; "
+        f"semantic validation failures: {c['semantic_failures']}. Claim statuses: "
+        + (", ".join(f"{k} {n}" for k, n in sorted(c["claim_statuses"].items())) or "none")
+        + ".",
+        "",
+        "**Extra time:** proposing and validating took a median of "
+        + ("–" if ps["median"] is None else f"{ps['median']:.1f} s (max {ps['max']:.1f} s)")
+        + " per picked sentence; on the multi-fact statements the whole check took "
+        + (
+            f"{_median(extra):+.1f} s median ({min(extra):+.1f} to {max(extra):+.1f} s) "
+            f"against decomposition off, paired over {len(extra)} statements."
+            if extra
+            else "no paired measurement."
+        ),
+    ]
+    return "\n".join(out) + "\n"
+
+
+def write_step8(folders: dict[str, Path] | None = None) -> None:
+    """Replace the Step 8 part of BASELINE.md, keeping everything before it."""
+    folders = folders or {"off": STEP8 / "off", "on": STEP8 / "on"}
+    statements, _, _ = eligible(load_statements())
+    rows, records = {}, {}
+    for name, folder in folders.items():
+        folder = guard(folder)
+        rows[name] = json.loads((folder / "main-summary.json").read_text("utf-8"))
+        records[name] = json.loads((folder / "main-records.json").read_text("utf-8"))
+    text = guard(BASELINE).read_text("utf-8")
+    head = text.split("\n## Step 8", 1)[0].rstrip("\n")
+    guard(BASELINE).write_text(
+        head + "\n\n" + step8_section(statements, rows, records), encoding="utf-8", newline="\n"
+    )
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--repeats", type=int, default=1)
@@ -723,7 +878,12 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--step6-report", action="store_true", help="write the Step 6 part only")
     parser.add_argument("--verifier", choices=VERIFIER_MODES, help="Step 7 verifier mode")
     parser.add_argument("--step7-report", action="store_true", help="write the Step 7 part only")
+    parser.add_argument("--decompose", action="store_true", help="Step 8: decomposition on")
+    parser.add_argument("--step8-report", action="store_true", help="write the Step 8 part only")
     args = parser.parse_args(argv)
+    if args.step8_report:
+        write_step8()
+        return
     if args.step6_report:
         write_step6()
         return
@@ -732,6 +892,8 @@ def main(argv: list[str] | None = None) -> None:
         return
     if args.verifier is not None:  # read by the product's Verifier when it checks
         os.environ["GROUNDWORK_VERIFIER_MODE"] = args.verifier
+    if args.decompose:  # read by the product's Verifier when it checks
+        os.environ["GROUNDWORK_DECOMPOSE"] = "true"
     work = guard(args.work)
     if args.repeats < 1:
         raise SystemExit("--repeats must be at least 1.")
@@ -739,7 +901,7 @@ def main(argv: list[str] | None = None) -> None:
     scored, _, excluded = eligible(statements)
     config, settings, speech = configuration(args.context, args.verifier)
     verifier_stats = None
-    if config["verifier"]["settings"]["mode"] != "qwen":
+    if config["verifier"]["settings"]["mode"] != "qwen" or config["decompose"]["enabled"]:
         from groundwork.verifier import shared
 
         loaded = shared()
@@ -823,7 +985,8 @@ def main(argv: list[str] | None = None) -> None:
                 }
             )
         )
-    if args.context is None and args.verifier is None:  # Steps 6 and 7 keep the Step 5 report
+    if args.context is None and args.verifier is None and not args.decompose:
+        # Steps 6 to 8 keep the Step 5 report
         write_report(work)
 
 

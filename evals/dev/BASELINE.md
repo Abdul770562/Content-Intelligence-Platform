@@ -210,3 +210,35 @@ Same 164 statements, labels, definitions, model settings and source packets in e
 Selection rule (fixed before the runs): recall at least 95% and a false-flag rate strictly below 22.7%; the `verifier_clears` threshold of 0.9 was fixed before the runs and not tuned. **Only `verifier_clears` qualified, and it is the new default.** Its false-flag interval (11.5–28.9%) overlaps Qwen's (14.7–33.3%), and the paired difference (3 flags removed, none added, p = 0.25) is not significant, so the improvement is not shown to be real. The verifier gave an opinion on every call (0 no-opinion results); its self-check scored 0.713 for the supported and 0.020 for the unsupported claim in every run.
 
 Code: all four modes ran the Step 7 code (digest `8b37115f5895…`) with the mode set explicitly; the committed code differs only in making `verifier_clears` the default. Resources: the evaluation process peaked at about 3.6 GB of RAM with the verifier (0.4 GB without); Qwen used 4.3 GB of graphics memory in every mode, the verifier none. With Qwen loaded and Chrome, Word and Spotify closed, free RAM fell to a low of 0.3 GB (median 0.6 GB) in the verifier modes and 3.7 GB without; the page file stayed at 2.3–2.6% in use, with writes in 52 of 721 five-second samples. Verifier load time includes the SHA-256 check of the weights.
+
+## Step 8: claim decomposition (D-037)
+
+Same 164 statements, labels, definitions, model settings and source packets; both runs use the `verifier_clears` default. Rates are hits/n with 95% Wilson intervals; a failed check is counted apart, never as a result.
+
+| Decomposition | Recall | False-flag rate | Exact (app-mapped) | Failed | Median / max check (s) |
+|---|---|---|---|---|---|
+| off | 88/89 = 98.9% (93.9%–99.8%) | 15/75 = 20.0% (12.5%–30.4%) | 137/164 = 83.5% (77.1%–88.4%) | 0 of 164 | 4.6 / 17.4 |
+| on | 88/89 = 98.9% (93.9%–99.8%) | 15/75 = 20.0% (12.5%–30.4%) | 138/164 = 84.1% (77.8%–88.9%) | 0 of 164 | 4.6 / 19.8 |
+
+**Paired, on against off:** statements with a changed status: 1; correct statements 0 flags removed / 0 added (p = 1.0, n = 75); problem statements 0 removed / 0 added (p = 1.0, n = 89). Exact McNemar, two-sided.
+
+**Multi-fact statements** (picked by the heuristic: 6 of 164) against the others
+
+| Group | Decomposition | n | Recall | False-flag rate | Exact (app-mapped) | Median / max check (s) |
+|---|---|---|---|---|---|---|
+| Multi-fact | off | 6 | 2/2 = 100.0% (34.2%–100.0%) | 0/4 = 0.0% (0.0%–49.0%) | 6/6 = 100.0% (61.0%–100.0%) | 7.9 / 17.1 |
+| Multi-fact | on | 6 | 2/2 = 100.0% (34.2%–100.0%) | 0/4 = 0.0% (0.0%–49.0%) | 6/6 = 100.0% (61.0%–100.0%) | 8.9 / 19.8 |
+| Other | off | 158 | 86/87 = 98.9% (93.8%–99.8%) | 15/71 = 21.1% (13.2%–32.0%) | 131/158 = 82.9% (76.3%–88.0%) | 4.5 / 17.4 |
+| Other | on | 158 | 86/87 = 98.9% (93.8%–99.8%) | 15/71 = 21.1% (13.2%–32.0%) | 132/158 = 83.5% (77.0%–88.5%) | 4.6 / 17.4 |
+
+**What decomposition did (on):** 6 sentences picked; 1 decomposed into 2 claims (10 claims proposed in all); fallbacks to the whole sentence: grounding 1, kept_whole 1, semantic_claim 3; semantic validation failures: 3. Claim statuses: supported 2.
+
+**Extra time:** proposing and validating took a median of 1.0 s (max 1.5 s) per picked sentence; on the multi-fact statements the whole check took +1.1 s median (+0.6 to +2.7 s) against decomposition off, paired over 6 statements.
+
+Acceptance rule (fixed before the runs): recall at least 95%, a false-flag rate of at most 18.7% and exact matches of at least 84.8%, the Step 7 figures. **Decomposition did not qualify and stays off** (`GROUNDWORK_DECOMPOSE=false`): with it on, false flags were 15/75 (20.0%) and exact matches 138/164 (84.1%). No Gate A round was run. The control run with it off scored the same 15/75 and 137/164, so neither met the Step 7 figures. Its intervals overlap Step 7's and the decomposition run's, so no difference is shown.
+
+Why the control differs from Step 7: two statements changed status with decomposition off, and neither was picked for decomposition. Checked again in one Ollama session, the code of Step 7 (commit `e7c6815`) and the new code gave the same status for both, and one of them differed from the control run. So the difference is variation in Qwen's answers between runs, not the new code. Step 5's stability test saw none within a session (0 of 40 statements), so this run-to-run variation wasn't visible in Step 5's stability check. The single status that differs between the two Step 8 runs is a statement that wasn't picked, so it is the same variation.
+
+What decomposition could show here is limited: the development statements are mostly single facts, and the heuristic picked 6 of 164. Of those, 1 was decomposed, and its status didn't change. On 3, MiniCheck found a claim copied from the sentence not entailed by it (probabilities 0.07–0.39), the short-evidence weakness noted in Step 7. The 0.5 threshold was not changed. One prompt adjustment was made on these development statements before the runs: the claims are listed before the "separable" decision, with an example of two facts. Before it, Qwen kept 5 of 6 sentences whole.
+
+Resources: both runs ran the same code (digest `a91b32c3d02d…`), the verifier in `verifier_clears` mode, with MiniCheck loaded in 6.8 s and 7.0 s, no verifier no-opinion results and no failed checks. Each run took 15.7 minutes; peak RAM of the evaluation process was 3.6 GB in both. Qwen used 4.3 GB of graphics memory. Free system RAM fell to 0.5 GB at the lowest (median 1.2 GB), with Chrome still open.

@@ -60,6 +60,33 @@ CheckStatus = Literal[
 ]
 
 
+class ClaimCheck(BaseModel):
+    """The check of one fact of a decomposed sentence (D-037), with its own evidence."""
+
+    text: str
+    status: CheckStatus
+    reasons: list[str] = Field(default_factory=list)
+    supporting: list[Quote] = Field(default_factory=list)
+    conflicting: list[Quote] = Field(default_factory=list)
+
+
+class Decomposition(BaseModel):
+    """How a sentence that seemed to state several facts was checked (D-037).
+
+    `decomposed`: fact by fact, in `claims`. `fallback`: as a whole, because the proposal was
+    discarded; `reason` says why ("kind: detail"). `scores` are the independent verifier's
+    support probabilities: each claim from the sentence, then the sentence from all claims.
+    `seconds` is the time to propose and validate, without checking the claims."""
+
+    outcome: Literal["decomposed", "fallback"]
+    reason: str = ""
+    proposed: int = 0
+    referent: str = ""
+    claims: list[ClaimCheck] = Field(default_factory=list)
+    scores: list[float] = Field(default_factory=list)
+    seconds: float = 0
+
+
 class SentenceCheck(BaseModel):
     """What verification found, independently of what the agent claimed."""
 
@@ -72,6 +99,8 @@ class SentenceCheck(BaseModel):
     seconds: float = 0
     # False if the model gave no usable answer. Such a sentence is never shown as supported.
     checked: bool = True
+    # Only when decomposition is on and the sentence seemed to state several facts (D-037).
+    decomposition: Decomposition | None = None
 
     @property
     def flagged(self) -> bool:

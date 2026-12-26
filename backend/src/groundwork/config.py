@@ -86,6 +86,15 @@ class VerifierSettings(BaseModel):
     timeout_s: float = Field(default=60, gt=0)
 
 
+def decompose_from_env() -> bool:
+    """`GROUNDWORK_DECOMPOSE`: check sentences that state several facts fact by fact (D-037).
+    Off by default."""
+    value = os.environ.get("GROUNDWORK_DECOMPOSE", "false").strip().lower()
+    if value not in ("true", "false", "1", "0", "yes", "no", "on", "off"):
+        raise ValueError("GROUNDWORK_DECOMPOSE must be true or false")
+    return value in ("true", "1", "yes", "on")
+
+
 class WordLimits(BaseModel):
     """How long a run's draft should be. A bound that is left out doesn't apply."""
 

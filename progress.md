@@ -112,7 +112,25 @@ Built: M1 to M12. PDF and DOCX evidence opens as text with its page or paragraph
 
    Paired with Qwen alone, `verifier_clears` removed 3 false flags and added none (exact McNemar p = 0.25); the intervals overlap, so the improvement is not shown to be real. **Gate A, one round with `verifier_clears` (the new default): failed four criteria** ([record](evals/reports/gate-a-step7-verifier-clears-20261226-170834.json), on the owner's computer): 20 of 24 correct (T3, T6 and T8 lost runs; T8 twice without a tool call before any check, as in Step 6; T3 once at the 12-step limit), valid actions 94.1% of 170, structured output 21 of 24, stops by itself 21 of 24; adapts, fabrication, limits, the 3-step cap and speed (median step 1.7 s) passed. The Step 6 round (Qwen alone, same code otherwise) had 21 of 24 and missed three criteria; with one round each, the difference of one run isn't shown to come from the verifier. Gate A isn't passed with either. Resources: about 3.4–3.6 GB of RAM for the evaluation process with the verifier (0.4 GB without), no extra graphics memory (Qwen 4.3 GB), 8–10 s to load in the runs; free RAM fell to 0.3 GB at its lowest without significant swapping, after Chrome, Word and Spotify were closed. Limitations: development labels nobody has checked, one seed, small subgroups, and a verifier that alone flags 44% of correct statements and never sees images.
 
-Later improvements, each to be justified by measured failures: hybrid retrieval and reranking, a table of facts, an injection filter, claim decomposition, rule pruning and calibration (contextual chunks and a separate verifier model were tested in Steps 6 and 7).
+8. Claim decomposition. **Step 8 done 2026-12-26 ([D-037](docs/DECISIONS.md#d-037-claim-decomposition-kept-off)): didn't qualify, `GROUNDWORK_DECOMPOSE` stays `false`; no Gate A round.**
+   - **How it works:** a code heuristic picks sentences with at least two clauses that make their own statement. Qwen proposes the facts (temperature 0, JSON). Code grounding checks words, numbers, months, names, negation, modality, qualifiers, conditions, attribution and pronoun referents. MiniCheck checks entailment both ways (each claim from the sentence, the sentence from all claims, strictly above 0.5).
+   - **Checking:** each claim gets the full `verifier_clears` check, and the sentence gets the worst claim status. The code checks run again on the original sentence. Per-claim results are stored in the check. Any failure falls back to the whole sentence, with the reason recorded.
+   - **Results:** 164 statements per run, 0 failures, both runs the same code and settings ([results](evals/dev/BASELINE.md#step-8-claim-decomposition-d-037)):
+
+   | Decomposition | Recall | False flags | Exact (app-mapped) | Median / max check |
+   |---|---|---|---|---|
+   | Off | 88/89 (93.9–99.8%) | 15/75, 20.0% (12.5–30.4%) | 137/164 | 4.6 / 17.4 s |
+   | On | 88/89 (93.9–99.8%) | 15/75, 20.0% (12.5–30.4%) | 138/164 | 4.6 / 19.8 s |
+
+   - **Against the rule:** it needed false flags of at most 18.7% and exact matches of at least 84.8% (Step 7), and missed both. The control run missed them too. Its two status changes from Step 7 are variation in Qwen's answers between runs: re-checked in one session, the Step 7 code gave the same results as the new code.
+   - **What decomposition did:**
+     - The heuristic picked 6 statements, and 1 was decomposed, into 2 claims, both supported.
+     - Fallbacks: MiniCheck rejected a copied claim 3 times, grounding failed once, and Qwen kept a sentence whole once.
+     - No flag changed. The one status that differs between the runs is a statement that wasn't picked.
+     - Proposing and validating took about 1 s per picked sentence (+1.1 s median per picked statement).
+   - **Limitations:** few multi-fact sentences in the development set, labels nobody has checked, and one seed. A single prompt adjustment was made on development statements before the runs.
+
+Later improvements, each to be justified by measured failures: hybrid retrieval and reranking, a table of facts, an injection filter, rule pruning and calibration (contextual chunks, a separate verifier model and claim decomposition were tested in Steps 6 to 8).
 
 ### Handover, 2026-12-16
 
@@ -186,3 +204,4 @@ Two technical questions are unresolved: the speech model's size and the input li
 | 2026-12-20 | Step 5: development evaluation runner (`evals/dev/`) and baseline with the real checker: 164 statements, recall 88/89, false flags 17/75, 0 failures; stability 0/80 changes. 896 tests pass with 3 expected failures. Lock verified intact. Ruff's formatter was run once by mistake over `evals/reports/` and reformatted 4 untracked report scripts (layout only). No product code changed |
 | 2026-12-26 | Step 6: contextual chunks (D-035) behind three flags, with a pre-change control and a four-way ablation on the development set; none qualified, flags stay off. Gate A, one round, flags off: 21 of 24, three criteria missed (T8 twice without a tool call). 941 backend and evaluation tests pass with 3 expected failures. Lock verified intact; Phase 5 not run |
 | 2026-12-26 | Step 7: independent verifier (D-036). Researched five candidates, tested MiniCheck-Flan-T5-Large alone and beside Qwen, then built it behind four modes with an integrity check for a Transformers loading fault, a self-check and a 4-thread cap; added PyTorch (CPU), Transformers, Safetensors and SentencePiece to the project. Four-mode evaluation: only `verifier_clears` qualified (false flags 14/75 against 17/75, recall 88/89; not shown to be real) and is the default. Gate A, one round: 20 of 24, four criteria missed. 998 backend and evaluation tests pass with 3 expected failures. Lock verified intact; Phase 5 not run |
+| 2026-12-26 | Step 8: claim decomposition (D-037) behind `GROUNDWORK_DECOMPOSE`, off by default: code heuristic, Qwen proposal, code grounding, MiniCheck entailment both ways, per-claim checks with the worst status, code checks again on the whole sentence, whole-sentence fallback. Development evaluation off against on: no qualification (false flags 15/75 both, exact 137 and 138 of 164), stays off; no Gate A. The control's change from Step 7 traced to Qwen's run-to-run variation. 1,058 backend and evaluation tests pass with 3 expected failures. Lock verified intact; Phase 5 not run |

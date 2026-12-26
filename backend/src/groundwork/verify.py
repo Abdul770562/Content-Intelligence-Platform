@@ -16,8 +16,12 @@ from typing import Literal, NamedTuple, Protocol
 
 from pydantic import BaseModel, Field
 
+from groundwork import decompose as dc
+from groundwork import verifier as independent
 from groundwork.agent.records import (
     CheckStatus,
+    ClaimCheck,
+    Decomposition,
     Quote,
     RunRecord,
     Sentence,
@@ -25,7 +29,7 @@ from groundwork.agent.records import (
     check_length,
     outcome,
 )
-from groundwork.config import VerifierMode, verifier_settings_from_env
+from groundwork.config import VerifierMode, decompose_from_env, verifier_settings_from_env
 from groundwork.context import (
     FOLLOW_UP_CONTEXT_CHARS,
     JSON_PREFACE,
@@ -157,6 +161,9 @@ class ModelJudge:
     def __init__(self, model: JsonModel):
         self._model = model
         self.follow_up = ModelFollowUp(model)
+        settings = getattr(model, "settings", None)
+        name = getattr(settings, "name", type(model).__name__)
+        self.model_id = f"{name}|ctx={getattr(settings, 'num_ctx', '')}"  # keys decompositions
 
     def __call__(self, sentence: str, passages: list[EvidenceUnit], timeout_s: float) -> Judgement:
         listed = [
@@ -193,6 +200,15 @@ class ModelJudge:
             shown = f"{TEXT_PREFACE}\n\n{shown}"
         messages = _question(SECOND_LOOK_PROMPT, shown, sentence)
         return self._model.ask_json(messages, Difference, timeout_s)
+
+    def decompose(self, sentence: str, previous: str, timeout_s: float) -> dc.Split:
+        """Propose the separate facts of a sentence (D-037). Temperature 0, a fixed format."""
+        content = (
+            f"Sentence before:\n{json.dumps(previous, ensure_ascii=False)}\n\n"
+            f"Sentence:\n{json.dumps(sentence, ensure_ascii=False)}"
+        )
+        messages = [{"role": "system", "content": dc.PROMPT}, {"role": "user", "content": content}]
+        return self._model.ask_json(messages, dc.Split, timeout_s)
 
     def look(self, sentence: str, picture: bytes, timeout_s: float) -> Look:
         """Compare a sentence with an image, without any passage or note."""
@@ -379,13 +395,17 @@ class Verifier:
         judge: Judge,
         clock: Callable[[], float] = time.monotonic,
         second: "IndependentVerifier | None" = None,
+        decompose: bool | None = None,
     ):
         self._store = store
         context = getattr(store, "context", None)
         self._judge = _Contextual(judge, store) if context and context.active else judge
         mode = second.settings.mode if second is not None else verifier_settings_from_env().mode
+        self._decompose = decompose_from_env() if decompose is None else decompose  # D-037
+        # Loaded on first use only; decomposition also needs it, to validate a proposal.
+        self._second = (second or shared_verifier()) if mode != "qwen" or self._decompose else None
         if mode != "qwen":  # D-036
-            self._judge = _SecondOpinion(self._judge, second or shared_verifier(), mode)
+            self._judge = _SecondOpinion(self._judge, self._second, mode)
         judge = self._judge
         self._clock = clock
         self._known: dict[tuple, SentenceCheck] = {}
@@ -412,10 +432,178 @@ class Verifier:
         if is_hashtag_line(sentence.text):
             return self._check_hashtags(sentence.text)
         started = self._clock()
-        check = self._check_alone(sentence, retrieved, timeout_s, against)
+        if self._decompose and dc.eligible(sentence.text):
+            check = self._check_parts(sentence, retrieved, started + timeout_s, against, before)
+        else:
+            check = self._check_alone(sentence, retrieved, timeout_s, against)
         if check is None or check.status != "supported" or not self._follow_up:
             return check
         return self._check_context(sentence.text, before, check, started + timeout_s)
+
+    def _check_parts(
+        self,
+        sentence: Sentence,
+        retrieved: Collection[str],
+        deadline: float,
+        against: Collection[str],
+        before: Sequence[str],
+    ) -> SentenceCheck | None:
+        """Check a sentence that seems to state several facts fact by fact (D-037).
+
+        Each validated claim goes through the whole check of `_check_alone`. The sentence gets the
+        worst status of its claims, and the code checks of `decide` run again on the original
+        sentence with the claims' evidence, so they keep the last word. Whenever the proposal is
+        discarded, or a claim can't be checked, the sentence is checked whole, as before.
+        """
+        started = self._clock()
+        previous = before[-1] if before else ""
+        found = self._decomposition(sentence.text, previous, deadline)
+        note = Decomposition(
+            outcome="fallback",
+            reason=found.reason,
+            proposed=found.proposed,
+            referent=found.referent,
+            scores=list(found.scores),
+            seconds=round(self._clock() - started, 3),
+        )
+        if found.claims:
+            parts: list[SentenceCheck] = []
+            for claim in found.claims:
+                part = sentence.model_copy(update={"text": claim})
+                checked = self._check_alone(part, retrieved, deadline - self._clock(), against)
+                if checked is None:
+                    note.reason = "claim_unchecked: a claim got no usable answer in time"
+                    break
+                parts.append(checked)
+            units = self._store.units
+            if len(parts) == len(found.claims):
+                if any(
+                    units[q.evidence_id].kind == "ai_description"
+                    for p in parts
+                    for q in p.supporting
+                ):
+                    # The image comparison works on whole sentences, so the sentence is
+                    # checked whole.
+                    note.reason = "image_evidence: a claim rests on an image description"
+                else:
+                    return self._combine(sentence, retrieved, found, parts, note, started)
+        whole = self._check_alone(sentence, retrieved, deadline - self._clock(), against)
+        return None if whole is None else whole.model_copy(update={"decomposition": note})
+
+    def _decomposition(self, text: str, previous: str, deadline: float) -> dc.Outcome:
+        """A validated proposal, from the cache if the same question was answered before."""
+        propose = getattr(self._judge, "decompose", None)
+        if propose is None or self._second is None:
+            return dc.Outcome(reason="unavailable: nothing can propose or validate claims")
+        verifier_id = f"{independent.MODEL_ID}|{independent.THRESHOLD}"
+        key = dc.cache_key(text, previous, getattr(self._judge, "model_id", ""), verifier_id)
+        if (known := dc.remembered(key)) is not None:
+            return known
+        return dc.remember(key, self._propose(text, previous, propose, deadline))
+
+    def _propose(self, text: str, previous: str, propose, deadline: float) -> dc.Outcome:
+        split = self._ask(partial(propose, text, previous), deadline)
+        if split is None:
+            return dc.Outcome(reason="model_failed: no valid answer (format, error or time)")
+        claims = [" ".join(c.split()) for c in split.claims if c.strip()]
+        referent = " ".join(split.referent.split())
+        seen = {"proposed": len(claims), "referent": referent}
+        if split.ambiguous:
+            return dc.Outcome(reason="ambiguous_pronoun: the model found it unclear", **seen)
+        if not split.separable or len(claims) < dc.MIN_CLAIMS:
+            return dc.Outcome(reason="kept_whole: the model found one fact", **seen)
+        if problem := dc.referent_problem(previous, referent, text):
+            return dc.Outcome(reason=f"ambiguous_pronoun: {problem}", **seen)
+        if problem := dc.grounding_problem(text, claims, referent):
+            return dc.Outcome(reason=f"grounding: {problem}", **seen)
+        # The sentence must entail each claim, and the claims together the sentence.
+        evidence = f"{previous} {text}" if referent else text
+        scores: list[float] = []
+        questions = [(c, "sentence", evidence, "semantic_claim") for c in claims]
+        questions.append((text, "claims", " ".join(claims), "semantic_whole"))
+        for claim, name, shown, kind in questions:
+            opinion = self._second.score(claim, [(name, shown)], deadline - self._clock())
+            if opinion.probability is None:
+                return dc.Outcome(
+                    reason=f"no_opinion: {opinion.reason}", scores=tuple(scores), **seen
+                )
+            scores.append(round(opinion.probability, 4))
+            if not opinion.supported:
+                what = (
+                    f'"{claim}" from the sentence'
+                    if kind == "semantic_claim"
+                    else ("the sentence from the claims")
+                )
+                return dc.Outcome(
+                    reason=f"{kind}: no entailment of {what} ({opinion.probability:.2f})",
+                    scores=tuple(scores),
+                    **seen,
+                )
+        return dc.Outcome(claims=tuple(claims), scores=tuple(scores), **seen)
+
+    def _combine(
+        self,
+        sentence: Sentence,
+        retrieved: Collection[str],
+        found: dc.Outcome,
+        parts: list[SentenceCheck],
+        note: Decomposition,
+        started: float,
+    ) -> SentenceCheck:
+        """The worst status of the claims, then the code checks on the whole sentence."""
+        supporting = list(
+            {(q.evidence_id, q.quote): q for p in parts for q in p.supporting}.values()
+        )
+        conflicting = list(
+            {(q.evidence_id, q.quote): q for p in parts for q in p.conflicting}.values()
+        )
+        worst = min((p.status for p in parts), key=SEVERITY.index)
+        ids = dict.fromkeys(q.evidence_id for q in [*supporting, *conflicting])
+        passages = [self._store.units[i] for i in ids]
+        fine = worst in ("supported", "not_checked")
+        judgement = Judgement(
+            reason="Checked fact by fact.",
+            claim_type="opinion" if worst == "not_checked" else "fact",
+            supports=[Finding(id=q.evidence_id, quote=q.quote) for q in supporting][:8],
+            contradicts=[Finding(id=q.evidence_id, quote=q.quote) for q in conflicting][:8],
+            verdict="fully_stated"
+            if fine
+            else "contradicted"
+            if worst == "contradicted"
+            else "not_mentioned",
+        )
+        valid = [i for i in sentence.evidence_ids if i in self._store.units and i in retrieved]
+        whole = decide(sentence, valid, passages, judgement, self._store)
+        status = min(worst, whole.status, key=SEVERITY.index)
+        claims = [
+            ClaimCheck(
+                text=c,
+                status=p.status,
+                reasons=p.reasons,
+                supporting=p.supporting,
+                conflicting=p.conflicting,
+            )
+            for c, p in zip(found.claims, parts, strict=True)
+        ]
+        reasons = [
+            f'"{c.text}": {" ".join(c.reasons) or c.status}'
+            for c in claims
+            if c.status not in ("supported", "not_checked")
+        ]
+        if whole.status not in ("supported", "not_checked"):
+            reasons += [r for r in whole.reasons if r not in reasons]
+        return whole.model_copy(
+            update={
+                "status": status,
+                "reasons": reasons if status not in ("supported", "not_checked") else [],
+                "conflicting": whole.conflicting
+                + [q for q in conflicting if q not in whole.conflicting],
+                "seconds": round(self._clock() - started, 3),
+                "decomposition": note.model_copy(
+                    update={"outcome": "decomposed", "reason": "", "claims": claims}
+                ),
+            }
+        )
 
     def _check_hashtags(self, text: str) -> SentenceCheck:
         """A hashtag makes no statement if its words are in the sources. Others, such as
@@ -761,6 +949,11 @@ def _keep_earlier(
         }
     )
 
+
+# From the worst status to the mildest: a decomposed sentence gets its worst claim's status.
+SEVERITY: list[CheckStatus] = [
+    "contradicted", "conflicting", "unsupported", "needs_confirmation", "supported", "not_checked"
+]  # fmt: skip
 
 NOT_CHECKED = SentenceCheck(
     status="unsupported", reasons=["This couldn't be checked."], checked=False
