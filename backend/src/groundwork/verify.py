@@ -25,6 +25,7 @@ from groundwork.agent.records import (
     check_length,
     outcome,
 )
+from groundwork.config import VerifierMode, verifier_settings_from_env
 from groundwork.context import (
     FOLLOW_UP_CONTEXT_CHARS,
     JSON_PREFACE,
@@ -91,6 +92,8 @@ from groundwork.textcheck import (
     words_only_in,
     wrong_speaker,
 )
+from groundwork.verifier import IndependentVerifier, ranked
+from groundwork.verifier import shared as shared_verifier
 
 _PROMPTS = files("groundwork").joinpath("prompts")
 PROMPT = _PROMPTS.joinpath("judge.md").read_text(encoding="utf-8")
@@ -236,6 +239,90 @@ class _Contextual:
         )
 
 
+class _SecondOpinion:
+    """The independent verifier (D-036) beside or in place of the judge, by mode:
+
+    - verifier_only: its score replaces the judge's support judgement; no opinion is a failed
+      check, never support;
+    - either_flags: the judge's "fully stated" becomes "not mentioned" when the verifier's support
+      probability is at most 0.5;
+    - verifier_clears: the judge's "not mentioned" or "goes beyond", without a contradiction,
+      becomes "fully stated" when the verifier's probability is at least 0.9.
+
+    Only the judge's answer changes. Every code check in `decide` runs on it afterwards and can
+    still flag the sentence; contradictions are never cleared. AI image descriptions aren't shown
+    to the verifier, and instructions inside a passage are left out of its text.
+    """
+
+    def __init__(self, judge: "Judge", verifier: "IndependentVerifier", mode: VerifierMode):
+        self._judge, self._verifier, self._mode = judge, verifier, mode
+        self.follow_up = getattr(judge, "follow_up", None)
+
+    def __getattr__(self, name: str):
+        return getattr(self._judge, name)  # compare and look stay the judge's
+
+    def _opinion(self, sentence: str, passages: list[EvidenceUnit], timeout_s: float):
+        shown = [
+            (p.id, without_instructions(p.text)) for p in passages if p.kind != "ai_description"
+        ]
+        return self._verifier.score(sentence, shown, timeout_s)
+
+    def __call__(self, sentence: str, passages: list[EvidenceUnit], timeout_s: float) -> Judgement:
+        texts = {p.id: p.text for p in passages}
+        if self._mode == "verifier_only":
+            opinion = self._opinion(sentence, passages, timeout_s)
+            if opinion.probability is None:
+                failure = ModelTimeout if "timeout" in opinion.reason else ModelError
+                raise failure(opinion.reason)
+            if opinion.supported:
+                found = ranked(sentence, list(opinion.best), texts)
+                return Judgement(
+                    reason=f"Independent verifier: support probability {opinion.probability:.2f}.",
+                    claim_type="fact",
+                    contradicts=[],
+                    supports=[Finding(id=i, quote=texts[i]) for i in found],
+                    verdict="fully_stated",
+                )
+            return Judgement(
+                reason=f"Independent verifier: support probability {opinion.probability:.2f}, "
+                "at most 0.5.",
+                claim_type="fact",
+                contradicts=[],
+                supports=[],
+                verdict="not_mentioned",
+            )
+        started = time.monotonic()
+        judgement = self._judge(sentence, passages, timeout_s)
+        left = timeout_s - (time.monotonic() - started)
+        if self._mode == "either_flags" and judgement.complete:
+            opinion = self._opinion(sentence, passages, left)
+            if opinion.probability is not None and not opinion.supported:
+                note = f"Independent verifier: support probability {opinion.probability:.2f}. "
+                return judgement.model_copy(
+                    update={"verdict": "not_mentioned", "reason": (note + judgement.reason)[:600]}
+                )
+        elif (
+            self._mode == "verifier_clears"
+            and judgement.verdict in ("not_mentioned", "goes_beyond")
+            and not judgement.contradicts
+        ):
+            opinion = self._opinion(sentence, passages, left)
+            if opinion.clears:
+                supports = judgement.supports or [
+                    Finding(id=i, quote=texts[i])
+                    for i in ranked(sentence, list(opinion.best), texts)
+                ]
+                note = f"Independent verifier: support probability {opinion.probability:.2f}. "
+                return judgement.model_copy(
+                    update={
+                        "verdict": "fully_stated",
+                        "supports": supports,
+                        "reason": (note + judgement.reason)[:600],
+                    }
+                )
+        return judgement
+
+
 class _ContextualFollowUp:
     def __init__(self, follow_up: ModelFollowUp, store: EvidenceStore):
         self._follow_up, self._store = follow_up, store
@@ -291,10 +378,14 @@ class Verifier:
         store: EvidenceStore,
         judge: Judge,
         clock: Callable[[], float] = time.monotonic,
+        second: "IndependentVerifier | None" = None,
     ):
         self._store = store
         context = getattr(store, "context", None)
         self._judge = _Contextual(judge, store) if context and context.active else judge
+        mode = second.settings.mode if second is not None else verifier_settings_from_env().mode
+        if mode != "qwen":  # D-036
+            self._judge = _SecondOpinion(self._judge, second or shared_verifier(), mode)
         judge = self._judge
         self._clock = clock
         self._known: dict[tuple, SentenceCheck] = {}

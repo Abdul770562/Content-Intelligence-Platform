@@ -23,6 +23,15 @@ run writes its summary to its work folder without touching `BASELINE.md`.
 
     uv run --project backend python evals/dev/run.py --context A --work evals/dev/work/step6/A
     uv run --project backend python evals/dev/run.py --step6-report   # BASELINE.md, Step 6 part
+
+Step 7 (D-036): `--verifier MODE` checks with one of the independent-verifier modes (`qwen`,
+`verifier_only`, `either_flags`, `verifier_clears`); the mode, the verifier's model and its
+thresholds are part of every cache key, and the summary also records the verifier's load time,
+no-opinion counts and the process's memory and CPU use.
+
+    uv run --project backend python evals/dev/run.py --verifier either_flags \
+        --work evals/dev/work/step7/either_flags
+    uv run --project backend python evals/dev/run.py --step7-report   # BASELINE.md, Step 7 part
 """
 
 import argparse
@@ -30,6 +39,7 @@ import csv
 import hashlib
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 import time
@@ -65,6 +75,8 @@ CONFIGURATIONS = {
     "A+B+C": {"headers": True, "section_notes": True, "neighbour_windows": True},
 }
 STEP6 = WORK / "step6"
+VERIFIER_MODES = ("qwen", "verifier_only", "either_flags", "verifier_clears")
+STEP7 = WORK / "step7"
 STEP6_FOLDERS = {"Baseline (pre-change control)": "control", "A": "A", "A+C": "A+C",
                  "A+B+C": "A+B+C"}  # fmt: skip
 
@@ -205,6 +217,8 @@ def cache_key(statement: Statement, packet: str, config: dict, mode: str, repeat
     }
     if config.get("context") is not None:  # Step 6: the contextual-chunk flags
         body["context"] = config["context"]
+    if config.get("verifier") is not None:  # Step 7: the independent verifier
+        body["verifier"] = config["verifier"]
     return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
 
 
@@ -372,7 +386,9 @@ def _get(base_url: str, path: str) -> dict:
     return httpx.get(f"{base_url}{path}", timeout=10, trust_env=False).raise_for_status().json()
 
 
-def configuration(context: str | None = None) -> tuple[dict, object, object]:
+def configuration(
+    context: str | None = None, verifier: str | None = None
+) -> tuple[dict, object, object]:
     from groundwork.config import SpeechSettings, model_settings_from_env
 
     settings, speech = model_settings_from_env(), SpeechSettings()
@@ -404,6 +420,18 @@ def configuration(context: str | None = None) -> tuple[dict, object, object]:
 
         config["context"] = ContextSettings(**CONFIGURATIONS[context]).model_dump(mode="json")
         config["context_name"] = context
+    # The verifier mode in effect, also when it is the default (D-036), keys every result.
+    from groundwork import verifier as v
+    from groundwork.config import VerifierSettings, verifier_settings_from_env
+
+    chosen = VerifierSettings(mode=verifier) if verifier else verifier_settings_from_env()
+    config["verifier"] = {
+        "settings": chosen.model_dump(mode="json"),
+        "model": v.MODEL_ID,
+        "threshold": v.THRESHOLD,
+        "clear_threshold": v.CLEAR_THRESHOLD,
+        "scoring": v.SCORING,
+    }
     return config, settings, speech
 
 
@@ -428,6 +456,7 @@ def meta_for(config: dict, statements: list[Statement]) -> dict:
         "excluded": sum(excluded.values()),
         "excluded_by_source": dict(sorted(excluded.items())),
         "context": config.get("context"),
+        "verifier": config.get("verifier"),
     }
 
 
@@ -526,6 +555,164 @@ def write_step6(folders: dict[str, Path] | None = None) -> None:
     guard(BASELINE).write_text(head + "\n\n" + step6_section(rows), encoding="utf-8", newline="\n")
 
 
+def resources(wall: float, cpu: float) -> dict:
+    """Peak memory of this process (Windows) and its average CPU use."""
+    out: dict = {"cpu_seconds": round(cpu, 1), "average_cores": round(cpu / wall, 2) if wall else 0}
+    if sys.platform == "win32":
+        import ctypes
+        from ctypes import wintypes
+
+        class Counters(ctypes.Structure):
+            _fields_ = [
+                ("cb", wintypes.DWORD),
+                ("PageFaultCount", wintypes.DWORD),
+                *(
+                    (n, ctypes.c_size_t)
+                    for n in (
+                        "PeakWorkingSetSize",
+                        "WorkingSetSize",
+                        "QuotaPeakPagedPoolUsage",
+                        "QuotaPagedPoolUsage",
+                        "QuotaPeakNonPagedPoolUsage",
+                        "QuotaNonPagedPoolUsage",
+                        "PagefileUsage",
+                        "PeakPagefileUsage",
+                    )
+                ),
+            ]
+
+        c = Counters(cb=ctypes.sizeof(Counters))
+        k32 = ctypes.windll.kernel32
+        k32.GetCurrentProcess.restype = wintypes.HANDLE
+        k32.K32GetProcessMemoryInfo.argtypes = [
+            wintypes.HANDLE, ctypes.POINTER(Counters), wintypes.DWORD
+        ]  # fmt: skip
+        if k32.K32GetProcessMemoryInfo(k32.GetCurrentProcess(), ctypes.byref(c), c.cb):
+            out["peak_working_set_mb"] = round(c.PeakWorkingSetSize / 2**20)
+            out["peak_private_mb"] = round(c.PeakPagefileUsage / 2**20)
+    return out
+
+
+def flagged_or_none(status: str) -> bool | None:
+    return None if status == "failed" else metrics.flagged(status)
+
+
+def mcnemar(b: int, c: int) -> float:
+    """Exact two-sided McNemar p-value for b and c discordant pairs."""
+    from math import comb
+
+    n = b + c
+    if n == 0:
+        return 1.0
+    tail = sum(comb(n, k) for k in range(min(b, c) + 1)) / 2**n
+    return min(1.0, 2 * tail)
+
+
+def paired(statements: list[Statement], base: list[dict], other: list[dict]) -> dict:
+    """Statement by statement against the base mode: flags gained and lost, by label class."""
+    label = {s.anon_id: s.label for s in statements}
+    a = {r["anon_id"]: r["status"] for r in base}
+    b = {r["anon_id"]: r["status"] for r in other}
+    out = {"changed_status": sum(a[i] != b.get(i) for i in a)}
+    for name, wanted in (("supported", {"supported"}), ("problem", metrics.PROBLEMATIC)):
+        ids = [i for i in a if label[i] in wanted and "failed" not in (a[i], b.get(i, "failed"))]
+        lost = sum(flagged_or_none(a[i]) and not flagged_or_none(b[i]) for i in ids)
+        gained = sum(not flagged_or_none(a[i]) and flagged_or_none(b[i]) for i in ids)
+        out[name] = {"n": len(ids), "flag_removed": lost, "flag_added": gained,
+                     "mcnemar_p": round(mcnemar(lost, gained), 3)}  # fmt: skip
+    return out
+
+
+def step7_section(rows: dict[str, dict], pairs: dict[str, dict]) -> str:
+    """The Step 7 comparison part of BASELINE.md."""
+    out = [
+        "## Step 7: independent verifier comparison (D-036)",
+        "",
+        "Same 164 statements, labels, definitions, model settings and source packets in every "
+        "mode; Qwen3.5 4B as the checker, with MiniCheck-Flan-T5-Large (CPU, 4 threads) as the "
+        "independent verifier. Rates are hits/n with 95% Wilson intervals; a failed check is "
+        "counted apart, never as a result.",
+        "",
+        "| Mode | Recall | False-flag rate | Exact (app-mapped) | Failed "
+        "| Median / max check (s) |",
+        "|---|---|---|---|---|---|",
+    ]
+    for name, s in rows.items():
+        o, t = s["metrics"]["overall"], s["metrics"]["seconds"]
+        out.append(
+            f"| {name} | {_cell(o['recall'])} | {_cell(o['false_flag_rate'])} | "
+            f"{_cell(o['exact_app_mapped'])} | {o['failed']} of {o['statements']} | "
+            f"{t['median']:.1f} / {t['max']:.1f} |"
+        )
+    out += ["", "**Paired with Qwen alone** (flags removed or added on the same statements; exact "
+            "McNemar p, two-sided)", "", "| Mode | Status changed | Correct statements: flags "
+            "removed / added (p) | Problem statements: flags removed / added (p) |",
+            "|---|---|---|---|"]  # fmt: skip
+    for name, p in pairs.items():
+        s, q = p["supported"], p["problem"]
+        out.append(
+            f"| {name} | {p['changed_status']} | {s['flag_removed']} / {s['flag_added']} "
+            f"(p = {s['mcnemar_p']}) of {s['n']} | {q['flag_removed']} / {q['flag_added']} "
+            f"(p = {q['mcnemar_p']}) of {q['n']} |"
+        )
+    for title, field in (("By category", "by_category"), ("By input type", "by_input_type")):
+        names = sorted({k for s in rows.values() for k in s["metrics"][field]})
+        out += [
+            "",
+            f"**{title}** (recall; false-flag rate; exact, app-mapped)",
+            "",
+            "| Group | n | " + " | ".join(rows) + " |",
+            "|---|---|" + "---|" * len(rows),
+        ]
+        for group in names:
+            cells, n = [], 0
+            for s in rows.values():
+                g = s["metrics"][field].get(group)
+                if g is None:
+                    cells.append("–")
+                    continue
+                n = g["statements"]
+                parts = [g[k] for k in ("recall", "false_flag_rate", "exact_app_mapped")]
+                cells.append("; ".join(f"{m['hits']}/{m['n']}" if m["n"] else "–" for m in parts))
+            out.append(f"| {group} | {n} | " + " | ".join(cells) + " |")
+    out += [
+        "",
+        "| Mode | Verifier load (s) | Verifier calls / scored / cached | No opinion | "
+        "Peak RAM of the run (MB) | Average CPU cores |",
+        "|---|---|---|---|---|---|",
+    ]
+    for name, s in rows.items():
+        st, r = s.get("verifier_stats") or {}, s.get("resources") or {}
+        load = st.get("load_seconds")
+        no = st.get("no_opinion") or {}
+        kinds = f" ({', '.join(f'{k} {n}' for k, n in no.items())})" if no else ""
+        out.append(
+            f"| {name} | {'–' if load is None else f'{load:.1f}'} | "
+            f"{st.get('calls', 0)} / {st.get('scored', 0)} / {st.get('cached', 0)} | "
+            f"{sum(no.values())}{kinds} | "
+            f"{r.get('peak_working_set_mb', '–')} | {r.get('average_cores', '–')} |"
+        )
+    return "\n".join(out) + "\n"
+
+
+def write_step7(folders: dict[str, Path] | None = None) -> None:
+    """Replace the Step 7 part of BASELINE.md, keeping everything before it."""
+    folders = folders or {m: STEP7 / m for m in VERIFIER_MODES}
+    statements = load_statements()
+    rows, records = {}, {}
+    for name, folder in folders.items():
+        folder = guard(folder)
+        rows[name] = json.loads((folder / "main-summary.json").read_text("utf-8"))
+        records[name] = json.loads((folder / "main-records.json").read_text("utf-8"))
+    base = next(iter(records))
+    pairs = {n: paired(statements, records[base], r) for n, r in records.items() if n != base}
+    text = guard(BASELINE).read_text("utf-8")
+    head = text.split("\n## Step 7", 1)[0].rstrip("\n")
+    guard(BASELINE).write_text(
+        head + "\n\n" + step7_section(rows, pairs), encoding="utf-8", newline="\n"
+    )
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--repeats", type=int, default=1)
@@ -534,16 +721,31 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--work", type=Path, default=WORK)
     parser.add_argument("--context", choices=list(CONFIGURATIONS), help="Step 6 configuration")
     parser.add_argument("--step6-report", action="store_true", help="write the Step 6 part only")
+    parser.add_argument("--verifier", choices=VERIFIER_MODES, help="Step 7 verifier mode")
+    parser.add_argument("--step7-report", action="store_true", help="write the Step 7 part only")
     args = parser.parse_args(argv)
     if args.step6_report:
         write_step6()
         return
+    if args.step7_report:
+        write_step7()
+        return
+    if args.verifier is not None:  # read by the product's Verifier when it checks
+        os.environ["GROUNDWORK_VERIFIER_MODE"] = args.verifier
     work = guard(args.work)
     if args.repeats < 1:
         raise SystemExit("--repeats must be at least 1.")
     statements = load_statements()
     scored, _, excluded = eligible(statements)
-    config, settings, speech = configuration(args.context)
+    config, settings, speech = configuration(args.context, args.verifier)
+    verifier_stats = None
+    if config["verifier"]["settings"]["mode"] != "qwen":
+        from groundwork.verifier import shared
+
+        loaded = shared()
+        if not loaded.ensure_ready():
+            raise SystemExit(f"The independent verifier is not operational: {loaded.status}")
+        verifier_stats = loaded.stats
     if args.stability:
         chosen, mode, repeats = stability_sample(scored), "stability", STABILITY_REPEATS
     else:
@@ -562,9 +764,10 @@ def main(argv: list[str] | None = None) -> None:
         context = ContextSettings(**CONFIGURATIONS[args.context])
         db += "-" + hashlib.sha256(json.dumps(config["context"]).encode()).hexdigest()[:8]
     checker = ProductChecker(work / db, settings, speech, context)
-    started = time.perf_counter()
+    started, cpu_started = time.perf_counter(), sum(os.times()[:2])
     records, counts = evaluate(chosen, packets, checker, config, work, mode, repeats)
     wall = time.perf_counter() - started
+    used = resources(wall, sum(os.times()[:2]) - cpu_started)
     meta = meta_for(config, statements)
     (work / f"{mode}-records.json").write_text(json.dumps(records), encoding="utf-8")
     (work / f"{mode}-ingestion.json").write_text(json.dumps(checker.ingestion), encoding="utf-8")
@@ -605,6 +808,8 @@ def main(argv: list[str] | None = None) -> None:
             "per_repeat": per_repeat,
             "counts": dict(counts),
             "ingestion": ingestion_total(checker.ingestion),
+            "resources": used,
+            "verifier_stats": asdict(verifier_stats) if verifier_stats else None,
         }
         (work / "main-summary.json").write_text(json.dumps(summary), encoding="utf-8")
         o = per_repeat[0]["overall"]
@@ -618,7 +823,7 @@ def main(argv: list[str] | None = None) -> None:
                 }
             )
         )
-    if args.context is None:  # a Step 6 configuration never rewrites the Step 5 report
+    if args.context is None and args.verifier is None:  # Steps 6 and 7 keep the Step 5 report
         write_report(work)
 
 

@@ -2,7 +2,7 @@
 
 import os
 from pathlib import Path
-from typing import Self
+from typing import Literal, Self
 from urllib.parse import urlparse
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -71,6 +71,21 @@ class ContextSettings(BaseModel):
         return self.headers or self.section_notes or self.neighbour_windows
 
 
+VerifierMode = Literal["qwen", "verifier_only", "either_flags", "verifier_clears"]
+
+
+class VerifierSettings(BaseModel):
+    """The independent verifier (D-036). `qwen` is the checker as before and never loads the
+    model. `threads` caps PyTorch's CPU threads, so that the agent and Ollama stay
+    responsive."""
+
+    model_config = ConfigDict(frozen=True)
+
+    mode: VerifierMode = "verifier_clears"  # the only mode that qualified (D-036)
+    threads: int = Field(default=4, ge=1, le=32)
+    timeout_s: float = Field(default=60, gt=0)
+
+
 class WordLimits(BaseModel):
     """How long a run's draft should be. A bound that is left out doesn't apply."""
 
@@ -122,6 +137,15 @@ def context_settings_from_env() -> ContextSettings:
         if (key := f"GROUNDWORK_CONTEXT_{field.upper()}") in os.environ
     }
     return ContextSettings.model_validate(values)
+
+
+def verifier_settings_from_env() -> VerifierSettings:
+    values = {
+        field: os.environ[key]
+        for field in VerifierSettings.model_fields
+        if (key := f"GROUNDWORK_VERIFIER_{field.upper()}") in os.environ
+    }
+    return VerifierSettings.model_validate(values)
 
 
 def data_folder() -> Path:

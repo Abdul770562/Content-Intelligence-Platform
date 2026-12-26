@@ -278,6 +278,59 @@ def test_step6_report_keeps_the_step5_report_and_shows_no_statements(tmp_path, m
     assert "| A | " in text and "1.5 (1 of 2)" in text  # a source stored before isn't timed
 
 
+def test_every_verifier_mode_has_its_own_cache_key():
+    s, packet = st(1), "p" * 64
+    keys = {
+        run.cache_key(s, packet, CONFIG | {"verifier": {"settings": {"mode": m}}}, "main", 0)
+        for m in run.VERIFIER_MODES
+    }
+    assert len(keys) == 4 and run.cache_key(s, packet, CONFIG, "main", 0) not in keys
+    other = {"settings": {"mode": "either_flags"}, "clear_threshold": 0.8}
+    assert run.cache_key(s, packet, CONFIG | {"verifier": other}, "main", 0) not in keys
+
+
+def test_paired_comparison_counts_flags_removed_and_added():
+    statements = [st(1), st(2), st(3, label="unsupported"), st(4, label="contradicted")]
+    base = [
+        {"anon_id": s.anon_id, "status": x}
+        for s, x in zip(
+            statements, ["unsupported", "supported", "unsupported", "contradicted"], strict=True
+        )
+    ]
+    other = [{"anon_id": s.anon_id, "status": x} for s, x in zip(
+        statements, ["supported", "supported", "supported", "failed"], strict=True)]  # fmt: skip
+    result = run.paired(statements, base, other)
+    assert result["changed_status"] == 3
+    assert result["supported"] == {"n": 2, "flag_removed": 1, "flag_added": 0, "mcnemar_p": 1.0}
+    assert result["problem"]["n"] == 1 and result["problem"]["flag_removed"] == 1  # failed left out
+    assert run.mcnemar(0, 0) == 1.0 and run.mcnemar(0, 6) == pytest.approx(0.03125)
+
+
+def test_step7_report_keeps_earlier_parts_and_shows_no_statements(tmp_path, monkeypatch):
+    statements = [st(n, text=f"SECRET sentence {n}.") for n in range(6)]
+    records, counts = run.evaluate(statements, PACKETS, Fake(), CONFIG, tmp_path, "main", 1)
+    folders = {}
+    for mode in run.VERIFIER_MODES:
+        folder = tmp_path / mode
+        folder.mkdir()
+        summary = {"metrics": metrics.summarise(run.rows_for(statements, records)),
+                   "counts": dict(counts), "resources": {"peak_working_set_mb": 4000},
+                   "verifier_stats": {"load_seconds": 20.0, "calls": 3, "scored": 2,
+                                      "cached": 1, "no_opinion": {"timeout": 1}}}  # fmt: skip
+        (folder / "main-summary.json").write_text(json.dumps(summary), encoding="utf-8")
+        (folder / "main-records.json").write_text(json.dumps(records), encoding="utf-8")
+        folders[mode] = folder
+    baseline = tmp_path / "BASELINE.md"
+    baseline.write_text("# Step 5\n\n## Step 6: kept\n\n## Step 7: old\n", encoding="utf-8")
+    monkeypatch.setattr(run, "BASELINE", baseline)
+    monkeypatch.setattr(run, "load_statements", lambda: statements)
+    run.write_step7(folders)
+    text = baseline.read_text("utf-8")
+    assert "## Step 6: kept" in text and text.count("## Step 7") == 1 and "old" not in text
+    assert "SECRET" not in text and "S001" not in text
+    assert "1 (timeout 1)" in text and "| 20.0 |" in text
+
+
 def test_stability_repeats_are_separate_checker_calls(tmp_path):
     statements = [st(1), st(2)]
     run.evaluate(statements, PACKETS, Fake(), CONFIG, tmp_path, "main", 1)

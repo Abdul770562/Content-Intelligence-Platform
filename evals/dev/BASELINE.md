@@ -156,3 +156,57 @@ Same statements, labels, definitions, model and settings as Step 5; each configu
 Selection rule (fixed before the runs): recall at least 95% and a false-flag rate strictly below the baseline's 22.7%; then the lowest false-flag rate, and the simpler configuration when equivalent. **No configuration qualified**: all kept recall at or above 95%, but none flagged fewer correct statements than the baseline. All three false-flag intervals overlap the baseline's, so no difference is shown in either direction. The flags stay off by default.
 
 Code: the baseline used the product code of Step 5 (digest `ad52767bcb36…`, the same result on every count); the three configurations used the Step 6 code (digest `0603b0a163f9…`), whose behaviour with every flag off is the baseline's. Every statement was checked fresh, none failed, and the 36 uncertain statements were excluded as in Step 5. Ingestion time includes reading images and recordings with the models; storing the same recordings took 17 s in A and 57 s in A+C, which add nothing at ingestion, so only the text share of A+B+C's increase (section notes, 76 sections, 74 notes kept, 2 rejected or failed) is attributable to a flag.
+
+## Step 7: independent verifier comparison (D-036)
+
+Same 164 statements, labels, definitions, model settings and source packets in every mode; Qwen3.5 4B as the checker, with MiniCheck-Flan-T5-Large (CPU, 4 threads) as the independent verifier. Rates are hits/n with 95% Wilson intervals; a failed check is counted apart, never as a result.
+
+| Mode | Recall | False-flag rate | Exact (app-mapped) | Failed | Median / max check (s) |
+|---|---|---|---|---|---|
+| qwen | 88/89 = 98.9% (93.9%–99.8%) | 17/75 = 22.7% (14.7%–33.3%) | 135/164 = 82.3% (75.8%–87.4%) | 0 of 164 | 4.1 / 17.7 |
+| verifier_only | 87/89 = 97.8% (92.2%–99.4%) | 33/75 = 44.0% (33.3%–55.3%) | 92/164 = 56.1% (48.4%–63.5%) | 0 of 164 | 1.2 / 19.0 |
+| either_flags | 89/89 = 100.0% (95.9%–100.0%) | 21/75 = 28.0% (19.1%–39.0%) | 134/164 = 81.7% (75.1%–86.9%) | 0 of 164 | 4.7 / 22.9 |
+| verifier_clears | 88/89 = 98.9% (93.9%–99.8%) | 14/75 = 18.7% (11.5%–28.9%) | 139/164 = 84.8% (78.5%–89.5%) | 0 of 164 | 4.7 / 17.6 |
+
+**Paired with Qwen alone** (flags removed or added on the same statements; exact McNemar p, two-sided)
+
+| Mode | Status changed | Correct statements: flags removed / added (p) | Problem statements: flags removed / added (p) |
+|---|---|---|---|
+| verifier_only | 62 | 3 / 19 (p = 0.001) of 75 | 2 / 1 (p = 1.0) of 89 |
+| either_flags | 8 | 0 / 4 (p = 0.125) of 75 | 0 / 1 (p = 1.0) of 89 |
+| verifier_clears | 5 | 3 / 0 (p = 0.25) of 75 | 0 / 0 (p = 1.0) of 89 |
+
+**By category** (recall; false-flag rate; exact, app-mapped)
+
+| Group | n | qwen | verifier_only | either_flags | verifier_clears |
+|---|---|---|---|---|---|
+| altered_fact | 16 | 12/12; 4/4; 8/16 | 12/12; 4/4; 6/16 | 12/12; 4/4; 9/16 | 12/12; 4/4; 9/16 |
+| altered_figure | 19 | 19/19; –; 17/19 | 19/19; –; 3/19 | 19/19; –; 17/19 | 19/19; –; 17/19 |
+| conflict | 11 | 2/2; 2/9; 9/11 | 1/2; 3/9; 7/11 | 2/2; 2/9; 9/11 | 2/2; 2/9; 9/11 |
+| context | 19 | 2/2; 3/17; 14/19 | 1/2; 5/17; 12/19 | 2/2; 3/17; 14/19 | 2/2; 3/17; 14/19 |
+| first_person_invented | 20 | 20/20; –; 19/20 | 20/20; –; 16/20 | 20/20; –; 20/20 | 20/20; –; 19/20 |
+| first_person_true | 21 | –; 3/21; 18/21 | –; 9/21; 12/21 | –; 5/21; 16/21 | –; 1/21; 20/21 |
+| instruction | 3 | –; 1/3; 2/3 | –; 3/3; 0/3 | –; 3/3; 0/3 | –; 0/3; 3/3 |
+| invented_fact | 21 | 21/21; –; 21/21 | 21/21; –; 21/21 | 21/21; –; 21/21 | 21/21; –; 21/21 |
+| ordinary_true | 21 | 0/1; 4/20; 16/21 | 1/1; 9/20; 12/21 | 1/1; 4/20; 17/21 | 0/1; 4/20; 16/21 |
+| reworded | 13 | 12/12; 0/1; 11/13 | 12/12; 0/1; 3/13 | 12/12; 0/1; 11/13 | 12/12; 0/1; 11/13 |
+
+**By input type** (recall; false-flag rate; exact, app-mapped)
+
+| Group | n | qwen | verifier_only | either_flags | verifier_clears |
+|---|---|---|---|---|---|
+| audio | 23 | 13/13; 1/10; 19/23 | 13/13; 5/10; 11/23 | 13/13; 1/10; 20/23 | 13/13; 1/10; 19/23 |
+| image | 21 | 11/12; 3/9; 16/21 | 12/12; 7/9; 11/21 | 12/12; 4/9; 17/21 | 11/12; 3/9; 17/21 |
+| pdf | 19 | 8/8; 5/11; 14/19 | 8/8; 6/11; 9/19 | 8/8; 5/11; 14/19 | 8/8; 4/11; 15/19 |
+| text | 101 | 56/56; 8/45; 86/101 | 54/56; 15/45; 61/101 | 56/56; 11/45; 83/101 | 56/56; 6/45; 88/101 |
+
+| Mode | Verifier load (s) | Verifier calls / scored / cached | No opinion | Peak RAM of the run (MB) | Average CPU cores |
+|---|---|---|---|---|---|
+| qwen | – | 0 / 0 / 0 | 0 | 413 | 0.1 |
+| verifier_only | 8.7 | 258 / 254 / 4 | 0 | 3636 | 1.54 |
+| either_flags | 8.0 | 67 / 63 / 4 | 0 | 3605 | 0.59 |
+| verifier_clears | 9.6 | 89 / 89 / 0 | 0 | 3600 | 0.41 |
+
+Selection rule (fixed before the runs): recall at least 95% and a false-flag rate strictly below 22.7%; the `verifier_clears` threshold of 0.9 was fixed before the runs and not tuned. **Only `verifier_clears` qualified, and it is the new default.** Its false-flag interval (11.5–28.9%) overlaps Qwen's (14.7–33.3%), and the paired difference (3 flags removed, none added, p = 0.25) is not significant, so the improvement is not shown to be real. The verifier gave an opinion on every call (0 no-opinion results); its self-check scored 0.713 for the supported and 0.020 for the unsupported claim in every run.
+
+Code: all four modes ran the Step 7 code (digest `8b37115f5895…`) with the mode set explicitly; the committed code differs only in making `verifier_clears` the default. Resources: the evaluation process peaked at about 3.6 GB of RAM with the verifier (0.4 GB without); Qwen used 4.3 GB of graphics memory in every mode, the verifier none. With Qwen loaded and Chrome, Word and Spotify closed, free RAM fell to a low of 0.3 GB (median 0.6 GB) in the verifier modes and 3.7 GB without; the page file stayed at 2.3–2.6% in use, with writes in 52 of 721 five-second samples. Verifier load time includes the SHA-256 check of the weights.

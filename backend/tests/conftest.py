@@ -9,6 +9,13 @@ from test_agent import Scripted
 from test_revision import judge
 
 
+@pytest.fixture(autouse=True)
+def _checker_without_the_independent_verifier(monkeypatch):
+    """Tests never load the real verifier model (D-036): they check with Qwen's judge alone, and
+    test the verifier with scripted scores."""
+    monkeypatch.setenv("GROUNDWORK_VERIFIER_MODE", "qwen")
+
+
 @pytest.fixture
 def start(tmp_path):
     """Start the application on the same folder, as often as a test needs."""
