@@ -29,6 +29,11 @@ _SENTENCE_END = re.compile(
     r"(?<!\be\.g\.)(?<!\bi\.e\.)(?<!\b\d\.)(?<!\b\d\d\.)(?<=[.!?])[\"'”’)]*\s+(?=[A-Z0-9\"'“‘(])"
 )
 _BLANK_LINE = re.compile(r"\n[^\S\n]*\n")
+# Headings in plain text and PDFs (D-035): a short line on its own, without final punctuation.
+_HEADING_MAX_CHARS = 80
+_HEADING_MAX_WORDS = 10
+_NUMBERING = re.compile(r"^(?:\d+(?:\.\d+)*\.\s+|\d+(?:\.\d+)+\s+)")
+_MARKDOWN_HEADING = re.compile(r"^#{1,6}\s+")
 
 
 class IngestError(Exception):
@@ -47,6 +52,8 @@ class Passage:
     kind: EvidenceKind = "text"
     start_seconds: float | None = None
     end_seconds: float | None = None
+    section: int | None = None  # numbered from 1 within the source (D-035)
+    heading: str | None = None
 
 
 @dataclass
@@ -83,7 +90,51 @@ def extract_text(text: str) -> Extracted:
     passages = split_passages(text)
     if not passages:
         raise IngestError("There is no text to read.")
+    assign_sections(passages, line_headings(text))
     return Extracted("text", text, passages)
+
+
+def line_headings(text: str) -> list[tuple[int, str]]:
+    """(offset, heading) of each line that looks like a heading: at most 80 characters and 10
+    words, starting with a letter (after a Markdown # or a numbering such as "2." or "2.1"), with
+    no final punctuation, after a blank line, the start or a finished sentence, and followed by a
+    line of body text that starts a sentence. Anything doubtful is not a heading."""
+    lines, offset = [], 0
+    for line in text.replace("\f", "\n").split("\n"):
+        lines.append((offset, line))
+        offset += len(line) + 1
+    found = []
+    for index, (offset, line) in enumerate(lines):
+        title = _NUMBERING.sub("", _MARKDOWN_HEADING.sub("", line.strip()))
+        if (
+            not title
+            or len(line.strip()) > _HEADING_MAX_CHARS
+            or len(title.split()) > _HEADING_MAX_WORDS
+            or not title[0].isalpha()
+            or title[-1] in ".,;:!?-|"
+        ):
+            continue
+        previous = lines[index - 1][1].strip() if index else ""
+        if previous and previous[-1] not in ".!?":
+            continue
+        following = next((t.strip() for _, t in lines[index + 1 :] if t.strip()), "")
+        if not following or not (following[0].isupper() or following[0].isdigit()):
+            continue
+        if not (re.search(r"[.!?]", following) or len(following) > _HEADING_MAX_CHARS):
+            continue
+        found.append((offset + len(line) - len(line.lstrip()), title))
+    return found
+
+
+def assign_sections(passages: list[Passage], headings: list[tuple[int, str]]) -> None:
+    """Give each passage the section that the last heading at or before it starts. Text before
+    the first heading is a section without a heading. Sections are numbered from 1 in order."""
+    starts = [offset for offset, _ in headings]
+    numbers: dict[int, int] = {}
+    for passage in passages:
+        raw = sum(start <= passage.start for start in starts)
+        passage.section = numbers.setdefault(raw, len(numbers) + 1)
+        passage.heading = headings[raw - 1][1] if raw else None
 
 
 def split_passages(
@@ -170,6 +221,7 @@ def _read_pdf(data: bytes) -> Extracted:
         pdf.close()
     if not passages:
         raise IngestError("The PDF has no selectable text. Scanned pages aren't supported.")
+    assign_sections(passages, line_headings(text))
     details: dict[str, Any] = {"pages": count, "metadata": metadata}
     if without_text:
         details["pages_without_text"] = without_text
@@ -182,7 +234,11 @@ def _read_docx(data: bytes) -> Extracted:
             if sum(f.file_size for f in archive.infolist()) > MAX_UNPACKED_BYTES:
                 raise IngestError("The document is too large when unpacked.")
         document = docx.Document(io.BytesIO(data))
-        blocks = [text for block in document.iter_inner_content() for text in _block_texts(block)]
+        blocks = [
+            (text, _is_heading(block))
+            for block in document.iter_inner_content()
+            for text in _block_texts(block)
+        ]
         properties = document.core_properties
         metadata = {
             "title": properties.title,
@@ -196,15 +252,30 @@ def _read_docx(data: bytes) -> Extracted:
         raise IngestError("The document is damaged or isn't a DOCX file.") from error
     text = ""
     passages: list[Passage] = []
-    for number, block in enumerate((b for b in blocks if b.strip()), start=1):
+    headings: list[tuple[int, str]] = []  # from the heading styles only (D-035)
+    for number, (block, heading) in enumerate(((b, h) for b, h in blocks if b.strip()), start=1):
+        if heading:
+            headings.append((len(text), " ".join(block.split())))
         passages += split_passages(block, len(text), paragraph=number)
         text += block + "\n\n"
     if not passages:
         raise IngestError("The document has no text.")
+    assign_sections(passages, headings)
     details: dict[str, Any] = {"metadata": {k: v for k, v in metadata.items() if v}}
     if tracked:
         details["warning"] = "Has tracked changes. Inserted text that isn't accepted is missing."
     return Extracted("docx", text, passages, details)
+
+
+def _is_heading(block: Any) -> bool:
+    """A paragraph with a Title or Heading style. Table rows never are."""
+    if isinstance(block, Table):
+        return False
+    try:
+        name = block.style.name or ""
+    except Exception:  # a style the document doesn't define
+        return False
+    return name == "Title" or name.startswith("Heading")
 
 
 def _block_texts(block: Any) -> list[str]:

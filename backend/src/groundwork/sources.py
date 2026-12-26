@@ -18,8 +18,23 @@ class Source(BaseModel):
     details: dict[str, Any] = Field(default_factory=dict)
 
 
+class Window(BaseModel):
+    """Context shown with a passage (D-035), never stored and never evidence. `before` and `after`
+    are (evidence ID, text) pairs of neighbouring units."""
+
+    location: str | None = None
+    note: str | None = None
+    before: list[tuple[str, str]] = Field(default_factory=list)
+    after: list[tuple[str, str]] = Field(default_factory=list)
+    trimmed: bool = False
+
+
 class EvidenceUnit(BaseModel):
-    """A passage and where it came from. `char_start` and `char_end` index the source's text."""
+    """A passage and where it came from. `char_start` and `char_end` index the source's text.
+
+    `section` (numbered from 1 within the source), `heading` and `header` are set only when
+    contextual chunks are on (D-035); `window` is the context attached for one question.
+    """
 
     id: str
     source_id: str
@@ -32,3 +47,7 @@ class EvidenceUnit(BaseModel):
     char_end: int | None = None
     start_seconds: float | None = None
     end_seconds: float | None = None
+    section: int | None = None
+    heading: str | None = None
+    header: str | None = None
+    window: Window | None = Field(default=None, exclude=True)

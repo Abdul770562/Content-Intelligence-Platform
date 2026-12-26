@@ -2,6 +2,7 @@
 
 from collections.abc import Iterable
 
+from groundwork.config import ContextSettings
 from groundwork.db import Database
 from groundwork.sources import EvidenceUnit, Ownership, Source
 
@@ -14,11 +15,18 @@ class EvidenceStore:
         if missing := set(wanted) - self.sources.keys():
             raise ValueError(f"unknown sources: {', '.join(sorted(missing))}")
         self.units: dict[str, EvidenceUnit] = {u.id: u for u in self._db.evidence(self.sources)}
+        # Section notes (D-035): context shown with passages, never evidence.
+        self.notes: dict[tuple[str, int], str] = self._db.section_notes(self.sources)
+
+    @property
+    def context(self) -> ContextSettings:
+        return self._db.context
 
     def add_text(self, title: str, text: str, ownership: Ownership) -> Source:
         source = self._db.add_text(title, text, ownership)
         self.sources[source.id] = source
         self.units |= {u.id: u for u in self._db.evidence([source.id])}
+        self.notes |= self._db.section_notes([source.id])
         return source
 
     def list_sources(self) -> list[Source]:

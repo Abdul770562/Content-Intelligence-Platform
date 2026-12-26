@@ -25,6 +25,15 @@ from groundwork.agent.records import (
     check_length,
     outcome,
 )
+from groundwork.context import (
+    FOLLOW_UP_CONTEXT_CHARS,
+    JSON_PREFACE,
+    TEXT_PREFACE,
+    as_entry,
+    as_text,
+    attach,
+    has_context,
+)
 from groundwork.evidence import EvidenceStore
 from groundwork.followup import ModelFollowUp
 from groundwork.llm import JsonModel, ModelError, ModelTimeout
@@ -148,10 +157,12 @@ class ModelJudge:
 
     def __call__(self, sentence: str, passages: list[EvidenceUnit], timeout_s: float) -> Judgement:
         listed = [
-            {"source": source, "passages": [{"id": p.id, "text": p.text} for p in found]}
+            {"source": source, "passages": [as_entry(p) for p in found]}
             for source, found in _in_reading_order(passages).items()
         ]
         shown = f"Passages:\n{json.dumps(listed, ensure_ascii=False, indent=0)}"
+        if has_context(passages):  # D-035
+            shown = f"{JSON_PREFACE}\n\n{shown}"
         return self._model.ask_json(_question(PROMPT, shown, sentence), Judgement, timeout_s)
 
     def compare(
@@ -162,13 +173,21 @@ class ModelJudge:
         Titles are only given here. In the first question they made the model miss disagreements
         between sources.
         """
+        context = has_context(passages)  # D-035
         shown = "\n\n".join(
             "\n".join(
                 [f"Passages from {json.dumps(titles[source], ensure_ascii=False)}:"]
-                + [json.dumps(p.text, ensure_ascii=False) for p in found]
+                + [
+                    as_text(p, json.dumps(p.text, ensure_ascii=False))
+                    if context
+                    else json.dumps(p.text, ensure_ascii=False)
+                    for p in found
+                ]
             )
             for source, found in _in_reading_order(passages).items()
         )
+        if context:
+            shown = f"{TEXT_PREFACE}\n\n{shown}"
         messages = _question(SECOND_LOOK_PROMPT, shown, sentence)
         return self._model.ask_json(messages, Difference, timeout_s)
 
@@ -194,6 +213,48 @@ def _in_reading_order(passages: list[EvidenceUnit]) -> dict[str, list[EvidenceUn
 def _question(prompt: str, shown: str, sentence: str) -> list[dict[str, str]]:
     content = f"{shown}\n\nSentence:\n{json.dumps(sentence, ensure_ascii=False)}"
     return [{"role": "system", "content": prompt}, {"role": "user", "content": content}]
+
+
+class _Contextual:
+    """The judge, shown each passage with its context (D-035). Only copies of the passages carry
+    the context; the verifier keeps judging and checking quotes with the passages themselves."""
+
+    def __init__(self, judge: "Judge", store: EvidenceStore):
+        self._judge, self._store = judge, store
+        follow_up = getattr(judge, "follow_up", None)
+        self.follow_up = _ContextualFollowUp(follow_up, store) if follow_up else None
+
+    def __call__(self, sentence: str, passages: list[EvidenceUnit], timeout_s: float) -> Judgement:
+        return self._judge(sentence, attach(passages, self._store), timeout_s)
+
+    def __getattr__(self, name: str):
+        found = getattr(self._judge, name)  # AttributeError if the judge can't do it
+        if name != "compare":
+            return found  # look: an image, without passages
+        return lambda sentence, passages, titles, timeout_s: found(
+            sentence, attach(passages, self._store), titles, timeout_s
+        )
+
+
+class _ContextualFollowUp:
+    def __init__(self, follow_up: ModelFollowUp, store: EvidenceStore):
+        self._follow_up, self._store = follow_up, store
+
+    def _one(self, passage: EvidenceUnit, with_neighbours: bool = True) -> EvidenceUnit:
+        return attach([passage], self._store, FOLLOW_UP_CONTEXT_CHARS, with_neighbours)[0]
+
+    def speaks(self, passage: EvidenceUnit, timeout_s: float):
+        return self._follow_up.speaks(self._one(passage), timeout_s)
+
+    def topic(self, passage: EvidenceUnit, around: list[EvidenceUnit], timeout_s: float):
+        # The sentences around it are already shown; only the header and note are added.
+        return self._follow_up.topic(self._one(passage, False), around, timeout_s)
+
+    def disagrees(self, sentence: str, other: EvidenceUnit, topic: str, timeout_s: float):
+        return self._follow_up.disagrees(sentence, self._one(other), topic, timeout_s)
+
+    def __getattr__(self, name: str):
+        return getattr(self._follow_up, name)  # connects: no passage
 
 
 class Sight(NamedTuple):
@@ -232,7 +293,9 @@ class Verifier:
         clock: Callable[[], float] = time.monotonic,
     ):
         self._store = store
-        self._judge = judge
+        context = getattr(store, "context", None)
+        self._judge = _Contextual(judge, store) if context and context.active else judge
+        judge = self._judge
         self._clock = clock
         self._known: dict[tuple, SentenceCheck] = {}
         self._earlier: dict[str, _Earlier] = {}

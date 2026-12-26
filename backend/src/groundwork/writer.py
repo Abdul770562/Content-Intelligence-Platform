@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 
 from groundwork.agent.records import Sentence
 from groundwork.brief import Brief, clean, for_writer
+from groundwork.context import WRITER_CONTEXT_CHARS, attach
 from groundwork.evidence import EvidenceStore
 from groundwork.ingest import sentences
 from groundwork.llm import JsonModel
@@ -209,6 +210,7 @@ def gather(
             break
         of_source.append(unit)
     blocks, pictures = [], []
+    windows = _windows(store, used)
     for source_id, units in used.items():
         if not units:
             continue
@@ -216,10 +218,8 @@ def gather(
         owner = "the author's own" if source.ownership == "mine" else "by somebody else"
         kind = source.details.get("image_kind") or source.kind
         lines = [f'Source "{source.title}" ({owner}, {kind}):']
-        lines += [
-            f"[{u.id}] {_LABELS.get(u.kind, '')}{without_instructions(u.text)}"
-            for u in _in_order(units)
-        ]
+        for u in _in_order(units):
+            lines += _lines(u, windows.get(u.id))
         blocks.append("\n".join(lines))
         shown = wanted & {u.id for u in store.source_units(source_id)}
         if (
@@ -238,6 +238,29 @@ def gather(
 
 
 _LABELS = {"visible_text": "Written in the image: ", "ai_description": "Can be seen: "}
+
+
+def _windows(store: EvidenceStore, used: dict[str, list[EvidenceUnit]]) -> dict:
+    """The context of each passage (D-035), within its own budget. Empty with every flag off."""
+    context = getattr(store, "context", None)
+    if context is None or not context.active:
+        return {}
+    units = [u for found in used.values() for u in found]
+    return {u.id: u.window for u in attach(units, store, WRITER_CONTEXT_CHARS)}
+
+
+def _lines(unit: EvidenceUnit, window) -> list[str]:
+    """A passage's line, with its context around it. Context lines can't be cited."""
+    line = f"[{unit.id}] {_LABELS.get(unit.kind, '')}{without_instructions(unit.text)}"
+    if window is None:
+        return [line]
+    if window.location:
+        line += f" (from {window.location})"
+    out = [f"Section note (context, not evidence): {window.note}"] if window.note else []
+    out += [f"(context, not to be cited) {without_instructions(t)}" for _, t in window.before]
+    out.append(line)
+    out += [f"(context, not to be cited) {without_instructions(t)}" for _, t in window.after]
+    return out
 
 
 def _in_order(units: list[EvidenceUnit]) -> list[EvidenceUnit]:

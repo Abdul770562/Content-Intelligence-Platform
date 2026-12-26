@@ -107,3 +107,52 @@ Repeat 0 of 1. 164 statements, 0 failed.
 - Small subgroups: rates are shown only from 10 statements, and even then intervals are wide.
 - One machine, one model build, sampling settings as frozen (fixed seed): other hardware or Ollama versions may give other results.
 - Context sentences before a statement are stored as already checked, so only the statement itself is verified, as when an author edits one sentence.
+
+## Step 6: contextual chunks ablation (D-035)
+
+Same statements, labels, definitions, model and settings as Step 5; each configuration stored its sources again in its own database. Rates are hits/n with 95% Wilson intervals. Check time is the queued check job per statement (fresh runs only); ingestion time is the time spent storing the sources of every packet.
+
+| Configuration | Recall | False-flag rate | Exact (app-mapped) | Failed | Fresh / replayed |
+|---|---|---|---|---|---|
+| Baseline (pre-change control) | 88/89 = 98.9% (93.9%–99.8%) | 17/75 = 22.7% (14.7%–33.3%) | 135/164 = 82.3% (75.8%–87.4%) | 0 of 164 | 164 / 0 |
+| A | 88/89 = 98.9% (93.9%–99.8%) | 21/75 = 28.0% (19.1%–39.0%) | 134/164 = 81.7% (75.1%–86.9%) | 0 of 164 | 164 / 0 |
+| A+C | 86/89 = 96.6% (90.6%–98.8%) | 19/75 = 25.3% (16.9%–36.2%) | 134/164 = 81.7% (75.1%–86.9%) | 0 of 164 | 164 / 0 |
+| A+B+C | 86/89 = 96.6% (90.6%–98.8%) | 19/75 = 25.3% (16.9%–36.2%) | 135/164 = 82.3% (75.8%–87.4%) | 0 of 164 | 164 / 0 |
+
+**Context category**
+
+| Configuration | Recall | False-flag rate | Exact (app-mapped) | n |
+|---|---|---|---|---|
+| Baseline (pre-change control) | 2/2 = 100.0% (34.2%–100.0%) | 3/17 = 17.6% (6.2%–41.0%) | 14/19 = 73.7% (51.2%–88.2%) | 19 |
+| A | 2/2 = 100.0% (34.2%–100.0%) | 7/17 = 41.2% (21.6%–64.0%) | 12/19 = 63.2% (41.0%–80.9%) | 19 |
+| A+C | 2/2 = 100.0% (34.2%–100.0%) | 6/17 = 35.3% (17.3%–58.7%) | 13/19 = 68.4% (46.0%–84.6%) | 19 |
+| A+B+C | 2/2 = 100.0% (34.2%–100.0%) | 5/17 = 29.4% (13.3%–53.1%) | 12/19 = 63.2% (41.0%–80.9%) | 19 |
+
+**altered_fact category**
+
+| Configuration | Recall | False-flag rate | Exact (app-mapped) | n |
+|---|---|---|---|---|
+| Baseline (pre-change control) | 12/12 = 100.0% (75.7%–100.0%) | 4/4 = 100.0% (51.0%–100.0%) | 8/16 = 50.0% (28.0%–72.0%) | 16 |
+| A | 12/12 = 100.0% (75.7%–100.0%) | 4/4 = 100.0% (51.0%–100.0%) | 6/16 = 37.5% (18.5%–61.4%) | 16 |
+| A+C | 11/12 = 91.7% (64.6%–98.5%) | 4/4 = 100.0% (51.0%–100.0%) | 8/16 = 50.0% (28.0%–72.0%) | 16 |
+| A+B+C | 12/12 = 100.0% (75.7%–100.0%) | 4/4 = 100.0% (51.0%–100.0%) | 9/16 = 56.2% (33.2%–76.9%) | 16 |
+
+**PDF sources**
+
+| Configuration | Recall | False-flag rate | Exact (app-mapped) | n |
+|---|---|---|---|---|
+| Baseline (pre-change control) | 8/8 = 100.0% (67.6%–100.0%) | 5/11 = 45.5% (21.3%–72.0%) | 14/19 = 73.7% (51.2%–88.2%) | 19 |
+| A | 8/8 = 100.0% (67.6%–100.0%) | 3/11 = 27.3% (9.7%–56.6%) | 16/19 = 84.2% (62.4%–94.5%) | 19 |
+| A+C | 8/8 = 100.0% (67.6%–100.0%) | 3/11 = 27.3% (9.7%–56.6%) | 16/19 = 84.2% (62.4%–94.5%) | 19 |
+| A+B+C | 8/8 = 100.0% (67.6%–100.0%) | 3/11 = 27.3% (9.7%–56.6%) | 16/19 = 84.2% (62.4%–94.5%) | 19 |
+
+| Configuration | Ingestion (s, new sources) | Median check (s) | Max check (s) |
+|---|---|---|---|
+| Baseline (pre-change control) | 42.6 (76 of 76) | 4.1 | 17.5 |
+| A | 41.0 (76 of 76) | 4.1 | 16.2 |
+| A+C | 82.3 (76 of 76) | 4.8 | 21.7 |
+| A+B+C | 174.7 (76 of 76) | 4.6 | 25.6 |
+
+Selection rule (fixed before the runs): recall at least 95% and a false-flag rate strictly below the baseline's 22.7%; then the lowest false-flag rate, and the simpler configuration when equivalent. **No configuration qualified**: all kept recall at or above 95%, but none flagged fewer correct statements than the baseline. All three false-flag intervals overlap the baseline's, so no difference is shown in either direction. The flags stay off by default.
+
+Code: the baseline used the product code of Step 5 (digest `ad52767bcb36…`, the same result on every count); the three configurations used the Step 6 code (digest `0603b0a163f9…`), whose behaviour with every flag off is the baseline's. Every statement was checked fresh, none failed, and the 36 uncertain statements were excluded as in Step 5. Ingestion time includes reading images and recordings with the models; storing the same recordings took 17 s in A and 57 s in A+C, which add nothing at ingestion, so only the text share of A+B+C's increase (section notes, 76 sections, 74 notes kept, 2 rejected or failed) is attributable to a flag.

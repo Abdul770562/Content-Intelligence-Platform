@@ -38,9 +38,11 @@ from groundwork.agent.records import (
     outcome,
 )
 from groundwork.brief import Brief
-from groundwork.config import WordLimits
+from groundwork.config import ContextSettings, WordLimits, context_settings_from_env
+from groundwork.context import location_header
 from groundwork.ingest import Extracted, IngestError, extract, extract_text, sha256
 from groundwork.media import IMAGE_READING, IMAGES, MediaReader, prepare_image
+from groundwork.notes import PROMPT_VERSION, SectionNotes
 from groundwork.sources import EvidenceUnit, Ownership, Source
 from groundwork.textcheck import count_words
 from groundwork.voice import Sample, VoiceProfile, check_sample
@@ -89,6 +91,26 @@ class EvidenceRow(Base):
     char_end: Mapped[int | None]
     start_seconds: Mapped[float | None]
     end_seconds: Mapped[float | None]
+    # Contextual chunks (D-035). Empty in rows stored without them, until stored again.
+    section: Mapped[int | None]
+    heading: Mapped[str | None]
+    header: Mapped[str | None]
+
+
+class ContextNoteRow(Base):
+    """A section note (D-035). Never evidence: no evidence ID, not searchable, never cited."""
+
+    __tablename__ = "context_note"
+    __table_args__ = (UniqueConstraint("source_id", "section"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("source.id"))
+    section: Mapped[int]
+    kind: Mapped[str] = mapped_column(default="context_note")
+    text: Mapped[str]
+    section_sha256: Mapped[str]
+    model: Mapped[str]
+    prompt_version: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(default=lambda: datetime.now(UTC))
 
 
 for _statement in (
@@ -247,9 +269,20 @@ class DraftEdit(BaseModel):
 
 
 class Database:
-    """`folder` holds the database and the original files. None keeps everything in memory."""
+    """`folder` holds the database and the original files. None keeps everything in memory.
 
-    def __init__(self, folder: Path | None = None):
+    `context` holds the contextual-chunk flags (D-035), from the environment if not given;
+    `notes` writes section notes, with the configured local model if not given.
+    """
+
+    def __init__(
+        self,
+        folder: Path | None = None,
+        context: ContextSettings | None = None,
+        notes: SectionNotes | None = None,
+    ):
+        self.context = context if context is not None else context_settings_from_env()
+        self.notes = notes
         self.files = folder / "files" if folder else None
         self._adding = Lock()  # PDFium isn't thread-safe, and the same file may arrive twice
         options: dict[str, Any] = {"connect_args": {"check_same_thread": False}}
@@ -271,6 +304,9 @@ class Database:
             for table, column, kind in (
                 ("sentence", "starts_paragraph", "BOOLEAN"),
                 ("run", "brief", "JSON"),
+                ("evidence", "section", "INTEGER"),
+                ("evidence", "heading", "VARCHAR"),
+                ("evidence", "header", "VARCHAR"),
             ):
                 columns = connection.execute(text(f"PRAGMA table_info({table})"))
                 if column not in {c.name for c in columns}:
@@ -300,21 +336,132 @@ class Database:
             if media and media.reads(name):
                 old = self._existing(digest, ownership)
                 if old and (old.kind != "image" or old.details.get("reading") == IMAGE_READING):
-                    return old  # reading takes a while
+                    return self._with_context(old, None)  # reading takes a while
                 extracted = media.read(data, name)
                 if old:
-                    return self._add_notes(old, extracted)
+                    return self._with_context(self._add_notes(old, extracted), None)
             else:
                 extracted = extract(data, name)
             source = self._add(extracted, digest, ownership, title or Path(name).stem, name)
             if path := self.file_path(source):
                 path.write_bytes(data)
-        return source
+            return self._with_context(source, extracted)
 
     def add_text(self, title: str, content: str, ownership: Ownership) -> Source:
         digest = sha256(content.encode("utf-8", errors="replace"))
         with self._adding:
-            return self._add(extract_text(content), digest, ownership, title, None)
+            extracted = extract_text(content)
+            return self._with_context(
+                self._add(extracted, digest, ownership, title, None), extracted
+            )
+
+    def _with_context(self, source: Source, extracted: Extracted | None) -> Source:
+        """Store sections, headings and headers (and section notes) when their flags are on. A
+        source stored before gets them here, from a new reading of the same content; only rows
+        whose position and text match it change, and IDs and text never do. Recordings and
+        images have one section. Nothing is guessed for anything else."""
+        if not self.context.active:
+            return source
+        by_position = {
+            position: p for position, p in enumerate(extracted.passages, start=1)
+        } if extracted else {}  # fmt: skip
+        with Session(self.engine) as session, session.begin():
+            row = session.get_one(SourceRow, _number(source.id))
+            for unit in session.scalars(select(EvidenceRow).where(EvidenceRow.source_id == row.id)):
+                found = by_position.get(unit.position)
+                if row.kind in ("audio", "image"):
+                    section, heading = 1, None
+                elif found is not None and found.text == unit.text:
+                    section, heading = found.section or 1, found.heading
+                else:
+                    section, heading = unit.section, unit.heading
+                if section is None:
+                    continue
+                unit.section, unit.heading = section, heading
+                if self.context.headers:
+                    unit.header = location_header(
+                        row.title,
+                        row.kind,
+                        page=unit.page,
+                        paragraph=unit.paragraph,
+                        start_seconds=unit.start_seconds,
+                        end_seconds=unit.end_seconds,
+                        heading=heading,
+                        evidence_kind=unit.kind,
+                    )
+        if self.context.section_notes:
+            try:
+                return self._write_notes(source)
+            except Exception:  # notes never stop a source from being stored
+                return self.sources([source.id])[0]
+        return source
+
+    def _write_notes(self, source: Source) -> Source:
+        """One note per section, kept or reused when the section's text, the model and the prompt
+        are the same. AI image descriptions are not part of a section's text."""
+        if self.notes is None:
+            from groundwork.config import model_settings_from_env
+            from groundwork.llm import OllamaModel
+            from groundwork.notes import model_id
+
+            model = OllamaModel(model_settings_from_env())
+            self.notes = SectionNotes(model, model_id(model))
+        sections: dict[int, list[str]] = {}
+        for unit in self.evidence([source.id]):
+            if unit.section is not None and unit.kind != "ai_description":
+                sections.setdefault(unit.section, []).append(unit.text)
+        counts = {"sections": len(sections), "notes": 0, "missing": 0}
+        for section, texts in sections.items():
+            body = " ".join(texts)
+            digest = sha256(body.encode("utf-8"))
+            same = (
+                ContextNoteRow.section_sha256 == digest,
+                ContextNoteRow.model == self.notes.model_id,
+                ContextNoteRow.prompt_version == PROMPT_VERSION,
+            )
+            with Session(self.engine) as session:
+                own = session.scalar(
+                    select(ContextNoteRow).where(
+                        ContextNoteRow.source_id == _number(source.id),
+                        ContextNoteRow.section == section,
+                    )
+                )
+                key = (digest, self.notes.model_id, PROMPT_VERSION)
+                if own is not None and (own.section_sha256, own.model, own.prompt_version) == key:
+                    counts["notes"] += 1
+                    continue
+                cached = session.scalar(select(ContextNoteRow.text).where(*same).limit(1))
+            note = cached if cached is not None else self.notes.write(source.title, body)
+            with Session(self.engine) as session, session.begin():
+                if own is not None:
+                    session.delete(session.get_one(ContextNoteRow, own.id))
+                    session.flush()
+                if note is None:
+                    counts["missing"] += 1
+                    continue
+                session.add(
+                    ContextNoteRow(
+                        source_id=_number(source.id),
+                        section=section,
+                        text=note,
+                        section_sha256=digest,
+                        model=self.notes.model_id,
+                        prompt_version=PROMPT_VERSION,
+                    )
+                )
+                counts["notes"] += 1
+        with Session(self.engine) as session, session.begin():
+            row = session.get_one(SourceRow, _number(source.id))
+            row.details = {**row.details, "section_notes": counts}
+            return _source(row)
+
+    def section_notes(self, source_ids: Iterable[str]) -> dict[tuple[str, int], str]:
+        """(source ID, section) -> note. Context for the model, never evidence."""
+        query = select(ContextNoteRow).where(
+            ContextNoteRow.source_id.in_([_number(i) for i in source_ids])
+        )
+        with Session(self.engine) as session:
+            return {(f"S{r.source_id}", r.section): r.text for r in session.scalars(query)}
 
     def file_path(self, source: Source) -> Path | None:
         """Where the original is kept. The name is generated, never taken from the upload."""
@@ -796,5 +943,5 @@ def _sample(row: VoiceSampleRow) -> Sample:
 
 
 def _unit(row: EvidenceRow) -> EvidenceUnit:
-    fields = [f for f in EvidenceUnit.model_fields if f != "source_id"]
+    fields = [f for f in EvidenceUnit.model_fields if f not in ("source_id", "window")]
     return EvidenceUnit(source_id=f"S{row.source_id}", **{f: getattr(row, f) for f in fields})

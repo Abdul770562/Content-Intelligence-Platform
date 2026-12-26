@@ -16,6 +16,13 @@ its packet, the product code digest, the model digest, the Ollama version, the s
 and the repeat index. A failed check is recorded and tried again on the next invocation; it is
 never counted as a result. Nothing under `evals/locked/` is ever read or written: every path goes
 through `guard`, which refuses it. Only counts are printed.
+
+Step 6 ablation (D-035): `--context NAME` checks with one of the contextual-chunk configurations
+(`off`, `A`, `A+C`, `A+B+C`) in its own database; the flags are part of every cache key, and the
+run writes its summary to its work folder without touching `BASELINE.md`.
+
+    uv run --project backend python evals/dev/run.py --context A --work evals/dev/work/step6/A
+    uv run --project backend python evals/dev/run.py --step6-report   # BASELINE.md, Step 6 part
 """
 
 import argparse
@@ -51,6 +58,15 @@ STABILITY_REPEATS = 3
 STABILITY_SALT = "groundwork-dev-stability-v1"
 OBJECTIVE = "Development evaluation: check one saved sentence."
 SEVERITY = ["contradicted", "conflicting", "unsupported", "needs_confirmation", "supported"]
+CONFIGURATIONS = {
+    "off": {},
+    "A": {"headers": True},
+    "A+C": {"headers": True, "neighbour_windows": True},
+    "A+B+C": {"headers": True, "section_notes": True, "neighbour_windows": True},
+}
+STEP6 = WORK / "step6"
+STEP6_FOLDERS = {"Baseline (pre-change control)": "control", "A": "A", "A+C": "A+C",
+                 "A+B+C": "A+B+C"}  # fmt: skip
 
 
 class LockedPathError(Exception):
@@ -187,6 +203,8 @@ def cache_key(statement: Statement, packet: str, config: dict, mode: str, repeat
         "mode": mode,
         "repeat": repeat,
     }
+    if config.get("context") is not None:  # Step 6: the contextual-chunk flags
+        body["context"] = config["context"]
     return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
 
 
@@ -273,7 +291,7 @@ def rows_for(statements: list[Statement], records: list[dict]) -> list[dict]:
 class ProductChecker:
     """The product's own save-draft verification, run in this thread, one call at a time."""
 
-    def __init__(self, folder: Path, settings, speech):
+    def __init__(self, folder: Path, settings, speech, context=None):
         from groundwork.db import Database
         from groundwork.llm import OllamaModel
         from groundwork.media import MediaReader
@@ -281,7 +299,13 @@ class ProductChecker:
         from groundwork.verify import ModelJudge
 
         model = OllamaModel(settings)
-        self.db = Database(guard(folder))
+        if context is None:
+            self.db = Database(guard(folder))
+        else:
+            from groundwork.notes import SectionNotes, model_id
+
+            notes = SectionNotes(model, model_id(model)) if context.section_notes else None
+            self.db = Database(guard(folder), context=context, notes=notes)
         self.media = MediaReader(model, speech)
         self.worker = Worker(self.db, model, ModelJudge(model))  # never started
         self.sources: dict[str, list[str]] = {}
@@ -292,6 +316,7 @@ class ProductChecker:
             ids = []
             for s in packet["sources"]:
                 started = time.perf_counter()
+                known = len(self.db.sources())
                 if s["file"]:
                     path = source_file(s["file"])
                     stored = self.db.add_file(
@@ -301,7 +326,11 @@ class ProductChecker:
                     stored = self.db.add_text(s["title"], "\n\n".join(s["parts"]), s["ownership"])
                 ids.append(stored.id)
                 self.ingestion.append(
-                    {"kind": s["kind"], "seconds": round(time.perf_counter() - started, 2)}
+                    {
+                        "kind": s["kind"],
+                        "seconds": round(time.perf_counter() - started, 2),
+                        "new": len(self.db.sources()) > known,  # False: already stored
+                    }
                 )
             self.sources[key] = ids
         return self.sources[key]
@@ -343,7 +372,7 @@ def _get(base_url: str, path: str) -> dict:
     return httpx.get(f"{base_url}{path}", timeout=10, trust_env=False).raise_for_status().json()
 
 
-def configuration() -> tuple[dict, object, object]:
+def configuration(context: str | None = None) -> tuple[dict, object, object]:
     from groundwork.config import SpeechSettings, model_settings_from_env
 
     settings, speech = model_settings_from_env(), SpeechSettings()
@@ -370,6 +399,11 @@ def configuration() -> tuple[dict, object, object]:
         "commit": commit,
         "dirty": bool(dirty),
     }
+    if context is not None:
+        from groundwork.config import ContextSettings
+
+        config["context"] = ContextSettings(**CONFIGURATIONS[context]).model_dump(mode="json")
+        config["context_name"] = context
     return config, settings, speech
 
 
@@ -393,6 +427,7 @@ def meta_for(config: dict, statements: list[Statement]) -> dict:
         "eligible_by_source": dict(sorted(by_source.items())),
         "excluded": sum(excluded.values()),
         "excluded_by_source": dict(sorted(excluded.items())),
+        "context": config.get("context"),
     }
 
 
@@ -408,19 +443,107 @@ def write_report(work: Path) -> None:
     )
 
 
+def ingestion_total(entries: list[dict]) -> dict:
+    """Seconds spent storing sources; sources that were already stored are counted apart."""
+    new = [e for e in entries if e.get("new", True)]
+    return {
+        "sources": len(entries),
+        "new": len(new),
+        "seconds": round(sum(e["seconds"] for e in new), 1),
+        "by_kind": {
+            k: round(sum(e["seconds"] for e in new if e["kind"] == k), 1)
+            for k in sorted({e["kind"] for e in new})
+        },
+    }
+
+
+def _cell(m: dict) -> str:
+    if m["n"] == 0:
+        return "n = 0"
+    return f"{m['hits']}/{m['n']} = {m['rate']:.1%} ({m['low']:.1%}–{m['high']:.1%})"
+
+
+def step6_section(rows: dict[str, dict]) -> str:
+    """The Step 6 ablation part of BASELINE.md, from each configuration's summary."""
+    out = [
+        "## Step 6: contextual chunks ablation (D-035)",
+        "",
+        "Same statements, labels, definitions, model and settings as Step 5; each configuration "
+        "stored its sources again in its own database. Rates are hits/n with 95% Wilson "
+        "intervals. Check time is the queued check job per statement (fresh runs only); "
+        "ingestion time is the time spent storing the sources of every packet.",
+        "",
+        "| Configuration | Recall | False-flag rate | Exact (app-mapped) | Failed | Fresh / "
+        "replayed |",
+        "|---|---|---|---|---|---|",
+    ]
+    for name, s in rows.items():
+        o, c = s["metrics"]["overall"], s["counts"]
+        out.append(
+            f"| {name} | {_cell(o['recall'])} | {_cell(o['false_flag_rate'])} | "
+            f"{_cell(o['exact_app_mapped'])} | {o['failed']} of {o['statements']} | "
+            f"{c.get('fresh', 0)} / {c.get('replayed', 0)} |"
+        )
+    groups = [
+        ("Context category", "by_category", "context"),
+        ("altered_fact category", "by_category", "altered_fact"),
+        ("PDF sources", "by_input_type", "pdf"),
+    ]
+    for title, field, key in groups:
+        out += ["", f"**{title}**", "", "| Configuration | Recall | False-flag rate | Exact "
+                "(app-mapped) | n |", "|---|---|---|---|---|"]  # fmt: skip
+        for name, s in rows.items():
+            g = s["metrics"][field].get(key)
+            if g is None:
+                out.append(f"| {name} | n = 0 | n = 0 | n = 0 | 0 |")
+                continue
+            out.append(
+                f"| {name} | {_cell(g['recall'])} | {_cell(g['false_flag_rate'])} | "
+                f"{_cell(g['exact_app_mapped'])} | {g['statements']} |"
+            )
+    out += ["", "| Configuration | Ingestion (s, new sources) | Median check (s) | Max check (s) |",
+            "|---|---|---|---|"]  # fmt: skip
+    for name, s in rows.items():
+        t, i = s["metrics"]["seconds"], s["ingestion"]
+        out.append(
+            f"| {name} | {i['seconds']} ({i['new']} of {i['sources']}) | {t['median']:.1f} | "
+            f"{t['max']:.1f} |"
+        )
+    return "\n".join(out) + "\n"
+
+
+def write_step6(folders: dict[str, Path] | None = None) -> None:
+    """Replace the Step 6 part of BASELINE.md, keeping everything before it."""
+    folders = folders or {name: STEP6 / f for name, f in STEP6_FOLDERS.items()}
+    rows = {}
+    for name, folder in folders.items():
+        folder = guard(folder)
+        summary = json.loads((folder / "main-summary.json").read_text("utf-8"))
+        entries = json.loads((folder / "main-ingestion.json").read_text("utf-8"))
+        rows[name] = summary | {"ingestion": ingestion_total(entries)}
+    text = guard(BASELINE).read_text("utf-8")
+    head = text.split("\n## Step 6", 1)[0].rstrip("\n")
+    guard(BASELINE).write_text(head + "\n\n" + step6_section(rows), encoding="utf-8", newline="\n")
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--repeats", type=int, default=1)
     parser.add_argument("--stability", action="store_true")
     parser.add_argument("--limit", type=int, help="only the first N eligible statements (smoke)")
     parser.add_argument("--work", type=Path, default=WORK)
+    parser.add_argument("--context", choices=list(CONFIGURATIONS), help="Step 6 configuration")
+    parser.add_argument("--step6-report", action="store_true", help="write the Step 6 part only")
     args = parser.parse_args(argv)
+    if args.step6_report:
+        write_step6()
+        return
     work = guard(args.work)
     if args.repeats < 1:
         raise SystemExit("--repeats must be at least 1.")
     statements = load_statements()
     scored, _, excluded = eligible(statements)
-    config, settings, speech = configuration()
+    config, settings, speech = configuration(args.context)
     if args.stability:
         chosen, mode, repeats = stability_sample(scored), "stability", STABILITY_REPEATS
     else:
@@ -431,7 +554,14 @@ def main(argv: list[str] | None = None) -> None:
     missing = {s.packet for s in chosen} - packets.keys()
     if missing:
         raise SystemExit(f"{len(missing)} packet(s) not found in the development pool.")
-    checker = ProductChecker(work / f"db-{config['code_digest'][:12]}", settings, speech)
+    db = f"db-{config['code_digest'][:12]}"
+    context = None
+    if args.context is not None:
+        from groundwork.config import ContextSettings
+
+        context = ContextSettings(**CONFIGURATIONS[args.context])
+        db += "-" + hashlib.sha256(json.dumps(config["context"]).encode()).hexdigest()[:8]
+    checker = ProductChecker(work / db, settings, speech, context)
     started = time.perf_counter()
     records, counts = evaluate(chosen, packets, checker, config, work, mode, repeats)
     wall = time.perf_counter() - started
@@ -474,6 +604,7 @@ def main(argv: list[str] | None = None) -> None:
             "metrics": per_repeat[0],
             "per_repeat": per_repeat,
             "counts": dict(counts),
+            "ingestion": ingestion_total(checker.ingestion),
         }
         (work / "main-summary.json").write_text(json.dumps(summary), encoding="utf-8")
         o = per_repeat[0]["overall"]
@@ -487,7 +618,8 @@ def main(argv: list[str] | None = None) -> None:
                 }
             )
         )
-    write_report(work)
+    if args.context is None:  # a Step 6 configuration never rewrites the Step 5 report
+        write_report(work)
 
 
 if __name__ == "__main__":

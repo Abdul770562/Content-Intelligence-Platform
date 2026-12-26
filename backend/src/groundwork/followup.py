@@ -10,6 +10,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from groundwork.context import as_text
 from groundwork.llm import JsonModel
 from groundwork.sources import EvidenceUnit
 
@@ -90,4 +91,5 @@ class ModelFollowUp:
 
 
 def _text(passage: EvidenceUnit) -> str:
-    return " ".join(passage.text.split())
+    """The passage's text, with its context and a marker if context is attached (D-035)."""
+    return as_text(passage, " ".join(passage.text.split()))

@@ -55,6 +55,22 @@ class Limits(BaseModel):
     max_result_chars: int = Field(default=6_000, ge=500)
 
 
+class ContextSettings(BaseModel):
+    """Contextual chunks (D-035). Each flag adds one thing wherever passages are shown to a model:
+    a location header, a section note, or neighbouring sentences. All off by default."""
+
+    model_config = ConfigDict(frozen=True)
+
+    headers: bool = False
+    section_notes: bool = False
+    neighbour_windows: bool = False
+    window_sentences: int = Field(default=2, ge=0, le=2)
+
+    @property
+    def active(self) -> bool:
+        return self.headers or self.section_notes or self.neighbour_windows
+
+
 class WordLimits(BaseModel):
     """How long a run's draft should be. A bound that is left out doesn't apply."""
 
@@ -97,6 +113,15 @@ def model_settings_from_env() -> ModelSettings:
         if (key := f"GROUNDWORK_MODEL_{field.upper()}") in os.environ
     }
     return ModelSettings.model_validate(values)
+
+
+def context_settings_from_env() -> ContextSettings:
+    values = {
+        field: os.environ[key]
+        for field in ContextSettings.model_fields
+        if (key := f"GROUNDWORK_CONTEXT_{field.upper()}") in os.environ
+    }
+    return ContextSettings.model_validate(values)
 
 
 def data_folder() -> Path:

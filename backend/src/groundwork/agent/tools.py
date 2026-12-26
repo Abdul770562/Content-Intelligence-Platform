@@ -13,6 +13,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validat
 from groundwork.agent.records import LengthCheck, Revision, Sentence, SentenceCheck, check_length
 from groundwork.brief import Brief
 from groundwork.config import Limits, WordLimits
+from groundwork.context import attach
 from groundwork.evidence import EvidenceStore
 from groundwork.ingest import sentences
 from groundwork.llm import ModelError, inline_refs
@@ -1061,7 +1062,46 @@ class Toolbox:
                 break
             shown.append(entry)
             self.retrieved[unit.id] = unit
+        context = getattr(self._store, "context", None)
+        if context is not None and context.active and shown:
+            self._add_context(shown, units[: len(shown)])
         return shown, len(shown)
+
+    def _add_context(self, shown: list[dict[str, Any]], units: list[EvidenceUnit]) -> None:
+        """Add each passage's context (D-035) in the room the passages leave. Context is trimmed,
+        never a passage; "context_trimmed" says that some was left out. Neighbours shown count as
+        retrieved, so a claim they support can cite them under their own IDs."""
+        size = lambda entries: sum(len(json.dumps(e, ensure_ascii=False)) for e in entries)  # noqa: E731
+        room = self._limits.max_result_chars - size(shown)
+        budget = max(room, 0)
+        while True:
+            attached = attach(units, self._store, budget)
+            entries = [_with_context(e, u) for e, u in zip(shown, attached, strict=True)]
+            over = size(entries) - size(shown) - max(room, 0)
+            if over <= 0 or budget == 0:
+                break
+            budget = max(budget - over, 0)
+        shown[:] = entries
+        for unit in attached:
+            for evidence_id, _ in (unit.window.before + unit.window.after) if unit.window else []:
+                self.retrieved[evidence_id] = self._store.units[evidence_id]
+
+
+def _with_context(entry: dict[str, Any], unit: EvidenceUnit) -> dict[str, Any]:
+    window = unit.window
+    if window is None:
+        return entry
+    entry = dict(entry)
+    if window.location:
+        entry["location"] = window.location
+    if window.note:
+        entry["section_note"] = window.note
+    for key, pairs in (("context_before", window.before), ("context_after", window.after)):
+        if pairs:
+            entry[key] = [{"id": i, "text": without_instructions(t)} for i, t in pairs]
+    if window.trimmed:
+        entry["context_trimmed"] = True
+    return entry
 
 
 def _is_told(new: Sentence, draft: list[Sentence]) -> bool:

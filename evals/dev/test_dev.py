@@ -238,6 +238,46 @@ def test_cache_key_separates_every_relevant_setting():
     assert len({base, *variants}) == len(variants) + 1
 
 
+def test_every_step6_configuration_has_its_own_cache_key():
+    s, packet = st(1), "p" * 64
+    from groundwork.config import ContextSettings
+
+    keys = {
+        run.cache_key(
+            s, packet, CONFIG | {"context": ContextSettings(**flags).model_dump()}, "main", 0
+        )
+        for flags in run.CONFIGURATIONS.values()
+    }
+    assert len(keys) == 4 and run.cache_key(s, packet, CONFIG, "main", 0) not in keys
+    assert run.CONFIGURATIONS["off"] == {}  # the baseline: every flag off
+    assert set(run.CONFIGURATIONS) == {"off", "A", "A+C", "A+B+C"}
+
+
+def test_step6_report_keeps_the_step5_report_and_shows_no_statements(tmp_path, monkeypatch):
+    statements = [st(n, text=f"SECRET sentence {n}.") for n in range(12)]
+    records, counts = run.evaluate(statements, PACKETS, Fake(), CONFIG, tmp_path, "main", 1)
+    summary = {"metrics": metrics.summarise(run.rows_for(statements, records)),
+               "counts": dict(counts)}  # fmt: skip
+    folders = {}
+    for name in ("Baseline (pre-change control)", "A"):
+        folder = tmp_path / name.split()[0]
+        folder.mkdir()
+        (folder / "main-summary.json").write_text(json.dumps(summary), encoding="utf-8")
+        ingestion = [{"kind": "text", "seconds": 1.5, "new": True},
+                     {"kind": "pdf", "seconds": 9.0, "new": False}]  # fmt: skip
+        (folder / "main-ingestion.json").write_text(json.dumps(ingestion), encoding="utf-8")
+        folders[name] = folder
+    baseline = tmp_path / "BASELINE.md"
+    baseline.write_text("# Step 5\n\nkept\n\n## Step 6: old\n\nreplaced\n", encoding="utf-8")
+    monkeypatch.setattr(run, "BASELINE", baseline)
+    run.write_step6(folders)
+    text = baseline.read_text("utf-8")
+    assert text.startswith("# Step 5\n\nkept\n\n## Step 6: contextual chunks")
+    assert "replaced" not in text and text.count("## Step 6") == 1
+    assert "SECRET" not in text and "S001" not in text
+    assert "| A | " in text and "1.5 (1 of 2)" in text  # a source stored before isn't timed
+
+
 def test_stability_repeats_are_separate_checker_calls(tmp_path):
     statements = [st(1), st(2)]
     run.evaluate(statements, PACKETS, Fake(), CONFIG, tmp_path, "main", 1)
