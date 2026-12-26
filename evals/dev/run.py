@@ -39,6 +39,15 @@ how many were decomposed, the fallbacks by kind (never their text) and the extra
 
     uv run --project backend python evals/dev/run.py --decompose --work evals/dev/work/step8/on
     uv run --project backend python evals/dev/run.py --step8-report   # BASELINE.md, Step 8 part
+
+Step 10 (D-038): `--record FOLDER` saves every model call of the run with its whole request and
+reply (`replay.py`); `--replay FOLDER` checks again from those calls without the models, making
+live only a call that isn't recorded, and `--disable RULE,...` switches fuzzy rules off in a
+replay. Neither writes BASELINE.md; keep the folders and `--work` outside the repository.
+
+    uv run --project backend python evals/dev/run.py --record $TAPE --work $SCRATCH/recorded
+    uv run --project backend python evals/dev/run.py --replay $TAPE --work $SCRATCH/x \
+        --disable added_time
 """
 
 import argparse
@@ -229,6 +238,9 @@ def cache_key(statement: Statement, packet: str, config: dict, mode: str, repeat
         body["verifier"] = config["verifier"]
     if config.get("decompose") is not None:  # Step 8: claim decomposition
         body["decompose"] = config["decompose"]
+    for name in ("tape", "disabled"):  # Step 10: replayed calls and switched-off rules
+        if config.get(name):
+            body[name] = config[name]
     return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
 
 
@@ -315,14 +327,14 @@ def rows_for(statements: list[Statement], records: list[dict]) -> list[dict]:
 class ProductChecker:
     """The product's own save-draft verification, run in this thread, one call at a time."""
 
-    def __init__(self, folder: Path, settings, speech, context=None):
+    def __init__(self, folder: Path, settings, speech, context=None, transport=None, tape=None):
         from groundwork.db import Database
         from groundwork.llm import OllamaModel
         from groundwork.media import MediaReader
         from groundwork.service import Worker
         from groundwork.verify import ModelJudge
 
-        model = OllamaModel(settings)
+        model = OllamaModel(settings, transport)
         if context is None:
             self.db = Database(guard(folder))
         else:
@@ -330,7 +342,14 @@ class ProductChecker:
 
             notes = SectionNotes(model, model_id(model)) if context.section_notes else None
             self.db = Database(guard(folder), context=context, notes=notes)
-        self.media = MediaReader(model, speech)
+        if tape is None:
+            self.media = MediaReader(model, speech)
+        else:
+            from replay import transcriber
+
+            from groundwork.media import _whisper
+
+            self.media = MediaReader(model, speech, transcriber(tape, _whisper(speech.name)))
         self.worker = Worker(self.db, model, ModelJudge(model))  # never started
         self.sources: dict[str, list[str]] = {}
         self.ingestion: list[dict] = []
@@ -396,15 +415,27 @@ def _get(base_url: str, path: str) -> dict:
     return httpx.get(f"{base_url}{path}", timeout=10, trust_env=False).raise_for_status().json()
 
 
-def configuration(
-    context: str | None = None, verifier: str | None = None
-) -> tuple[dict, object, object]:
-    from groundwork.config import SpeechSettings, model_settings_from_env
-
-    settings, speech = model_settings_from_env(), SpeechSettings()
+def ollama_identity(settings) -> dict:
     tags = {m["name"]: m for m in _get(settings.base_url, "/api/tags")["models"]}
     if settings.name not in tags:
         raise SystemExit(f"The model {settings.name} is not installed; nothing is downloaded.")
+    return {
+        "model": settings.name,
+        "model_digest": tags[settings.name]["digest"],
+        "ollama_version": _get(settings.base_url, "/api/version")["version"],
+    }
+
+
+def configuration(
+    context: str | None = None, verifier: str | None = None, ollama: dict | None = None
+) -> tuple[dict, object, object]:
+    """`ollama`: the recorded model identity, for a replay that doesn't ask Ollama."""
+    from groundwork.config import SpeechSettings, model_settings_from_env
+
+    settings, speech = model_settings_from_env(), SpeechSettings()
+    ollama = ollama or ollama_identity(settings)
+    if ollama["model"] != settings.name:
+        raise SystemExit("The recording was made with another model.")
     commit = subprocess.run(
         ["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True
     ).stdout.strip()
@@ -418,8 +449,8 @@ def configuration(
     config = {
         "code_digest": code_digest(),
         "model": settings.name,
-        "model_digest": tags[settings.name]["digest"],
-        "ollama_version": _get(settings.base_url, "/api/version")["version"],
+        "model_digest": ollama["model_digest"],
+        "ollama_version": ollama["ollama_version"],
         "settings": settings.model_dump(mode="json"),
         "speech": speech.model_dump(mode="json"),
         "commit": commit,
@@ -880,7 +911,15 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--step7-report", action="store_true", help="write the Step 7 part only")
     parser.add_argument("--decompose", action="store_true", help="Step 8: decomposition on")
     parser.add_argument("--step8-report", action="store_true", help="write the Step 8 part only")
+    parser.add_argument("--record", type=Path, help="Step 10: save every model call here")
+    parser.add_argument("--replay", type=Path, help="Step 10: answer model calls from here")
+    parser.add_argument("--disable", default="", help="Step 10: rules to switch off in a replay")
     args = parser.parse_args(argv)
+    disabled = sorted(filter(None, args.disable.split(",")))
+    if args.record and args.replay:
+        raise SystemExit("--record and --replay exclude each other.")
+    if disabled and not args.replay:
+        raise SystemExit("--disable works only in a replay.")
     if args.step8_report:
         write_step8()
         return
@@ -899,7 +938,31 @@ def main(argv: list[str] | None = None) -> None:
         raise SystemExit("--repeats must be at least 1.")
     statements = load_statements()
     scored, _, excluded = eligible(statements)
-    config, settings, speech = configuration(args.context, args.verifier)
+    tape_folder = args.record or args.replay
+    recorded = None
+    if args.replay:
+        recorded = json.loads((guard(args.replay) / "tape.json").read_text("utf-8"))["ollama"]
+    config, settings, speech = configuration(args.context, args.verifier, recorded)
+    tape = transport = None
+    if tape_folder:
+        import replay
+
+        from groundwork import verifier as v
+
+        identity = {
+            "ollama": {k: config[k] for k in ("model", "model_digest", "ollama_version")},
+            "minicheck": {"model": v.MODEL_ID, "scoring": v.SCORING},
+            "speech": config["speech"],
+        }
+        tape = replay.Tape(guard(tape_folder), identity, replay=bool(args.replay))
+        transport = replay.OllamaTape(tape, lambda: ollama_identity(settings))
+        backend = v.MiniCheckBackend
+        v._SHARED = v.IndependentVerifier(
+            backend=lambda s: replay.MiniCheckTape(tape, lambda: backend(s))
+        )
+        replay.switch_off(disabled)
+        config["tape"] = "replay" if args.replay else "record"
+        config["disabled"] = disabled
     verifier_stats = None
     if config["verifier"]["settings"]["mode"] != "qwen" or config["decompose"]["enabled"]:
         from groundwork.verifier import shared
@@ -925,7 +988,7 @@ def main(argv: list[str] | None = None) -> None:
 
         context = ContextSettings(**CONFIGURATIONS[args.context])
         db += "-" + hashlib.sha256(json.dumps(config["context"]).encode()).hexdigest()[:8]
-    checker = ProductChecker(work / db, settings, speech, context)
+    checker = ProductChecker(work / db, settings, speech, context, transport, tape)
     started, cpu_started = time.perf_counter(), sum(os.times()[:2])
     records, counts = evaluate(chosen, packets, checker, config, work, mode, repeats)
     wall = time.perf_counter() - started
@@ -934,6 +997,9 @@ def main(argv: list[str] | None = None) -> None:
     (work / f"{mode}-records.json").write_text(json.dumps(records), encoding="utf-8")
     (work / f"{mode}-ingestion.json").write_text(json.dumps(checker.ingestion), encoding="utf-8")
     print(json.dumps({"mode": mode, "statements": len(chosen), "repeats": repeats} | counts))
+    if tape is not None:
+        (work / "tape-counts.json").write_text(json.dumps(tape.summary()), encoding="utf-8")
+        print(json.dumps({"model_calls": tape.summary()}))
     if args.limit:
         print("Smoke run (--limit): no summary or report written.")
         return
@@ -972,6 +1038,8 @@ def main(argv: list[str] | None = None) -> None:
             "ingestion": ingestion_total(checker.ingestion),
             "resources": used,
             "verifier_stats": asdict(verifier_stats) if verifier_stats else None,
+            "tape": tape.summary() if tape is not None else None,
+            "disabled": disabled,
         }
         (work / "main-summary.json").write_text(json.dumps(summary), encoding="utf-8")
         o = per_repeat[0]["overall"]
@@ -985,8 +1053,8 @@ def main(argv: list[str] | None = None) -> None:
                 }
             )
         )
-    if args.context is None and args.verifier is None and not args.decompose:
-        # Steps 6 to 8 keep the Step 5 report
+    if args.context is None and args.verifier is None and not args.decompose and tape is None:
+        # Steps 6 to 10 keep the Step 5 report
         write_report(work)
 
 

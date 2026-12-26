@@ -242,3 +242,59 @@ Why the control differs from Step 7: two statements changed status with decompos
 What decomposition could show here is limited: the development statements are mostly single facts, and the heuristic picked 6 of 164. Of those, 1 was decomposed, and its status didn't change. On 3, MiniCheck found a claim copied from the sentence not entailed by it (probabilities 0.07–0.39), the short-evidence weakness noted in Step 7. The 0.5 threshold was not changed. One prompt adjustment was made on these development statements before the runs: the claims are listed before the "separable" decision, with an example of two facts. Before it, Qwen kept 5 of 6 sentences whole.
 
 Resources: both runs ran the same code (digest `a91b32c3d02d…`), the verifier in `verifier_clears` mode, with MiniCheck loaded in 6.8 s and 7.0 s, no verifier no-opinion results and no failed checks. Each run took 15.7 minutes; peak RAM of the evaluation process was 3.6 GB in both. Qwen used 4.3 GB of graphics memory. Free system RAM fell to 0.5 GB at the lowest (median 1.2 GB), with Chrome still open.
+
+## Step 10: fuzzy rule pruning (D-038)
+
+Same 164 statements, labels, definitions, model settings and source packets, with the default checker (`verifier_clears`, decomposition off). One live run recorded every model call with its whole request and reply (`--record`): 646 Qwen calls, 279 MiniCheck support and 92 token counts, 4 transcriptions. Replays (`--replay`) answer each call only from a recording of the very same request and model identity; a call that isn't recorded is made live and recorded. Replaying the recording without changes reproduced every statement's check exactly (statuses, reasons and quotes; 0 live calls, 6 s). Recordings stay on the owner's computer.
+
+**One rule off at a time** (`evals/dev/ablate.py`), against the replayed base. "Removable" means: no caught problem statement lost, false flags not higher, exact not lower, no failed check. Status changes are counted by label; live calls are those a replay had to make because the change asked something new.
+
+| Switched off | Recall | False flags | Exact | Status changes | Live calls | Criteria | Decision |
+|---|---|---|---|---|---|---|---|
+| nothing (base) | 88/89 | 15/75 | 137/164 | none | 0 | removable | base |
+| `lost_doubt` | 88/89 | 15/75 | 137/164 | none | 0 | removable | kept: tests from recorded real failures cover it |
+| `lost_limit` | 88/89 | 15/75 | 137/164 | none | 1 | removable | kept: tests from recorded real failures cover it |
+| `stronger_words` | 88/89 | 14/75 | 138/164 | supported: needs_confirmation -> supported (1) | 7 | removable | **removed** |
+| `own_doubt` | 88/89 | 12/75 | 140/164 | supported: needs_confirmation -> supported (1); supported: unsupported -> supported (2) | 15 | removable | **removed** |
+| `lost_exception` | 88/89 | 15/75 | 137/164 | none | 0 | removable | **removed** |
+| `more_than_said` | 88/89 | 15/75 | 137/164 | none | 0 | removable | kept: tests from recorded real failures cover it |
+| `other_people` | 88/89 | 15/75 | 137/164 | none | 0 | removable | kept: tests from recorded real failures cover it |
+| `added_link` | 88/89 | 14/75 | 138/164 | supported: unsupported -> supported (1) | 4 | removable | kept: tests from recorded real failures cover it |
+| `unattributed_view` | 88/89 | 15/75 | 137/164 | none | 0 | removable | **removed** |
+| `denies_what_is_unknown` | 88/89 | 15/75 | 137/164 | none | 0 | removable | kept: tests from recorded real failures cover it |
+| `other_thing_alone` | 88/89 | 15/75 | 137/164 | none | 0 | removable | kept: tests from recorded real failures cover it |
+| `added_time` | 88/89 | 15/75 | 137/164 | none | 0 | removable | **removed** |
+| `added_rate` | 88/89 | 15/75 | 137/164 | none | 0 | removable | kept: tests from recorded real failures cover it |
+| `feelings` | 88/89 | 15/75 | 137/164 | none | 0 | removable | kept: tests from recorded real failures cover it |
+| `drops_subject` | 88/89 | 15/75 | 137/164 | none | 0 | removable | **removed** |
+| `inferred_from_looks` | 88/89 | 15/75 | 137/164 | none | 0 | removable | kept: tests from recorded real failures cover it |
+| `topic_named` | 88/89 | 15/75 | 137/164 | none | 21 | removable | kept: only skips model questions (removing it adds calls) |
+| `shares_topic` | 88/89 | 15/75 | 137/164 | none | 1 | removable | kept: only skips model questions (removing it adds calls) |
+| `only_figures` | 87/89 | 15/75 | 136/164 | contradicted: conflicting -> supported (1) | 3 | keep | kept: switching it off lost a caught contradiction |
+
+**Together:**
+
+| Switched off | Recall | False flags | Exact | Status changes | Live calls | Criteria |
+|---|---|---|---|---|---|---|
+| All 18 that passed alone | 88/89 | 11/75 | 141/164 | supported: needs_confirmation -> supported (2); supported: unsupported -> supported (2) | 7 | met |
+| The 16 without the topic gates | 88/89 | 10/75 | 142/164 | supported: needs_confirmation -> supported (2); supported: unsupported -> supported (3) | 0 | met |
+| **The 6 removed** | 88/89 | 11/75 | 141/164 | supported: needs_confirmation -> supported (2); supported: unsupported -> supported (2) | 0 | met |
+
+The ablation made 59 live calls in all, every one a Qwen call (no MiniCheck or speech); a later replay reuses a call made live before, so combined runs needed few or none.
+
+Thirteen rules changed nothing on this set: its statements don't contain what they look for. Passing the criteria here was required, not sufficient. Ten of them are kept because tests built from recorded failures (the first Gate B run, Gate A, live drafts) cover them; the owner chose to remove only the six without such a case: `lost_exception`, `drops_subject`, `added_time`, `unattributed_view`, `stronger_words` and the second-look trigger on the judge's own doubt.
+
+**Results**
+
+| Run | Recall | False-flag rate | Exact (app-mapped) | Failed | Median / max check (s) | Qwen calls |
+|---|---|---|---|---|---|---|
+| Recorded baseline (live) | 88/89 = 98.9% (93.9%–99.8%) | 15/75 = 20.0% (12.5%–30.4%) | 137/164 = 83.5% (77.1%–88.4%) | 0 of 164 | 4.6 / 17.3 | 646 |
+| Replay baseline | 88/89 = 98.9% (93.9%–99.8%) | 15/75 = 20.0% (12.5%–30.4%) | 137/164 = 83.5% (77.1%–88.4%) | 0 of 164 | replay | 646 replayed |
+| Pruned replay | 88/89 = 98.9% (93.9%–99.8%) | 11/75 = 14.7% (8.4%–24.4%) | 141/164 = 86.0% (79.8%–90.5%) | 0 of 164 | replay | 655 replayed, 2 reused |
+| Pruned live | 88/89 = 98.9% (93.9%–99.8%) | 11/75 = 14.7% (8.4%–24.4%) | 141/164 = 86.0% (79.8%–90.5%) | 0 of 164 | 4.6 / 17.4 | 657 |
+
+**Paired, pruned live against the recorded baseline:** statements with a changed status: 4, all correct statements that lost a flag (needs_confirmation -> supported 2, unsupported -> supported 2); correct statements 4 flags removed / 0 added (p = 0.125, n = 75); problem statements 0 removed / 0 added (p = 1.0, n = 89). Exact McNemar, two-sided. The pruned live run gave the same check as the pruned replay for every statement, reasons and quotes included. In the single-rule replays, these four came from the second-look triggers: one from `stronger_words`, three from the own-doubt trigger, which let the second look and the verifier clear wording differences.
+
+What this shows: the six rules made no catch on this set, and removing them lost none. Four fewer false flags is not shown to be an improvement: p = 0.125, the intervals overlap, and Qwen's answers vary by one or two statements between sessions (Step 8). The six rules may still have caught cases this set lacks: their tests were hand-written, not recorded failures.
+
+Resources: the pruned live run took 15.9 minutes (recorded baseline 15.7), with 11 more Qwen calls (+1.7%), the extra second looks. Peak RAM of the evaluation process was 3.6 GB in both; Qwen used 4.3 GB of graphics memory. Free RAM fell to 0.4 GB at its lowest in the pruned run (1.1 GB in the baseline run), with Chrome and Word open. Labels are construction-derived or from an AI panel; nobody has checked them. One seed.

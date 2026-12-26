@@ -182,7 +182,7 @@ The steps in execution order. **M** means a model decides; **C** means determini
 | 3 | Find passages | `find_passages` (`verify.py:643`) | Cited passages, keyword matches from each source in turn (up to 12), plus neighbours (up to 24). Instruction passages are dropped | C |
 | 4 | First judgement | `ModelJudge.__call__` (`verify.py:149`), prompt `judge.md` | Returns a `Judgement` (`verify.py:97`): reason, claim type, supporting and contradicting quotes, one verdict | M |
 | 5 | Read everything | `_judge_passages` (`verify.py:339`) | If the verdict is `not_mentioned` and at most 24 other passages exist, the judge reads them too | M |
-| 6 | Second look | `_look_again` (`verify.py:488`), prompt `second_look.md` | When the judge says "goes beyond", or accepts while a limit or its own doubt is visible, the model says what kind of difference it is, twice | M |
+| 6 | Second look | `_look_again` (`verify.py:488`), prompt `second_look.md` | When the judge says "goes beyond" and code finds no lost limit, or accepts while a limit is missing, the model says what kind of difference it is, twice | M |
 | 7 | Instruction check | `_judge_passages` (`verify.py:349-362`), `followup.speaks` | Each quoted passage, minus instruction sentences, is asked: "states" or "orders_text"? Orders are removed and the judge asks again | M + C |
 | 8 | Quotes are real | `_real_quotes` (`verify.py:1054`) | A quote counts only if its words are in the named passage and have at least 3 words | C |
 | 9 | Close reading | `_judge_closely` (`verify.py:364`) | If nothing was found, the judge sees only the cited passages and their neighbours | M |
@@ -201,9 +201,10 @@ The rules inside `decide`, in order (`verify.py:724-935`):
 6. **Ownership:** a first-person sentence needs a *mine* passage (`:859-862`).
 7. **AI notes:** they never support alone (`:863-864`), and can't show jobs or feelings (`:865-872`).
 8. **Wording rules:**
-   - `lost_doubt`, `more_than_said`, `other_people`, `added_link` (`:880-892`);
-   - `lost_exception`, `wrong_speaker`, `unattributed_view`, `denies_what_is_unknown`, `other_thing_alone` (`:893-908`);
-   - `added_time`, `added_rate` (`:910-913`).
+   - `lost_doubt`, `more_than_said`, `other_people`, `added_link`;
+   - `wrong_speaker`, `denies_what_is_unknown`, `other_thing_alone`;
+   - `added_rate`.
+   D-038 removed `lost_exception`, `unattributed_view`, `added_time` and the "Spent ten years" check (`drops_subject`).
 9. **Numbers:** every number in the sentence must be in the evidence, allowing fair rounding and other forms (`:914-927`).
 10. **Quotations:** every quotation must be in the evidence (`:928`).
 11. **Feelings:** stated feelings must be in the evidence (`:930-934`).
@@ -245,20 +246,17 @@ The rules inside `decide`, in order (`verify.py:724-935`):
 | Another report's figure | `reports_other_figure` (`:738`), `reported_figures` (`:774`) | "A later note suggests 60" | D-026, D-029 |
 | Another amount | `amounts` (`:124`), `other_figure` (`:374`), `part_of` (`:359`), `_other_amount` (`verify.py:1000`), `earlier_figures` (`:980`), `rounds` (`:432`), `same_amount` (`:460`) | Another number for the same counted thing, except a part of a group, a start value or a fair rounding | D-021, D-027, D-034 |
 | Added rate | `added_rate` (`:884`) | "per week" | D-027 |
-| Added time | `added_time` (`:862`) | "three months ago" from "three-month course" | Origin not recorded |
 | Unknown denied | `denies_what_is_unknown` (`:920`) | "we shouldn't assume it was X" → "it wasn't X" | D-027 |
 | "Alone" | `other_thing_alone` (`:953`) | "alone" moved to another subject | D-027 |
-| Someone's view | `unattributed_view` (`:846`) | Another person's "I think" stated as fact | D-031 |
-| Exception dropped | `lost_exception` (`:640`) | "never" or "all" without the source's "only for …" | Not traced to a decision |
-| Stronger words | `stronger_words` (`:1037`) | "all", "never", "because" not in the evidence; keeps a "goes beyond" verdict | D-022 |
 | Looks vs facts | `inferred_from_looks` (`:1021`), `mentions_picture` (`:1033`) | A job, relationship or feeling read from an image | D-028 |
 | Several → many | `more_than_said` (`:556`) | "many", "most", "all" where the passage says "several", "some" | D-034 |
 | Other people | `other_people` (`:524`), groups list (`:509`) | "parents" where the passages say "families" | D-034 |
 | Added "of them" | `added_link` (`:544`) | "three of them" that no passage relates | D-034 |
 | Feelings | `feelings` (`:1066`), `claims_a_feeling` (`:1071`) | "felt", "proud", "loved" … without a passage that has them | D-034 |
-| Dropped "I" | `drops_subject` (`:1149`) | "Spent ten years in sales" | Not traced to a decision |
 | Topic words | `names_topic`, `about_another`, `shares_topic` (`:173-198`) | Whether a sentence already names what a passage is about; skips needless model questions | D-031 |
 | Only a figure differs | `only_figures` (`:349`) | The model names just a number as the difference | D-031 |
+
+**Removed by D-038** after replay ablation on the development set: `lost_exception`, `drops_subject`, `added_time`, `unattributed_view`, `stronger_words` and the second-look trigger on the judge's own doubt (`_OWN_DOUBT`). None caught a problem statement there, and none had a test from a recorded real failure. The other fuzzy rules above were tested the same way; they also made no difference on that set, but stay because tests from recorded Gate B or live-run failures cover them. `only_figures` stays because switching it off lost a caught contradiction.
 
 **Writing-side rules** that never change a status: `stock_phrase` (`:1144`), `copies` (`:318`), `repeats`, `says_again`, `adds_little`, `same_point` (`:231-275`), `asks_readers` and `to_readers` (`:221-226`), and `tells_the_story` (`:281`). They steer the agent and the writer (D-033, D-034).
 

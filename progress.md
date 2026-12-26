@@ -130,7 +130,24 @@ Built: M1 to M12. PDF and DOCX evidence opens as text with its page or paragraph
      - Proposing and validating took about 1 s per picked sentence (+1.1 s median per picked statement).
    - **Limitations:** few multi-fact sentences in the development set, labels nobody has checked, and one seed. A single prompt adjustment was made on development statements before the runs.
 
-Later improvements, each to be justified by measured failures: hybrid retrieval and reranking, a table of facts, an injection filter, rule pruning and calibration (contextual chunks, a separate verifier model and claim decomposition were tested in Steps 6 to 8).
+9. Deferred by the owner, for later.
+
+10. Rule pruning. **Step 10 done 2026-12-26 ([D-038](docs/DECISIONS.md#d-038-six-fuzzy-wording-rules-removed)): six fuzzy wording rules removed; the default stays `verifier_clears`, decomposition off.**
+   - **Replay harness:** `evals/dev/run.py --record` saves every Qwen, MiniCheck and speech call with its whole request and reply. `--replay` answers each call only from a recording of the same request and model identity, makes any other call live, records it and counts it. `--disable` switches rules off in a replay, and `evals/dev/ablate.py` runs one replay per rule. Replaying the recorded baseline reproduced it exactly, reasons and quotes included. Recordings stay on the owner's computer.
+   - **Ablation:** 19 candidates, one at a time. 18 met the criteria alone (`only_figures` lost a caught contradiction), and 13 changed nothing because the development set lacks what they look for. The topic gates stay because removing them only adds model calls. Ten rules stay because tests from recorded Gate B, Gate A or live-run failures cover them. The owner chose to remove the six without such a case: `lost_exception`, `drops_subject`, `added_time`, `unattributed_view`, `stronger_words` and the own-doubt trigger of the second look. 59 live Qwen calls during the ablation.
+   - **Results:** 164 statements, 0 failures ([results](evals/dev/BASELINE.md#step-10-fuzzy-rule-pruning-d-038)):
+
+   | Run | Recall | False flags | Exact (app-mapped) |
+   |---|---|---|---|
+   | Recorded baseline (live) | 88/89 (93.9–99.8%) | 15/75, 20.0% (12.5–30.4%) | 137/164 |
+   | Replay baseline | 88/89 | 15/75 | 137/164 |
+   | Pruned replay | 88/89 | 11/75, 14.7% (8.4–24.4%) | 141/164 |
+   | Pruned live | 88/89 (93.9–99.8%) | 11/75, 14.7% (8.4–24.4%) | 141/164 |
+
+   - **Changes:** 4 correct statements lost a flag (p = 0.125) and no problem statement changed. The pruned live run matched the pruned replay statement for statement. Within run-to-run variation and overlapping intervals, this is not shown to be an improvement; what it shows is that nothing caught was lost. Runtime 15.9 against 15.7 minutes, 11 more Qwen calls (+1.7%).
+   - **Code:** 106 lines removed from `textcheck.py`; 46 removed and 11 added in `verify.py`. Tests that covered only the six rules were removed.
+
+Later improvements, each to be justified by measured failures: hybrid retrieval and reranking, a table of facts, an injection filter and calibration (contextual chunks, a separate verifier model, claim decomposition and rule pruning were tested in Steps 6 to 10).
 
 ### Handover, 2026-12-16
 
@@ -205,3 +222,4 @@ Two technical questions are unresolved: the speech model's size and the input li
 | 2026-12-26 | Step 6: contextual chunks (D-035) behind three flags, with a pre-change control and a four-way ablation on the development set; none qualified, flags stay off. Gate A, one round, flags off: 21 of 24, three criteria missed (T8 twice without a tool call). 941 backend and evaluation tests pass with 3 expected failures. Lock verified intact; Phase 5 not run |
 | 2026-12-26 | Step 7: independent verifier (D-036). Researched five candidates, tested MiniCheck-Flan-T5-Large alone and beside Qwen, then built it behind four modes with an integrity check for a Transformers loading fault, a self-check and a 4-thread cap; added PyTorch (CPU), Transformers, Safetensors and SentencePiece to the project. Four-mode evaluation: only `verifier_clears` qualified (false flags 14/75 against 17/75, recall 88/89; not shown to be real) and is the default. Gate A, one round: 20 of 24, four criteria missed. 998 backend and evaluation tests pass with 3 expected failures. Lock verified intact; Phase 5 not run |
 | 2026-12-26 | Step 8: claim decomposition (D-037) behind `GROUNDWORK_DECOMPOSE`, off by default: code heuristic, Qwen proposal, code grounding, MiniCheck entailment both ways, per-claim checks with the worst status, code checks again on the whole sentence, whole-sentence fallback. Development evaluation off against on: no qualification (false flags 15/75 both, exact 137 and 138 of 164), stays off; no Gate A. The control's change from Step 7 traced to Qwen's run-to-run variation. 1,058 backend and evaluation tests pass with 3 expected failures. Lock verified intact; Phase 5 not run |
+| 2026-12-26 | Step 10: rule pruning (D-038). Record and replay harness for the development run (`--record`, `--replay`, `--disable`, `evals/dev/ablate.py`); the replay reproduced the live baseline exactly. One-rule ablation of 19 fuzzy candidates, then combinations; six rules without a recorded real case removed (`lost_exception`, `drops_subject`, `added_time`, `unattributed_view`, `stronger_words`, own-doubt trigger), by the owner's choice. Pruned live run: recall 88/89, false flags 11/75, exact 141/164 (baseline 88/89, 15/75, 137/164), identical to the pruned replay; not shown to be an improvement (p = 0.125). 59 live Qwen calls during the ablation. Fixed a timing-dependent Step 8 test. 1,065 backend and evaluation tests pass with 3 expected failures. Lock verified intact; Phase 5 not run |

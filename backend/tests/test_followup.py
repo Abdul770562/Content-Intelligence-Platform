@@ -17,7 +17,6 @@ from groundwork.textcheck import (
     names_topic,
     only_figures,
     other_figure,
-    unattributed_view,
 )
 from groundwork.verify import NOT_CHECKED, ModelJudge, Verifier, rival_passages, verify_run
 from test_verify import judge
@@ -347,24 +346,6 @@ def test_the_agent_is_told_that_an_instruction_is_not_evidence():
     ]
     assert "note" not in first
     assert "isn't evidence" in second["note"]
-
-
-@pytest.mark.parametrize(
-    ("sentence", "expected"),
-    [
-        ("The village needs a new hall.", "In my opinion"),
-        ("In the councillor's opinion, the village needs a new hall.", None),
-        ("The councillor thinks that the village needs a new hall.", None),
-    ],
-)
-def test_somebodys_view_is_not_a_fact(sentence, expected):
-    assert unattributed_view(sentence, ["In my opinion, the village needs a new hall."]) == expected
-
-
-def test_a_foreign_view_stated_as_fact_is_flagged():
-    s = EvidenceStore()
-    s.add_text("Letter", "In my opinion, the village needs a new hall.", "someone_else")
-    assert check(s, "The village needs a new hall.", FollowUp(), ["S1-1"]).status == "unsupported"
 
 
 # --- what holds for all of them

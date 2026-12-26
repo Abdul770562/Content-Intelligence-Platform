@@ -193,12 +193,6 @@ def test_first_person_claims_need_the_authors_own_source(store):
     assert check(store, own, judge(["S1-3"]), cites=("S1-3",)).status == "supported"
 
 
-def test_a_personal_claim_without_the_word_i_is_caught(store):
-    hidden = "Spent 3 hours cleaning the hall."
-    result = check(store, hidden, judge(["S2-2"], claim_type="experience"), cites=("S2-2",))
-    assert result.status == "needs_confirmation"
-
-
 def test_the_judges_label_alone_does_not_make_a_claim_personal(store):
     plain = "The hall was cleaned for 3 hours."
     result = check(store, plain, judge(["S2-2"], claim_type="experience"), cites=("S2-2",))

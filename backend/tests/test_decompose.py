@@ -388,7 +388,7 @@ def test_switched_off_nothing_changes():
     off, _ = run(judge, decompose=False)
     before, _ = run(plain, decompose=False)
     assert judge.proposed == [] and off.decomposition is None
-    assert off.model_dump() == before.model_dump()
+    assert off.model_dump(exclude={"seconds"}) == before.model_dump(exclude={"seconds"})
     assert judge.judged == inner.judged and set(judge.judged) == {SENTENCE}
 
 

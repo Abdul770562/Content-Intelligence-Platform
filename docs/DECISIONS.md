@@ -248,6 +248,23 @@ Don't rewrite an accepted decision; add a new one that replaces it. Library comp
 **Why:** A sentence with two facts can be accepted because the judge finds one of them. Splitting it should let each fact be judged against its own evidence, and the validation keeps the split from adding or losing meaning. On the 164 development statements ([results](../evals/dev/BASELINE.md#step-8-claim-decomposition-d-037)), with decomposition on: recall 88/89, false flags 15/75 (20.0%, CI 12.5–30.4%), exact 138/164 (84.1%); off, in the same session: 88/89, 15/75, 137/164. The rule needed recall of at least 95%, false flags of at most 18.7% and exact matches of at least 84.8%, the Step 7 figures. The heuristic picked 6 statements, 1 was decomposed, and no flag changed. The control's difference from Step 7 is variation in Qwen's answers between runs: the Step 7 code gave the same answers as the new code when both were checked again in one session.
 **Trade-off:** Little evidence either way: the development set has few multi-fact sentences. MiniCheck rejects many faithful claims copied from a short sentence (3 of 5 proposals that reached it), so most proposals fall back. The heuristic misses present-tense verbs it doesn't know ("and bake…"), and the grounding rules reject rewordings ("that was a mistake" → "I made a mistake"). When it is on, a picked sentence takes about 1 s more to propose and validate, plus a full check per claim. The code is kept for a set with more multi-fact sentences.
 
+### D-038: Six fuzzy wording rules removed
+
+**Decision:** Six hand-written rules are deleted, with the tests that covered only them. Ten other fuzzy wording rules, the two topic gates and `only_figures` stay, and so do all deterministic checks (numbers, quotes, citations, ownership, permissions and limits, instruction filtering, contradictions found by code).
+
+| Rule | Origin | Alone, replayed (recall, false flags, exact; base 88/89, 15/75, 137/164) |
+|---|---|---|
+| `lost_exception`: "never" without the source's "only for …" | Initial code (`fda98ea`), no decision | No change |
+| `drops_subject`: "Spent ten years in sales" counts as "I" when the judge says "experience" | Initial code (`fda98ea`), no decision | No change |
+| `added_time`: "three months ago" not in the evidence | Separate writer call (`e492792`), no decision | No change |
+| `unattributed_view`: someone's "In my opinion" stated as fact | D-031 | No change |
+| `stronger_words`: "all", "never", "because" not in the evidence keep a "goes beyond" verdict from the second look | D-022 | 88/89, 14/75, 138/164 (1 live call of 7 new) |
+| Own-doubt trigger (`_OWN_DOUBT`): a second look for an accepted sentence whose reason says "not found in" | D-022 | 88/89, 12/75, 140/164 (15 new calls, made live) |
+
+**Alternatives:** Removing all 16 rules that passed the criteria alone (together: 88/89, 10/75, 142/164); keeping every rule; switching rules off with flags instead of deleting them.
+**Why:** Step 10 recorded every model call of a live development run and replayed it, switching one candidate off at a time (`evals/dev/replay.py`, `ablate.py`). The replay reproduced the live run exactly. A rule could go only if no caught problem statement was lost, false flags didn't rise and exact matches didn't fall. 18 of 19 candidates passed alone. `only_figures` failed (it lost a caught contradiction). The topic gates passed but only skip model questions, so removing them would just add calls. Thirteen of the 18 changed nothing: the development statements don't contain what they look for, so passing there is necessary, not sufficient. Tests built from recorded failures (Gate B, Gate A, live drafts) cover ten of them, so they stay. The owner chose to remove the six without such a case. Together, replayed: 88/89, 11/75, 141/164, with no caught problem lost. Live, once: the same, statement for statement ([results](../evals/dev/BASELINE.md#step-10-fuzzy-rule-pruning-d-038)).
+**Trade-off:** The four false flags fewer (p = 0.125) are not shown to be an improvement. The six rules caught nothing on this set, but may have caught cases it lacks; their tests were hand-written. Without the two second-look rules, more "goes beyond" verdicts get a second look: 11 more Qwen calls (+1.7%) over the 164 statements. A sentence such as "Spent ten years in sales" now needs a *mine* source only if it says "I" or "we".
+
 ## Unresolved
 
 None of these may be settled by preference alone.

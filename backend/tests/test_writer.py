@@ -14,7 +14,6 @@ from groundwork.llm import ModelError, OllamaModel
 from groundwork.media import ImageReading, image_passages
 from groundwork.service import run_task
 from groundwork.textcheck import (
-    added_time,
     amounts,
     named_things,
     repeats,
@@ -317,20 +316,6 @@ def test_one_sentence_can_be_replaced_by_several_that_all_pass(store):
     assert [s.status for s in record.steps] == ["ok"] * 5
     assert not record.steps[2].revision.applied
     assert texts(record) == [BUILT[0], "It sends its readings over radio.", FAILED[0]]
-
-
-@pytest.mark.parametrize(
-    ("text", "source", "added"),
-    [
-        ("Three months ago, I joined.", "I had a three-month course.", "Three months ago"),
-        ("Last month we met.", "We met.", "Last month"),
-        ("This year, we met.", "We met.", "This year"),
-        ("We met last week.", "We met last week.", None),
-        ("The last month of the trial was calm.", "It was calm in the last month.", None),
-    ],
-)
-def test_a_time_that_no_source_gives(text, source, added):
-    assert added_time(text, source) == added
 
 
 def test_repairs_are_bounded_and_then_no_longer_offered(store):

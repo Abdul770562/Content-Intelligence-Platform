@@ -49,12 +49,10 @@ from groundwork.textcheck import (
     about_another,
     added_link,
     added_rate,
-    added_time,
     amounts,
     claims_a_feeling,
     denies_proof,
     denies_what_is_unknown,
-    drops_subject,
     earlier_figures,
     feelings,
     hashtag_words,
@@ -66,7 +64,6 @@ from groundwork.textcheck import (
     is_remark,
     is_taken_back,
     lost_doubt,
-    lost_exception,
     lost_limit,
     mentions_picture,
     more_than_said,
@@ -89,9 +86,7 @@ from groundwork.textcheck import (
     same_amount,
     shared_words,
     shares_topic,
-    stronger_words,
     takes_back,
-    unattributed_view,
     without_instructions,
     words_only_in,
     wrong_speaker,
@@ -373,13 +368,6 @@ class _Earlier(BaseModel):
     contradicts: dict[str, Finding] = {}
     experience: bool = False
     looks: dict[str, Look] = {}  # by source
-
-
-# The judge sometimes names something added and then accepts the sentence anyway.
-_OWN_DOUBT = re.compile(
-    r"\b(?:an added|"
-    r"(?:not|isn't|never) (?:\w+ ){0,2}(?:found|stated|mentioned|supported) (?:in|by))\b"
-)
 
 
 class Verifier:
@@ -832,10 +820,10 @@ class Verifier:
     ) -> Judgement:
         """Compare the sentence with the quoted passages only, where the first answer is doubtful.
 
-        That is when the judge calls the sentence stronger than its support, which is often just
-        other wording. It is also when the judge accepts the sentence although a limit is missing
-        or its own reason names something added. A sentence with a contradiction or without
-        support is never compared again.
+        That is when the judge calls the sentence stronger than its support and code finds no
+        missing limit, which is often just other wording. It is also when the judge accepts the
+        sentence although a limit is missing. A sentence with a contradiction or without support
+        is never compared again.
         """
         shown = {p.id: p for p in passages}
         quoted = [q.evidence_id for q in _real_quotes(judgement.supports, shown)]
@@ -844,9 +832,9 @@ class Verifier:
         evidence = [shown[i].text for i in quoted]
         limit = lost_limit(text, evidence + _remarks_after(quoted, self._store))
         if judgement.verdict == "goes_beyond":
-            if limit or stronger_words(text, evidence):
+            if limit:
                 return judgement
-        elif not judgement.complete or not (limit or _OWN_DOUBT.search(judgement.reason)):
+        elif not judgement.complete or not limit:
             return judgement
         # Asked twice, with and without the neighbouring passages, because the model is easily
         # persuaded. Both answers must be "same".
@@ -1183,27 +1171,22 @@ def decide(
     ):
         return result("not_checked", "An opinion, question or call to action.")
 
-    # Labels from a model never decide this alone. The judge's label only matters when the
-    # sentence also looks like "Spent ten years in sales", which leaves out the "I".
-    personal = first_person or (
-        judgement.claim_type == "experience" and drops_subject(sentence.text)
-    )
     if ranged and not supporting:
-        status = "needs_confirmation" if personal else "unsupported"
+        status = "needs_confirmation" if first_person else "unsupported"
         limits = ranges[ranged[0].evidence_id]
         supporting = ranged
         return result(status, f'The source gives a range: "{limits}".')
     if not supporting:
-        if personal:
+        if first_person:
             return result("needs_confirmation", "No source of yours supports this personal claim.")
         return result("unsupported", "No passage supports this.")
 
     if not judgement.complete:
-        status = "needs_confirmation" if personal else "unsupported"
+        status = "needs_confirmation" if first_person else "unsupported"
         return result(status, f"The sources don't fully say this. {judgement.reason}".strip())
 
     usable = supporting
-    if personal:
+    if first_person:
         usable = [q for q in supporting if _ownership(q, store) == "mine"]
         if not usable:
             return result("needs_confirmation", "Only someone else's source supports this.")
@@ -1237,8 +1220,6 @@ def decide(
         return result("unsupported", f'The source says "{swapped[1]}", not "{swapped[0]}".')
     if link := added_link(sentence.text, quotes):
         return result("unsupported", f'The source doesn\'t make this link: "{link}".')
-    if limit := lost_exception(sentence.text, [shown[q.evidence_id].text for q in usable]):
-        return result("unsupported", f'The source makes an exception: it says "{limit}".')
 
     quoted_sources = {shown[q.evidence_id].source_id for q in usable}
     titles = " ".join(store.sources[i].title for i in quoted_sources)
@@ -1246,20 +1227,15 @@ def decide(
         return result("unsupported", f'The source says this as "I" and doesn\'t name {name}.')
 
     texts = [shown[q.evidence_id].text for q in usable]
-    foreign = all(_ownership(q, store) != "mine" for q in usable)
-    if foreign and (view := unattributed_view(sentence.text, texts)):
-        return result("unsupported", f'This is somebody\'s view: the source says "{view}".')
     if unknown := denies_what_is_unknown(sentence.text, texts):
         return result("unsupported", f'The source leaves this open: it says "{unknown}".')
     if thing := other_thing_alone(sentence.text, texts):
         return result("unsupported", f'The source says "alone" about something else: "{thing}".')
     evidence = " ".join(texts)
-    if when := added_time(sentence.text, evidence):
-        return result("unsupported", f'The sources don\'t say "{when}".')
     if rate := added_rate(sentence.text, evidence):
         return result("unsupported", f'The sources don\'t say "{rate}".')
     stated = numbers(evidence)
-    if personal:
+    if first_person:
         # "We weighed 212, though their report says 178" may take the 178 from their report.
         theirs = " ".join(shown[q.evidence_id].text for q in supporting if q not in usable)
         stated |= reported_figures(sentence.text) & numbers(theirs)

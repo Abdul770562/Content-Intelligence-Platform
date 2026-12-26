@@ -25,13 +25,6 @@ _WORD = "|".join([*_SMALL, *_TENS, *_SCALES])
 _WORDS = re.compile(rf"\b(?:{_WORD})\b(?:[\s-]+(?:and\s+)?(?:{_WORD})\b)*", re.IGNORECASE)
 _FIRST_PERSON = re.compile(r"\b(we|our|ours|us|my|mine|me|myself|ourselves)\b", re.IGNORECASE)
 
-_DROPPED_SUBJECT = re.compile(
-    r"\s*(?:(?:just|recently|finally|never|still|once)\s+)?(?:\w+ed|spent|built|went|got|made|took|"
-    r"ran|led|quit|left|had|was|saw|met|lost|won|grew|wrote|taught|thought|felt|found|gave|became|"
-    r"began|bought|sold|kept|came|knew|told|heard|been)\b",
-    re.IGNORECASE,
-)
-
 
 def normalise(text: str) -> str:
     """Lower case, plain quotes and single spaces, so that copied text can be compared."""
@@ -597,35 +590,6 @@ _REMARK = re.compile(
     r"\s*(?:but|however|although|though|still|this|that|it|these|those(?! who)|whether)\b",
     re.IGNORECASE,
 )
-_ALWAYS = re.compile(
-    r"\b(?:all|every|everyone|everybody|everything|always|never|nobody|no one|none|nothing)\b",
-    re.IGNORECASE,
-)
-_EXCEPTION = re.compile(
-    r"\b(?:only (?:for|if|when|on|in|at|with|after|before|during)|except|unless|apart from|"
-    r"other than)\b",
-    re.IGNORECASE,
-)
-_ALWAYS_TOO = re.compile(
-    _ALWAYS.pattern + r"|\b(?:each|no|not|only|any|whole|entire|both|\w+n't|\w+est|most)\b",
-    re.IGNORECASE,
-)
-_MOST = re.compile(r"\b(?:most (?!of all)(?:of|\w{3,}s|people)|majority|mostly)\b", re.IGNORECASE)
-_MOST_TOO = re.compile(
-    r"\b(?:most\w*|mainly|majority|minority|few|hardly|rarely|seldom|all|every\w*|nobody|none|half|"
-    r"thirds?|quarters?|usually)\b|%|per ?cent|\d",
-    re.IGNORECASE,
-)
-_CAUSE = re.compile(
-    r"\b(?:because|thanks to|due to|owing to|caus(?:e[sd]?|ing)|leads? to|led to|"
-    r"results? (?:in|of|from)|resulted|that's why|which is why|makes?|made|helps?|helped)\b",
-    re.IGNORECASE,
-)
-_CAUSE_TOO = re.compile(
-    _CAUSE.pattern + r"|\b(?:so|since|as|after|therefore|reason|why|for|from|through|to|"
-    r"affect\w*|effects?|suffer\w*)\b",
-    re.IGNORECASE,
-)
 
 
 def lost_limit(sentence: str, evidence: list[str]) -> str | None:
@@ -635,18 +599,6 @@ def lost_limit(sentence: str, evidence: list[str]) -> str | None:
         return None
     found = (_LIMIT.search(normalise(text)) for text in evidence)
     return next((f.group() for f in found if f), None)
-
-
-def lost_exception(sentence: str, evidence: list[str]) -> str | None:
-    """The exception, such as "only for friends", that a sentence with "never" or "all" drops."""
-    if (
-        not _ALWAYS.search(sentence)
-        or re.search(r"\bonly\b", sentence)
-        or _EXCEPTION.search(sentence)
-    ):
-        return None
-    found = [_EXCEPTION.search(normalise(text)) for text in evidence]
-    return found[0].group() if found and all(found) else None
 
 
 def is_remark(sentence: str) -> bool:
@@ -831,45 +783,6 @@ def wrong_speaker(sentence: str, evidence: list[str], titles: str) -> str | None
     return None if normalise(name) in known else name
 
 
-_VIEW = re.compile(
-    r"\b(?:in my (?:opinion|view)|if you ask me|I (?:think|believe|feel|find|would say))\b",
-    re.IGNORECASE,
-)
-_ATTRIBUTED = re.compile(
-    r"\b(?:according to|opinion|view|says?|said|thinks?|thought|believe[sd]?|feels?|felt|"
-    r"finds?|found|argue[sd]?|writes?|wrote|calls?|called|suggest(?:s|ed)?|sees|"
-    r"for (?:him|her|them))\b",
-    re.IGNORECASE,
-)
-
-
-def unattributed_view(sentence: str, evidence: list[str]) -> str | None:
-    """The "I think" in all of the evidence, if the sentence states somebody's view as fact."""
-    found = [_VIEW.search(text) for text in evidence]
-    if not found or not all(found) or _ATTRIBUTED.search(sentence):
-        return None
-    return found[0].group() if found[0] else None
-
-
-_WHEN = re.compile(
-    r"\b(?:yesterday|(?:last|this) (?:night|week|weekend|month|year|spring|summer|autumn|fall|"
-    r"winter)|"
-    r"[\w-]+ (?:days?|weeks?|months?|years?) ago)\b",
-    re.IGNORECASE,
-)
-
-
-def added_time(sentence: str, evidence: str) -> str | None:
-    """The "three months ago" that a "three-month course" turned into.
-
-    When something happened relative to today can only come from the source's own words.
-    """
-    for match in _WHEN.finditer(sentence):
-        if normalise(match.group()) not in normalise(evidence):
-            return match.group()
-    return None
-
-
 _PERIODS = {
     "hour": "hourly",
     "day": "daily",
@@ -1034,20 +947,6 @@ def mentions_picture(sentence: str) -> bool:
     return bool(_PICTURE.search(sentence))
 
 
-def stronger_words(sentence: str, evidence: list[str]) -> bool:
-    """True if the sentence says "all", "never" or "because" and nothing like it is in the
-    evidence."""
-    text = " ".join(evidence)
-    return any(
-        strong.search(sentence) and not similar.search(text)
-        for strong, similar in (
-            (_ALWAYS, _ALWAYS_TOO),
-            (_MOST, _MOST_TOO),
-            (_CAUSE, _CAUSE_TOO),
-        )
-    )
-
-
 def quotations(text: str) -> list[str]:
     """Quoted passages of at least three words. Shorter ones are usually just emphasis."""
     found = re.findall(r'"([^"]+)"', normalise(text))
@@ -1144,8 +1043,3 @@ _STOCK = re.compile(
 def stock_phrase(text: str) -> str | None:
     found = _STOCK.search(text)
     return found.group() if found else None
-
-
-def drops_subject(text: str) -> bool:
-    """True for "Spent ten years in sales", which says "I" without the word."""
-    return bool(_DROPPED_SUBJECT.match(text))

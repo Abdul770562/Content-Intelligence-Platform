@@ -12,7 +12,7 @@ import pytest
 from groundwork.agent.records import Sentence
 from groundwork.evidence import EvidenceStore
 from groundwork.llm import ModelError, ModelTimeout
-from groundwork.textcheck import lost_doubt, lost_exception, lost_limit, same_amount, stronger_words
+from groundwork.textcheck import lost_doubt, lost_limit, same_amount
 from groundwork.verify import Difference, Finding, Judgement, Verifier
 
 FOLDER = Path(__file__).resolve().parents[2] / "evals"
@@ -80,9 +80,7 @@ def test_any_other_difference_keeps_the_flag(kind):
         ("Dogs seem to like the new park.", "Dogs like the new park."),
         ("If it stays dry, we open on Monday.", "We open on Monday."),
         ("Walkers slept better. This doesn't prove that walking helped.", "Walkers slept better."),
-        ("The lift was repaired and rents rose.", "Rents rose because the lift was repaired."),
         ("Some tenants complained.", "All the tenants complained."),
-        ("We let the room only for weddings.", "We never let the room."),
         ("The room holds 40 people.", "The room holds 60 people."),
         ("The ferry may run in winter.", "The ferry runs in winter."),
     ],
@@ -180,27 +178,10 @@ def test_reading_everything_gets_no_second_look():
     assert again.compared == []
 
 
-def test_an_accepted_sentence_with_a_reason_against_it_is_compared_again():
-    store = EvidenceStore()
-    store.add_text("Source", "The shop moved. Sales have grown since then.", "mine")
-    judge = ScriptedJudge(
-        "fully_stated", [Finding(id="S1-1", quote="The shop moved.")], kind="cause"
-    )
-    judge.first.reason = "The cause is not found in the text."
-    sentence = Sentence(text="The move brought more sales.", kind="fact", evidence_ids=[])
-    assert Verifier(store, judge).check(sentence, store.units, 5).status == "unsupported"
-
-
-def test_limits_and_strong_words():
+def test_lost_limits():
     assert lost_limit("It works.", ["It seems to work."]) == "seems"
     assert lost_limit("It might work.", ["It seems to work."]) is None
-    assert lost_exception("We never close.", ["We close only on Mondays."]) == "only on"
-    assert lost_exception("We never close.", ["We have never closed."]) is None
     assert lost_limit("Nobody knows if it works.", ["We can't say whether it works."]) is None
-    assert stronger_words("It always works.", ["It worked."])
-    assert stronger_words("Most visitors liked it.", ["A visitor liked it."])
-    assert not stronger_words("What I like most is tea.", ["I like tea better than coffee."])
-    assert not stronger_words("All of it works.", ["The whole of it works."])
 
 
 # --- the second Gate B run
