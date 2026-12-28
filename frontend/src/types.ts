@@ -133,12 +133,28 @@ export type CheckStatus =
   | "conflicting"
   | "not_checked";
 
+/** The warning levels, and the confirmation that is a type of its own (D-039). */
+export type Level = "critical" | "warning" | "review" | "confirm";
+
+/** What the API says the author should be shown about a flagged sentence. */
+export interface Flag {
+  level: Level;
+  label: string;
+  meaning: string;
+  rank: number; // most urgent first
+}
+
 export interface Sentence {
   id: number;
   text: string;
   kind: string;
   starts_paragraph: boolean;
-  check: { status: CheckStatus; reasons: string[]; checked: boolean } | null;
+  check: {
+    status: CheckStatus;
+    reasons: string[];
+    checked: boolean;
+    warning: Flag | null;
+  } | null;
   decision: { decision: "confirmed" | "rejected"; decided_at: string } | null;
   confirmable: boolean;
   unresolved: boolean;

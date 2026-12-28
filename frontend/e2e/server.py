@@ -2,9 +2,11 @@
 
 Sources, storage, the agent loop, verification rules and the API are the product's own. Only the
 model's answers are fixed: the objective picks a script, and marks in the sentences pick the
-judge's answer.
+judge's answer. The independent verifier is off (`qwen` mode): a browser test must never load the
+real MiniCheck model, whose loading took longer than the tests wait.
 """
 
+import os
 import sys
 import tempfile
 import time
@@ -129,7 +131,7 @@ def judge(text, passages, timeout_s):
     for word in ("seats", "grass", "painted"):
         if word in text:
             return answer("fully_stated", [i for i, t in by_id.items() if word in t])
-    if "40 stalls" in text:
+    if "40 stalls" in text or "of them" in text:  # "three of them": a wording rule flags it
         return answer("fully_stated", ["S1-1"])
     if "safer" in text:
         return answer("goes_beyond", ["S1-1"], reason="The passage doesn't mention safety.")
@@ -150,6 +152,7 @@ judge.look = look
 
 
 def main() -> None:
+    os.environ["GROUNDWORK_VERIFIER_MODE"] = "qwen"  # read when each run's checker is made
     model = Model()
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         media = MediaReader(model, SpeechSettings(), transcribe)

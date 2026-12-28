@@ -298,3 +298,54 @@ Thirteen rules changed nothing on this set: its statements don't contain what th
 What this shows: the six rules made no catch on this set, and removing them lost none. Four fewer false flags is not shown to be an improvement: p = 0.125, the intervals overlap, and Qwen's answers vary by one or two statements between sessions (Step 8). The six rules may still have caught cases this set lacks: their tests were hand-written, not recorded failures.
 
 Resources: the pruned live run took 15.9 minutes (recorded baseline 15.7), with 11 more Qwen calls (+1.7%), the extra second looks. Peak RAM of the evaluation process was 3.6 GB in both; Qwen used 4.3 GB of graphics memory. Free RAM fell to 0.4 GB at its lowest in the pruned run (1.1 GB in the baseline run), with Chrome and Word open. Labels are construction-derived or from an AI panel; nobody has checked them. One seed.
+
+## Step 11: clearing threshold calibration and warning levels (D-039)
+
+Same 164 statements, labels, definitions, model settings and source packets, with the default checker (`verifier_clears`, decomposition off). All threshold comparisons are replays of the Step 10 recording of this checker (`--replay --clear-threshold`); a call a replay hadn't recorded was made live. The Step 11 code records the verifier's score each time it is asked whether to clear a statement (`clear_scores`) and a cause for each status; it asks the models exactly what the Step 10 code asked (the replay at 0.9 made no live call).
+
+**Where the 11 false flags at 0.9 come from** (by mechanism; statements stay off this page): the judge found the sentence contradicted, or two sources disagreed (3, Critical); the judge found that it goes beyond its passage (3: in two the second look's comparison agreed; in one, code found a dropped condition, so there was no second look, and as a first-person plan it is a confirmation); the context follow-up question (2); the number rule, where the figure was in the passage before the quoted one, in the same source (1); the quote check, which dropped the judge's only quote as a two-word fragment of an image's table row (1); a wording rule, `added_link` (1, Review). Only 4 of the 11 reached the verifier at all, with scores from 0.04 to 0.38: **no threshold from 0.5 to 1 would have cleared any of them.** In 5 of the 11, the source as read here supports the flag, which suggests the label may be wrong; the labels stay as they are.
+
+**Calibration** (`evals/dev/calibrate.py`, definitions in its docstring). Nonconformity score: the highest verifier score of a problem statement (label contradicted, unsupported or needs_confirmation) that the verifier scored at least once at 0.9; target clearing risk α = 5%. Finite-sample quantile: k = ⌈(n + 1)(1 − α)⌉, the k-th smallest score q, threshold = the next float above q (a tie with q is never cleared); undefined if k > n. Floor 0.5. Two folds of whole packets, sorted and shuffled with `random.Random(20261228)`, no packet in both.
+
+| Calibrated on | Packets | Statements | Problem statements | Eligible (n) | k | q | Threshold |
+|---|---|---|---|---|---|---|---|
+| Fold A | 15 | 65 | 37 | 19 | 19 | 0.97118 | 0.97118 (the next float above q) |
+| Fold B | 15 | 99 | 52 | 28 | 28 | 0.44699 | 0.5 (raised to the floor) |
+
+With n = 19 and 28, k = n: each fold's threshold sits just above its highest problem score. The bound (number of calibration scores at or above the threshold + 1) / (n + 1) is 1/20 = 5.0% for fold A and 1/29 = 3.4% for fold B.
+
+**Held out**, each fold at the other fold's threshold, against 0.9 on the same statements. Cleared: eligible problem statements with a verifier score at or above the threshold (cleared by the verifier; code checks run afterwards).
+
+| Held-out fold | Threshold | Recall | False-flag rate | Exact (app-mapped) | Problem statements cleared | Lost catches |
+|---|---|---|---|---|---|---|
+| B, at 0.9 | 0.9 | 51/52 = 98.1% (89.9%–99.7%) | 8/47 = 17.0% (8.9%–30.1%) | 84/99 = 84.8% (76.5%–90.6%) | 0/28 | – |
+| B, at fold A's | 0.97118 | 51/52 = 98.1% (89.9%–99.7%) | 10/47 = 21.3% (12.0%–34.9%) | 82/99 = 82.8% (74.2%–89.0%) | 0/28 = 0% (0%–12.1%) | 0 |
+| A, at 0.9 | 0.9 | 37/37 = 100% (90.6%–100%) | 3/28 = 10.7% (3.7%–27.2%) | 57/65 = 87.7% (77.5%–93.6%) | 1/19 | – |
+| A, at fold B's | 0.5 | 37/37 = 100% (90.6%–100%) | 3/28 = 10.7% (3.7%–27.2%) | 57/65 = 87.7% (77.5%–93.6%) | 3/19 = 15.8% (5.5%–37.6%) | 0 |
+
+On held-out fold A, the 0.5 threshold cleared 3 of 19 problem statements, above the 5% target; code checks after the verifier kept all three flagged. The folds differ (fold B's highest problem score is 0.447, fold A's 0.971), so exchangeability between them is doubtful.
+
+**Experimental threshold** = the higher of the two = 0.97118, against 0.9, all 164 statements:
+
+| Run | Threshold | Recall | False-flag rate | Exact (app-mapped) | Failed | Live calls |
+|---|---|---|---|---|---|---|
+| Replay | 0.9 | 88/89 = 98.9% (93.9%–99.8%) | 11/75 = 14.7% (8.4%–24.4%) | 141/164 = 86.0% (79.8%–90.5%) | 0 | 0 |
+| Replay | 0.97118 | 88/89 = 98.9% (93.9%–99.8%) | 13/75 = 17.3% (10.4%–27.4%) | 139/164 = 84.8% (78.5%–89.5%) | 0 | 15 Qwen |
+| Live, selected (0.9) | 0.9 | 88/89 = 98.9% (93.9%–99.8%) | 11/75 = 14.7% (8.4%–24.4%) | 141/164 = 86.0% (79.8%–90.5%) | 0 | all (657 Qwen) |
+
+At 0.97118 two correct statements lost their clearing and became confirmations (supported → needs_confirmation, 2); no problem statement changed. Acceptance needed recall ≥ 95%, false flags ≤ 11/75 and no rise on either held-out fold: it failed "false flags" on the whole set (13 > 11) and on held-out fold B (10 > 8). **0.9 stays.** (Replayed on all 164 statements, fold B's 0.5 changed no status; it is not the experimental threshold under the rule, and wasn't adopted.)
+
+**Live confirmation** of the selected configuration (0.9), once, on 2026-12-28: the same check as the replay at 0.9 for all 164 statements, with the same statuses, reasons, quotes, causes and verifier scores (657 Qwen, 279 MiniCheck and 4 speech calls). The known variation of one or two statements between sessions didn't show this time. It took 24.8 minutes (Step 10: 15.9), with a median check of 6.9 s and a maximum of 27.2 s (Step 10: 4.6 and 17.4); the evaluation process peaked at 3.5 GB of RAM. Other programs were open, and the slowdown wasn't investigated.
+
+**Warning levels at 0.9** (replay; a statement shows its most urgent sentence's level):
+
+| Label | Critical | Warning | Review | Confirmation | No flag |
+|---|---|---|---|---|---|
+| supported (75) | 3 | 6 | 1 | 1 | 64 |
+| contradicted (42) | 34 | 5 | 0 | 3 | 0 |
+| unsupported (30) | 3 | 26 | 0 | 0 | 1 |
+| needs_confirmation (17) | 0 | 0 | 0 | 17 | 0 |
+
+Every level counts as a flag in recall and the false-flag rate, as before. Review covers one statement, a false flag; no problem statement is shown as Review.
+
+What this shows: on this set the clearing threshold isn't what limits false flags, and a calibrated threshold made them worse. It says nothing about a real-world clearing rate: about 20 eligible problem statements per fold, labels construction-derived or from an AI panel that nobody has checked, a set used throughout development, one seed.

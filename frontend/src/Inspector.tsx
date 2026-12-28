@@ -23,7 +23,7 @@ export function Inspector({
   const [error, setError] = useState("");
   const view = viewOf(sentence);
   const { check, decision } = sentence;
-  const disputed = check?.status === "contradicted" || check?.status === "conflicting";
+  const disputed = check?.warning?.level === "critical";
 
   useEffect(() => {
     let active = true;
@@ -81,7 +81,7 @@ export function Inspector({
             It's true, I confirm it
           </button>
         )}
-        {view.key === "unchecked" && (
+        {check && !check.checked && (
           <button className="button primary" disabled={busy} onClick={onCheckAgain}>
             Check again
           </button>

@@ -16,6 +16,10 @@
   --contradicted: light-dark(#8a2f62, #eb9fc6);
   --conflicting: light-dark(#4c40a6, #b4abf5);
   --personal: light-dark(#1b5a94, #8dc1ef);
+  /* Warning levels (D-039): the level comes from the API, only its look from here. */
+  --critical: light-dark(#a1261b, #f29b8f);
+  --warning: light-dark(#8f4a00, #f0b071);
+  --review: light-dark(#56635d, #b8c4be);
 
   --sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --serif: Charter, "Bitstream Charter", Cambria, Georgia, serif;
@@ -523,29 +527,82 @@ main {
 .confirmed {
   --hue: var(--supported);
 }
-.unsupported,
-.unchecked {
-  --hue: var(--unsupported);
-  --under: var(--hue);
-  --line-style: dashed;
-}
-.contradicted {
-  --hue: var(--contradicted);
+.is-critical {
+  --hue: var(--critical);
   --under: var(--hue);
   --line-style: wavy;
 }
-.conflicting {
-  --hue: var(--conflicting);
+.is-warning {
+  --hue: var(--warning);
   --under: var(--hue);
-  --line-style: double;
+  --line-style: dashed;
 }
-.needs_confirmation {
-  --hue: var(--personal);
+.is-review {
+  --hue: var(--review);
   --under: var(--hue);
   --line-style: dotted;
 }
+.is-confirm {
+  --hue: var(--personal);
+  --under: var(--hue);
+  --line-style: double;
+}
 .confirmed {
   --hue: var(--personal);
+}
+
+/* --- the flags still to settle */
+
+.flags {
+  display: grid;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.chip {
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 0.2rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--hue, var(--ink));
+}
+.chip[aria-pressed="true"] {
+  border-color: var(--hue, var(--accent));
+  background: color-mix(in srgb, var(--hue, var(--accent)) 12%, var(--surface));
+}
+.flag-heading {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.flag-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.15rem;
+}
+.flag {
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+  width: 100%;
+  padding: 0.25rem 0.5rem;
+  border: 0;
+  border-left: 3px solid var(--hue);
+  background: none;
+  color: var(--hue);
+}
+.flag[aria-current="true"] {
+  background: color-mix(in srgb, var(--hue) 10%, transparent);
+}
+.flag-text {
+  color: var(--ink);
 }
 
 .editor {
@@ -592,17 +649,16 @@ main {
 .inspector.confirmed {
   --hue: var(--supported);
 }
-.inspector.unsupported,
-.inspector.unchecked {
-  --hue: var(--unsupported);
+.inspector.is-critical {
+  --hue: var(--critical);
 }
-.inspector.contradicted {
-  --hue: var(--contradicted);
+.inspector.is-warning {
+  --hue: var(--warning);
 }
-.inspector.conflicting {
-  --hue: var(--conflicting);
+.inspector.is-review {
+  --hue: var(--review);
 }
-.inspector.needs_confirmation,
+.inspector.is-confirm,
 .inspector.confirmed {
   --hue: var(--personal);
 }

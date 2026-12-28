@@ -224,7 +224,9 @@ A second checker, MiniCheck-Flan-T5-Large (MIT, `lytang/MiniCheck-Flan-T5-Large`
 | `qwen` | Nothing; the model isn't loaded |
 | `verifier_only` | Its score replaces the judge's answer (step 3); no opinion is a failed check |
 | `either_flags` | A "fully stated" from the judge becomes "not mentioned" when its probability is at most 0.5 |
-| `verifier_clears` (default) | A "not mentioned" or "goes beyond" without a contradiction becomes "fully stated" when its probability is at least 0.9 (fixed before the evaluation) |
+| `verifier_clears` (default) | A "not mentioned" or "goes beyond" without a contradiction becomes "fully stated" when its probability is at least 0.9 (fixed before the evaluation, kept after calibration) |
+
+The 0.9 was checked by a cross-fitted, conformal-style calibration ([D-039](DECISIONS.md#d-039-clearing-threshold-stays-09-three-warning-levels), `evals/dev/calibrate.py`): the development packets are split into two folds, and on each the finite-sample quantile at α = 5% of the problem statements' highest verifier scores gives a threshold that is replayed on the other fold. The higher of the two, at least 0.5, would replace 0.9 only if recall stayed at 95% or more and false flags didn't rise, on the whole set and on both held-out folds. It gave 0.9712, which added false flags, so 0.9 stays. This is no guarantee about real use: the folds are small and the labels unchecked.
 
 It is given the same passages as the judge, without AI image descriptions and without instructions inside a passage, and only the judge's answer changes: steps 4 to 10 run on it afterwards, so number, quotation, citation, ownership, contradiction and instruction checks still decide, and a contradiction is never cleared. Its score is the reference code's: passages packed whole into chunks of about 500 words, each joined to the sentence after `predict: `, one decoder step, softmax over the two label tokens; the highest chunk is the score, supported above 0.5. A chunk that wouldn't fit in 2,048 tokens is split, never truncated; a passage too long alone, a timeout, an error or a model that isn't ready gives no opinion, which is never support. When a chunk supports the sentence, the passages that support it alone (or else those sharing its words) are named as its support.
 
@@ -267,6 +269,20 @@ The author can confirm or reject a flagged sentence ([D-020](DECISIONS.md#d-020-
 | Any other flagged sentence | Refused | Edit it, delete it or add a source |
 
 A rejected sentence stays unresolved until it is edited or removed. A decision covers only the exact text the author saw. If the sentence changes, the decision stops applying for good, even if the old wording comes back. All decisions stay in the record.
+
+### How flags are shown
+
+Every check records the `cause` that set its status, such as `contradiction`, `partial` (the judge found that the sentence goes beyond its passages), `number` or `added_link`. `severity.py` turns status and cause into what the author is shown, in one place ([D-039](DECISIONS.md#d-039-clearing-threshold-stays-09-three-warning-levels)); the interface has no such rules. It never changes a status, and every level counts as a flag.
+
+| Status and cause | Shown as |
+|---|---|
+| supported, not_checked | No flag |
+| contradicted, conflicting | 🔴 Critical: "A source says otherwise" |
+| unsupported, with a quoted passage backing it and none against it, flagged only by `added_link`, `added_rate`, `more_than_said` or `other_thing_alone` after the judge found it fully stated | ⚪ Review: "Worded differently — quick check" |
+| any other unsupported | 🟠 Warning: "No support found"; "Couldn't be checked" when the model gave no answer |
+| needs_confirmation | "Needs your confirmation", a type of its own |
+
+The four Review rules object to one phrase in a sentence that a passage otherwise states ("three of them", "per week", "many" for "several", "alone" said of something else). A doubt, a missing limit, a number, a quotation, another group of people, a feeling, an image, the context, a bad citation or a first-person claim is never Review, nor is a sentence the judge itself found to go beyond its passages. A check stored before the cause was recorded is shown as a Warning. Author decisions work as before.
 
 ### Length and readiness
 
@@ -327,6 +343,8 @@ Original files are kept next to the database under generated names, in `data/`, 
 | `GET /runs/{id}/decisions` | Read every decision, including those that no longer apply |
 | Planned | Preview a page, picture or recording |
 
+Every check in a response carries its `cause` and its `warning` (level, label, meaning, rank, or none), computed by the backend ([how flags are shown](#how-flags-are-shown)).
+
 After the agent finishes, the author's edits go straight to verification and don't restart the agent. Only new or changed sentences are checked.
 
 ## Interface
@@ -335,7 +353,7 @@ The built interface is served by the same process as the API, so there is one ad
 
 - It asks for the run every second until the run has ended and no check is pending.
 - It holds no rules of its own. Which sentences are unresolved, whether a sentence may be confirmed (`confirmable`) and whether the draft is ready all come from the API.
-- Each status has its own wording. Flags say "Please review" and name the kind: no support found, a source may say otherwise, sources seem to disagree, or needs your confirmation. The checker's reason is labelled as possibly wrong, and the passages can be opened in their source.
+- Flags show the level, label and meaning that the API gives each check ([how flags are shown](#how-flags-are-shown)); only their look (mark, colour, underline) is set here. Flags say "Please review" and the label. Above the draft, the open flags are listed most urgent first, by the API's rank, with a filter per level; confirmations are listed apart. The checker's reason is labelled as possibly wrong, and the passages can be opened in their source.
 - The list of recent drafts is kept in the browser, because the API has no list of runs.
 - The start page has the voice panel and the brief. The review shows each post or slide with its own count, and copying numbers a thread's posts and labels a carousel's slides.
 

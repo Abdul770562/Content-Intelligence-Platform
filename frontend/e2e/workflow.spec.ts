@@ -27,7 +27,9 @@ async function start(page: Page, objective: string, limits?: [string, string]) {
 
 const sourceBoxes = (page: Page) =>
   page.getByRole("region", { name: "Sources" }).getByRole("checkbox");
-const row = (page: Page, text: string) => page.getByRole("listitem").filter({ hasText: text });
+const row = (page: Page, text: string) =>
+  page.getByRole("list", { name: "Sentences" }).getByRole("listitem").filter({ hasText: text });
+const flags = (page: Page) => page.getByRole("region", { name: "Flags to review" });
 const evidence = (page: Page) => page.getByRole("complementary", { name: "Evidence" });
 
 test.describe.configure({ mode: "serial" });
@@ -57,8 +59,8 @@ test("each kind of result is shown with its evidence", async ({ page }) => {
   const expected = [
     ["40 stalls", "Supported"],
     ["street safer", "Please review: No support found"],
-    ["Rain kept", "Please review: A source may say otherwise"],
-    ["closed at six", "Please review: Sources seem to disagree"],
+    ["Rain kept", "Please review: A source says otherwise"],
+    ["closed at six", "Please review: A source says otherwise"],
     ["baked the bread", "Please review: Needs your confirmation"],
     ["worth a visit", "Opinion, not checked"],
   ] as const;
@@ -104,6 +106,7 @@ test("the author settles every flag and copies the post", async ({ page }) => {
   await row(page, "baked the bread").getByRole("button").click();
   await evidence(page).getByRole("button", { name: "It's true, I confirm it" }).click();
   await expect(row(page, "baked the bread")).toContainText("Confirmed by you");
+  await expect(flags(page)).not.toContainText("baked the bread");
 
   // Reject, which keeps the sentence open
   await row(page, "Rain kept").getByRole("button").click();
@@ -115,7 +118,7 @@ test("the author settles every flag and copies the post", async ({ page }) => {
   await evidence(page).getByRole("button", { name: "Delete" }).click();
   await expect(row(page, "Rain kept")).toHaveCount(0);
   await page.getByRole("button", { name: "Undo" }).click();
-  await expect(row(page, "Rain kept")).toContainText("A source may say otherwise");
+  await expect(row(page, "Rain kept")).toContainText("A source says otherwise");
   await row(page, "Rain kept").getByRole("button").click();
   await evidence(page).getByRole("button", { name: "Delete" }).click();
   await expect(row(page, "Rain kept")).toHaveCount(0);
@@ -142,6 +145,55 @@ test("the author settles every flag and copies the post", async ({ page }) => {
   await page.reload();
   await expect(page.getByText("Ready for your final read")).toBeVisible();
   await expect(row(page, "baked the bread")).toContainText("Confirmed by you");
+});
+
+test("flags are ranked by level, filtered, and confirmations kept apart", async ({ page }) => {
+  await start(page, "Tell people about the market by level", ["5", "400"]);
+  await expect(page.getByText("Some sentences need your review")).toBeVisible();
+  // A wording rule after full support is only a quick check (D-039).
+  await page.getByRole("button", { name: "Add a sentence" }).click();
+  await page.getByLabel("New sentence").fill("The market had 40 stalls, and three of them sold bread.");
+  await page.getByRole("button", { name: "Save and check" }).click();
+  await expect(row(page, "three of them")).toContainText(
+    "Please review: Worded differently — quick check",
+  );
+  await expect(row(page, "street safer")).toContainText("Please review: No support found");
+
+  // Most urgent first; within a level, in the order of the draft.
+  const listed = flags(page).getByRole("list", { name: "Flags" }).getByRole("listitem");
+  await expect(listed).toHaveText([
+    /A source says otherwise: Rain kept/,
+    /A source says otherwise: The market closed at six/,
+    /No support found: The market made the street safer/,
+    /Worded differently — quick check: The market had 40 stalls, and three of them/,
+  ]);
+  const personal = flags(page).getByRole("list", { name: "Confirmations" }).getByRole("listitem");
+  await expect(personal).toHaveText([/Needs your confirmation: I baked the bread myself/]);
+  await expect(flags(page).getByRole("button", { name: "All (5)" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+
+  await flags(page).getByRole("button", { name: /Critical \(2\)/ }).click();
+  await expect(listed).toHaveCount(2);
+  await expect(personal).toHaveCount(0);
+  await flags(page).getByRole("button", { name: /Review \(1\)/ }).click();
+  await expect(listed).toHaveText([/three of them sold bread/]);
+  await flags(page).getByRole("button", { name: /Needs your confirmation \(1\)/ }).click();
+  await expect(listed).toHaveCount(0);
+  await expect(personal).toHaveCount(1);
+
+  // A flag opens its sentence with the API's words and the usual actions.
+  await flags(page).getByRole("button", { name: /All/ }).click();
+  await flags(page).getByRole("button", { name: /The market closed at six/ }).click();
+  await expect(evidence(page).getByRole("heading", { level: 3 })).toHaveText(
+    /Please review: A source says otherwise/,
+  );
+  await expect(evidence(page)).toContainText("One passage backs this up");
+  await expect(evidence(page).getByRole("button", { name: "Reject" })).toBeVisible();
+  await flags(page).getByRole("button", { name: /three of them/ }).click();
+  await expect(evidence(page)).toContainText("one phrase says it differently");
+  await expect(evidence(page)).toContainText('The source doesn\'t make this link: "three of them"');
 });
 
 test("length and a failed check keep the draft from being ready", async ({ page }) => {

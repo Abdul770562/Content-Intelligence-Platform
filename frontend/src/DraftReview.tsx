@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { api, message } from "./api";
 import { Inspector } from "./Inspector";
-import { plural, viewOf } from "./status";
-import type { Draft, Sentence, SentenceEdit } from "./types";
+import { LEVELS, openFlags, plural, viewOf } from "./status";
+import type { Draft, Level, Sentence, SentenceEdit } from "./types";
 
 const keep = ({ id, text }: Sentence): SentenceEdit => ({ id, text });
 const isHashtags = (text: string) => /^(#\w[\w-]*[.,]?\s*)+$/.test(text.trim());
@@ -128,12 +128,13 @@ export function DraftReview({
       <section className="draft" aria-labelledby="draft-title">
         <h2 id="draft-title">Draft</h2>
         <Readiness draft={draft} onCheckAgain={checkAgain} busy={busy} />
+        <FlagList sentences={sentences} selected={selected} onSelect={setSelected} />
         {error && (
           <p className="notice bad" role="alert">
             {error}
           </p>
         )}
-        <ol className="sentences">
+        <ol className="sentences" aria-label="Sentences">
           {sentences.map((s) => {
             const view = viewOf(s);
             const part = parts.findIndex((p) => p[0] === s);
@@ -229,6 +230,72 @@ export function DraftReview({
         </aside>
       )}
     </div>
+  );
+}
+
+/** The flags still to settle, most urgent first as the API ranks them, with a filter by level.
+ * Confirmations are listed apart: they ask the author, not the sources. */
+function FlagList({
+  sentences,
+  selected,
+  onSelect,
+}: {
+  sentences: Sentence[];
+  selected: number | null;
+  onSelect: (id: number) => void;
+}) {
+  const [chosen, setChosen] = useState<Level | "all">("all");
+  const flags = openFlags(sentences);
+  if (!flags.length) return null;
+  const levelOf = (s: Sentence) => s.check!.warning!.level;
+  const counts = new Map<Level, number>();
+  for (const s of flags) counts.set(levelOf(s), (counts.get(levelOf(s)) ?? 0) + 1);
+  const shown = chosen !== "all" && counts.has(chosen) ? chosen : "all";
+  const visible = flags.filter((s) => shown === "all" || levelOf(s) === shown);
+  const item = (s: Sentence) => (
+    <li key={s.id} className={`is-${levelOf(s)}`}>
+      <button className="flag" aria-current={selected === s.id} onClick={() => onSelect(s.id)}>
+        <span aria-hidden="true">{LEVELS[levelOf(s)].mark}</span> {s.check!.warning!.label}:{" "}
+        <span className="flag-text">{s.text}</span>
+      </button>
+    </li>
+  );
+  const asked = visible.filter((s) => levelOf(s) !== "confirm");
+  const personal = visible.filter((s) => levelOf(s) === "confirm");
+  return (
+    <section className="flags" aria-label="Flags to review">
+      <div className="filters" role="group" aria-label="Show flags">
+        <button className="chip" aria-pressed={shown === "all"} onClick={() => setChosen("all")}>
+          All ({flags.length})
+        </button>
+        {(Object.keys(LEVELS) as Level[])
+          .filter((level) => counts.has(level))
+          .map((level) => (
+            <button
+              key={level}
+              className={`chip is-${level}`}
+              aria-pressed={shown === level}
+              onClick={() => setChosen(level)}
+            >
+              <span aria-hidden="true">{LEVELS[level].mark}</span> {LEVELS[level].name} (
+              {counts.get(level)})
+            </button>
+          ))}
+      </div>
+      {asked.length > 0 && (
+        <ol className="flag-list" aria-label="Flags">
+          {asked.map(item)}
+        </ol>
+      )}
+      {personal.length > 0 && (
+        <>
+          <h3 className="flag-heading">Needs your confirmation</h3>
+          <ol className="flag-list" aria-label="Confirmations">
+            {personal.map(item)}
+          </ol>
+        </>
+      )}
+    </section>
   );
 }
 

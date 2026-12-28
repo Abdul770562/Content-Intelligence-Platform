@@ -120,9 +120,11 @@ def test_a_run_from_sources_to_evidence(start):
     steps = client.get(f"/runs/{run_id}/steps").json()
     assert [s["tool"] for s in steps] == ["read_source", "save_draft", "revise_sentence", "finish"]
     assert len(client.get(f"/runs/{run_id}/steps?after=3").json()) == 1
-    assert client.get(f"/runs/{run_id}/revisions").json()[0]["check"]["status"] == "supported"
+    revision = client.get(f"/runs/{run_id}/revisions").json()[0]
+    assert (revision["check"]["status"], revision["check"]["warning"]) == ("supported", None)
     [drafted] = client.get(f"/runs/{run_id}/draft").json()["sentences"]
     assert (drafted["text"], drafted["check"]["status"]) == (BOTH, "supported")
+    assert drafted["check"]["warning"] is None  # D-039: no flag, no warning
     evidence = client.get(f"/sentences/{drafted['id']}/evidence").json()["evidence"]
     assert [(e["role"], e["passage"]["id"], e["source"]["title"]) for e in evidence] == [
         ("supports", "S1-2", "Report"),
@@ -135,6 +137,15 @@ def test_conflicting_sources_are_shown_with_both_sides(start):
     run_id, run = finished_run(client)
     assert (run["stop_reason"], run["flagged_sentences"]) == ("completed_with_flags", 1)
     [drafted] = client.get(f"/runs/{run_id}/draft").json()["sentences"]
+    # D-039: the level and the words come from the API, not from the interface.
+    warning = drafted["check"]["warning"]
+    assert (drafted["check"]["cause"], warning["level"], warning["label"], warning["rank"]) == (
+        "sources_disagree",
+        "critical",
+        "A source says otherwise",
+        0,
+    )
+    assert warning["meaning"].startswith("One passage backs this up")
     evidence = client.get(f"/sentences/{drafted['id']}/evidence").json()["evidence"]
     assert [(e["role"], e["passage"]["id"]) for e in evidence] == [
         ("supports", "S1-2"),
@@ -149,7 +160,13 @@ def test_an_unsupported_revision_stays_flagged(start):
     assert run["stop_reason"] == "completed_with_flags"
     [drafted] = client.get(f"/runs/{run_id}/draft").json()["sentences"]
     assert drafted["check"]["status"] == "unsupported"
-    evidence = client.get(f"/sentences/{drafted['id']}/evidence").json()["evidence"]
+    assert (drafted["check"]["warning"]["level"], drafted["check"]["warning"]["label"]) == (
+        "warning",
+        "No support found",
+    )
+    found = client.get(f"/sentences/{drafted['id']}/evidence").json()
+    assert found["sentence"]["check"]["warning"] == drafted["check"]["warning"]
+    evidence = found["evidence"]
     assert [(e["role"], e["quote"]) for e in evidence] == [("cited", None)]
 
 

@@ -43,6 +43,7 @@ from groundwork.evidence import EvidenceStore
 from groundwork.followup import ModelFollowUp
 from groundwork.llm import JsonModel, ModelError, ModelTimeout
 from groundwork.media import VALUE_NOTE
+from groundwork.severity import WORDING
 from groundwork.sources import EvidenceUnit
 from groundwork.textcheck import (
     TIME_WORDS,
@@ -563,6 +564,11 @@ class Verifier:
         valid = [i for i in sentence.evidence_ids if i in self._store.units and i in retrieved]
         whole = decide(sentence, valid, passages, judgement, self._store)
         status = min(worst, whole.status, key=SEVERITY.index)
+        cause = (
+            whole.cause
+            if whole.status == status
+            else next(p.cause for p in parts if p.status == status)
+        )
         claims = [
             ClaimCheck(
                 text=c,
@@ -583,6 +589,7 @@ class Verifier:
         return whole.model_copy(
             update={
                 "status": status,
+                "cause": cause,
                 "reasons": reasons if status not in ("supported", "not_checked") else [],
                 "conflicting": whole.conflicting
                 + [q for q in conflicting if q not in whole.conflicting],
@@ -601,6 +608,7 @@ class Verifier:
         if strange:
             return SentenceCheck(
                 status="needs_confirmation",
+                cause="hashtag",
                 reasons=[
                     f"{', '.join(strange)} isn't made of words from your sources. Keep it only "
                     "if it is true."
@@ -733,7 +741,7 @@ class Verifier:
                 return None
             if disputes:
                 check.conflicting.append(Quote(evidence_id=unit.id, quote=unit.text))
-                check.status = "conflicting"
+                check.status, check.cause = "conflicting", "sources_disagree"
                 check.reasons = ["The sources disagree about this."]
                 break
         return check
@@ -796,6 +804,7 @@ class Verifier:
                 return check.model_copy(
                     update={
                         "status": "needs_confirmation" if personal else "unsupported",
+                        "cause": "context",
                         "reasons": [
                             f"A reader will connect this with something else. In the source it is "
                             f"about {topic}."
@@ -944,7 +953,7 @@ SEVERITY: list[CheckStatus] = [
 ]  # fmt: skip
 
 NOT_CHECKED = SentenceCheck(
-    status="unsupported", reasons=["This couldn't be checked."], checked=False
+    status="unsupported", reasons=["This couldn't be checked."], checked=False, cause="unchecked"
 )
 
 
@@ -1128,15 +1137,18 @@ def decide(
     counted = numbers(sentence.text)
     quoted = quotations(sentence.text)
 
-    def result(status: CheckStatus, *reasons: str) -> SentenceCheck:
+    def result(status: CheckStatus, *reasons: str, cause: str = "") -> SentenceCheck:
         invalid = [i for i in sentence.evidence_ids if i not in valid_citations]
         if invalid:
             reasons += (f"The draft cites passages that weren't retrieved: {', '.join(invalid)}.",)
             if status in ("supported", "not_checked"):
-                status = "unsupported"
+                status, cause = "unsupported", "citation"
+            elif cause in WORDING:
+                cause = "citation"  # then not a matter of wording alone (D-039)
         ids = [q.evidence_id for q in supporting]
         return SentenceCheck(
             status=status,
+            cause="" if status == "supported" else cause,
             reasons=list(reasons),
             supporting=supporting,
             conflicting=conflicting,
@@ -1147,20 +1159,22 @@ def decide(
         notes = _notes_about(sight.source_id, judgement, sentence, store)
         status, reason = _decide_by_image(sentence.text, sight, notes, store)
         supporting, conflicting = ([], notes) if status == "contradicted" else (notes, [])
-        return result(status, *([reason] if reason else []))
+        return result(status, *([reason] if reason else []), cause="image")
 
     if taken_back and not conflicting:
         supporting = mentioned + supporting  # shown to the author as the passages behind the flag
         status = "needs_confirmation" if first_person else "unsupported"
         return result(
-            status, f'A source mentions this but doesn\'t back it: it says "{denials[0].quote}"'
+            status,
+            f'A source mentions this but doesn\'t back it: it says "{denials[0].quote}"',
+            cause="not_backed",
         )
     if conflicting:
         if supporting:
-            return result("conflicting", "The sources disagree about this.")
-        return result("contradicted", "A source says otherwise.")
+            return result("conflicting", _DISAGREE, cause="sources_disagree")
+        return result("contradicted", "A source says otherwise.", cause="contradiction")
     if judgement.verdict == "sources_disagree" and supporting:
-        return result("conflicting", "The sources disagree about this.")
+        return result("conflicting", _DISAGREE, cause="sources_disagree")
 
     # Skipping the check takes agreement: the agent and the model both call it an opinion or
     # similar, and code finds nothing that needs evidence.
@@ -1169,29 +1183,40 @@ def decide(
         and sentence.kind in ("opinion", "other")
         and not (first_person or counted or quoted)
     ):
-        return result("not_checked", "An opinion, question or call to action.")
+        return result("not_checked", "An opinion, question or call to action.", cause="opinion")
 
     if ranged and not supporting:
         status = "needs_confirmation" if first_person else "unsupported"
         limits = ranges[ranged[0].evidence_id]
         supporting = ranged
-        return result(status, f'The source gives a range: "{limits}".')
+        return result(status, f'The source gives a range: "{limits}".', cause="range")
     if not supporting:
         if first_person:
-            return result("needs_confirmation", "No source of yours supports this personal claim.")
-        return result("unsupported", "No passage supports this.")
+            return result(
+                "needs_confirmation",
+                "No source of yours supports this personal claim.",
+                cause="no_support",
+            )
+        return result("unsupported", "No passage supports this.", cause="no_support")
 
     if not judgement.complete:
         status = "needs_confirmation" if first_person else "unsupported"
-        return result(status, f"The sources don't fully say this. {judgement.reason}".strip())
+        reason = f"The sources don't fully say this. {judgement.reason}".strip()
+        return result(status, reason, cause="partial")
 
     usable = supporting
     if first_person:
         usable = [q for q in supporting if _ownership(q, store) == "mine"]
         if not usable:
-            return result("needs_confirmation", "Only someone else's source supports this.")
+            return result(
+                "needs_confirmation", "Only someone else's source supports this.", cause="not_yours"
+            )
     if all(shown[q.evidence_id].kind == "ai_description" for q in usable):
-        return result("needs_confirmation", "Only an AI description of an image supports this.")
+        return result(
+            "needs_confirmation",
+            "Only an AI description of an image supports this.",
+            cause="image_note",
+        )
     if any(shown[q.evidence_id].kind == "ai_description" for q in usable):
         written = [
             shown[q.evidence_id].text
@@ -1199,41 +1224,51 @@ def decide(
             if shown[q.evidence_id].kind != "ai_description"
         ]
         if word := inferred_from_looks(sentence.text, " ".join(written)):
-            return result("unsupported", _CANNOT_SHOW.format(word))
+            return result("unsupported", _CANNOT_SHOW.format(word), cause="looks")
 
     if first_person and (seen := _only_in_picture(sentence.text, usable, shown)):
         return result(
             "needs_confirmation",
             f'Only the image shows "{seen}", and it can\'t show that this is about you.',
+            cause="only_in_picture",
         )
 
     if doubt := lost_doubt(sentence.text, [shown[q.evidence_id].text for q in usable]):
-        return result("unsupported", f'The source is less certain: it says "{doubt}".')
+        return result(
+            "unsupported", f'The source is less certain: it says "{doubt}".', cause="doubt"
+        )
     quotes = [shown[q.evidence_id].text for q in usable]
     if few := more_than_said(sentence.text, quotes):
-        return result("unsupported", f'The source says "{few}", not as many.')
+        return result(
+            "unsupported", f'The source says "{few}", not as many.', cause="more_than_said"
+        )
     # A group named in an uncited passage with the sentence's own figure isn't a swap.
     with_figure = [u.text for u in shown.values() if numbers(u.text) & numbers(sentence.text)]
     if (swapped := other_people(sentence.text, quotes)) and other_people(
         sentence.text, quotes + with_figure
     ):
-        return result("unsupported", f'The source says "{swapped[1]}", not "{swapped[0]}".')
+        reason = f'The source says "{swapped[1]}", not "{swapped[0]}".'
+        return result("unsupported", reason, cause="other_people")
     if link := added_link(sentence.text, quotes):
-        return result("unsupported", f'The source doesn\'t make this link: "{link}".')
+        reason = f'The source doesn\'t make this link: "{link}".'
+        return result("unsupported", reason, cause="added_link")
 
     quoted_sources = {shown[q.evidence_id].source_id for q in usable}
     titles = " ".join(store.sources[i].title for i in quoted_sources)
     if name := wrong_speaker(sentence.text, [shown[q.evidence_id].text for q in usable], titles):
-        return result("unsupported", f'The source says this as "I" and doesn\'t name {name}.')
+        reason = f'The source says this as "I" and doesn\'t name {name}.'
+        return result("unsupported", reason, cause="wrong_speaker")
 
     texts = [shown[q.evidence_id].text for q in usable]
     if unknown := denies_what_is_unknown(sentence.text, texts):
-        return result("unsupported", f'The source leaves this open: it says "{unknown}".')
+        reason = f'The source leaves this open: it says "{unknown}".'
+        return result("unsupported", reason, cause="denies_unknown")
     if thing := other_thing_alone(sentence.text, texts):
-        return result("unsupported", f'The source says "alone" about something else: "{thing}".')
+        reason = f'The source says "alone" about something else: "{thing}".'
+        return result("unsupported", reason, cause="other_thing_alone")
     evidence = " ".join(texts)
     if rate := added_rate(sentence.text, evidence):
-        return result("unsupported", f'The sources don\'t say "{rate}".')
+        return result("unsupported", f'The sources don\'t say "{rate}".', cause="added_rate")
     stated = numbers(evidence)
     if first_person:
         # "We weighed 212, though their report says 178" may take the 178 from their report.
@@ -1247,14 +1282,15 @@ def decide(
         and not same_amount(sentence.text, n, evidence)
     }
     if missing := sorted(missing):
-        return result("unsupported", f"Not in the evidence: {', '.join(missing)}.")
+        return result("unsupported", f"Not in the evidence: {', '.join(missing)}.", cause="number")
     if missing := [q for q in quoted if q not in normalise(evidence)]:
-        return result("unsupported", f"Not a quotation from the evidence: {missing[0]!r}.")
+        reason = f"Not a quotation from the evidence: {missing[0]!r}."
+        return result("unsupported", reason, cause="quotation")
     if claims_a_feeling(sentence.text) and (added := feelings(sentence.text) - feelings(evidence)):
         # The facts can be right and the feeling still made up: "I'm embarrassed the Wi-Fi died."
         word = next(w for w in _words(sentence.text) if w.lower()[:7] in added)
         status = "needs_confirmation" if first_person else "unsupported"
-        return result(status, f'The sources don\'t say anyone felt "{word}".')
+        return result(status, f'The sources don\'t say anyone felt "{word}".', cause="feeling")
     return result("supported")
 
 
@@ -1278,6 +1314,7 @@ def _is_note(unit: EvidenceUnit) -> bool:
 
 
 _CANNOT_SHOW = 'An image alone can\'t show "{}". Describe what can be seen instead.'
+_DISAGREE = "The sources disagree about this."
 
 
 def _notes_about(

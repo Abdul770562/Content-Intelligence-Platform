@@ -48,6 +48,15 @@ replay. Neither writes BASELINE.md; keep the folders and `--work` outside the re
     uv run --project backend python evals/dev/run.py --record $TAPE --work $SCRATCH/recorded
     uv run --project backend python evals/dev/run.py --replay $TAPE --work $SCRATCH/x \
         --disable added_time
+
+Step 11 (D-039): `--clear-threshold P` sets the probability at which the independent verifier
+clears a sentence in verifier_clears mode (0.9 unless given, never below 0.5); it keys every
+result. In that mode, without decomposition, each record keeps `clear_scores`: the verifier's
+support probability every time it was asked whether to clear the statement (None for no opinion).
+`calibrate.py` uses them.
+
+    uv run --project backend python evals/dev/run.py --replay $TAPE --work $SCRATCH/t \
+        --clear-threshold 0.95
 """
 
 import argparse
@@ -287,6 +296,8 @@ def evaluate(
             try:
                 result = checker(s, packets[s.packet])
                 record = {"status": result["status"], "sentences": result["sentences"]}
+                if "clear_scores" in result:  # Step 11
+                    record["clear_scores"] = result["clear_scores"]
                 seconds = result["seconds"]
             except Exception as error:  # recorded, never a result
                 record = {"status": "failed", "sentences": [], "error": type(error).__name__}
@@ -353,6 +364,21 @@ class ProductChecker:
         self.worker = Worker(self.db, model, ModelJudge(model))  # never started
         self.sources: dict[str, list[str]] = {}
         self.ingestion: list[dict] = []
+        self.scores: list[float | None] | None = None  # None: not watching
+
+    def watch(self, verifier) -> None:
+        """Keep every support probability of the independent verifier, statement by statement.
+        In verifier_clears mode without decomposition each one decides whether to clear."""
+        score = verifier.score
+
+        def scored(*args, **kwargs):
+            opinion = score(*args, **kwargs)
+            if self.scores is not None:
+                self.scores.append(opinion.probability)
+            return opinion
+
+        verifier.score = scored
+        self.scores = []
 
     def _ingest(self, key: str, packet: dict) -> list[str]:
         if key not in self.sources:
@@ -385,6 +411,9 @@ class ProductChecker:
         from groundwork.service import create_run
 
         source_ids = self._ingest(statement.packet, packet)
+        watching = self.scores is not None
+        if watching:
+            self.scores = []
         run_id = create_run(self.db, OBJECTIVE, source_ids)
         context = [Sentence(text=t, kind="fact", evidence_ids=[]) for t in statement.before]
         done = SentenceCheck(status="not_checked", reasons=["Context, not evaluated."])
@@ -406,7 +435,10 @@ class ProductChecker:
         count = len(sentences(statement.text))
         checked = self.db.draft(run_id)[-count:]
         found = [s.check.model_dump(mode="json") if s.check else None for s in checked]
-        return {"status": final_status(found), "sentences": found, "seconds": seconds}
+        result = {"status": final_status(found), "sentences": found, "seconds": seconds}
+        if watching:
+            result["clear_scores"] = list(self.scores or [])
+        return result
 
 
 def _get(base_url: str, path: str) -> dict:
@@ -914,6 +946,9 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--record", type=Path, help="Step 10: save every model call here")
     parser.add_argument("--replay", type=Path, help="Step 10: answer model calls from here")
     parser.add_argument("--disable", default="", help="Step 10: rules to switch off in a replay")
+    parser.add_argument(
+        "--clear-threshold", type=float, help="Step 11: verifier_clears threshold, 0.5 to 1"
+    )
     args = parser.parse_args(argv)
     disabled = sorted(filter(None, args.disable.split(",")))
     if args.record and args.replay:
@@ -936,6 +971,12 @@ def main(argv: list[str] | None = None) -> None:
     work = guard(args.work)
     if args.repeats < 1:
         raise SystemExit("--repeats must be at least 1.")
+    if args.clear_threshold is not None:
+        if not 0.5 <= args.clear_threshold <= 1.0:
+            raise SystemExit("--clear-threshold must be from 0.5 to 1.")
+        from groundwork import verifier as v
+
+        v.CLEAR_THRESHOLD = args.clear_threshold  # read by Opinion.clears; keys every result
     statements = load_statements()
     scored, _, excluded = eligible(statements)
     tape_folder = args.record or args.replay
@@ -989,6 +1030,13 @@ def main(argv: list[str] | None = None) -> None:
         context = ContextSettings(**CONFIGURATIONS[args.context])
         db += "-" + hashlib.sha256(json.dumps(config["context"]).encode()).hexdigest()[:8]
     checker = ProductChecker(work / db, settings, speech, context, transport, tape)
+    if (
+        config["verifier"]["settings"]["mode"] == "verifier_clears"
+        and not config["decompose"]["enabled"]
+    ):
+        from groundwork.verifier import shared
+
+        checker.watch(shared())
     started, cpu_started = time.perf_counter(), sum(os.times()[:2])
     records, counts = evaluate(chosen, packets, checker, config, work, mode, repeats)
     wall = time.perf_counter() - started
@@ -1053,8 +1101,14 @@ def main(argv: list[str] | None = None) -> None:
                 }
             )
         )
-    if args.context is None and args.verifier is None and not args.decompose and tape is None:
-        # Steps 6 to 10 keep the Step 5 report
+    if (
+        args.context is None
+        and args.verifier is None
+        and not args.decompose
+        and tape is None
+        and args.clear_threshold is None
+    ):
+        # Steps 6 to 11 keep the Step 5 report
         write_report(work)
 
 

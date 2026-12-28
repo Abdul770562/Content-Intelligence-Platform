@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, computed_field
 
 from groundwork.brief import Brief
 from groundwork.config import Limits, Shape, WordLimits
+from groundwork.severity import Flag, flag_for
 from groundwork.textcheck import count_words, is_first_person, is_hashtag_line
 
 StopReason = Literal[
@@ -101,10 +102,20 @@ class SentenceCheck(BaseModel):
     checked: bool = True
     # Only when decomposition is on and the sentence seemed to state several facts (D-037).
     decomposition: Decomposition | None = None
+    # The check that set the status, one of `severity.CAUSES`; empty when supported (D-039).
+    cause: str = ""
 
     @property
     def flagged(self) -> bool:
         return self.status not in ("supported", "not_checked")
+
+    @computed_field
+    @property
+    def warning(self) -> Flag | None:
+        """How the author is shown this check (D-039); None when it isn't flagged."""
+        return flag_for(
+            self.status, self.cause, self.checked, bool(self.supporting), bool(self.conflicting)
+        )
 
 
 class AuthorDecision(BaseModel):
