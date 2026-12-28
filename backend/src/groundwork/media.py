@@ -8,7 +8,7 @@ to find an image: a sentence about what can be seen is compared with the image i
 import base64
 import io
 import re
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from fractions import Fraction
 from functools import cache
 from importlib.resources import files
@@ -23,7 +23,7 @@ from groundwork.config import SpeechSettings
 from groundwork.ingest import Extracted, IngestError, Passage, split_passages
 from groundwork.llm import JsonModel, ModelError, ModelTimeout
 from groundwork.sources import EvidenceKind
-from groundwork.textcheck import normalise
+from groundwork.textcheck import MAX_NAME_HINTS, normalise
 
 PROMPT = files("groundwork").joinpath("prompts/image.md").read_text(encoding="utf-8")
 
@@ -71,7 +71,8 @@ class Word(NamedTuple):
     end: float
 
 
-Transcriber = Callable[[np.ndarray], tuple[str, list[Word]]]  # gives the language and the words
+# Gives the language and the words. Called as (sound) or, with names to listen for, (sound, prompt).
+Transcriber = Callable[..., tuple[str, list[Word]]]
 
 
 class MediaReader:
@@ -85,13 +86,15 @@ class MediaReader:
     def reads(self, file_name: str) -> bool:
         return PurePath(file_name).suffix.lower() in MEDIA_TYPES
 
-    def read(self, data: bytes, file_name: str) -> Extracted:
+    def read(self, data: bytes, file_name: str, names: Sequence[str] = ()) -> Extracted:
+        """`names` come from the other sources added with a recording (Step 16): the speech model
+        is told to expect them. They change what it hears, never the evidence after it."""
         if not data:
             raise IngestError("The file is empty.")
         extension = PurePath(file_name).suffix.lower()
         if extension in IMAGES:
             return self._read_image(data, IMAGES[extension])
-        return self._read_recording(data, RECORDINGS[extension])
+        return self._read_recording(data, RECORDINGS[extension], names)
 
     def _read_image(self, data: bytes, kind: str) -> Extracted:
         picture, size = prepare_image(data, kind)
@@ -114,15 +117,24 @@ class MediaReader:
         details["image_kind"] = reading.kind
         return Extracted("image", text, passages, details)
 
-    def _read_recording(self, data: bytes, kind: str) -> Extracted:
+    def _read_recording(self, data: bytes, kind: str, names: Sequence[str] = ()) -> Extracted:
         sound = decode_sound(data, kind, self._speech.max_seconds)
-        language, words = self._transcribe(sound)
+        names = list(names)[:MAX_NAME_HINTS]
+        if names:
+            language, words = self._transcribe(sound, f"Names: {', '.join(names)}.")
+        else:
+            language, words = self._transcribe(sound)
         if language != "en":
             raise IngestError(f"The recording seems to be in another language ({language}).")
         text, passages = speech_passages(words)
         if not passages:
             raise IngestError("No speech was found in the recording.")
-        details = {"seconds": round(len(sound) / _RATE, 1), "speech_model": self._speech.name}
+        details: dict[str, Any] = {
+            "seconds": round(len(sound) / _RATE, 1),
+            "speech_model": self._speech.name,
+        }
+        if names:
+            details["name_hints"] = names
         return Extracted("audio", text, passages, details)
 
 
@@ -271,8 +283,10 @@ def _whisper(name: str) -> Transcriber:
                 f"The speech model {name!r} isn't on this computer, so recordings can't be read."
             ) from error
 
-    def transcribe(sound: np.ndarray) -> tuple[str, list[Word]]:
-        segments, info = load().transcribe(sound, word_timestamps=True, vad_filter=True)
+    def transcribe(sound: np.ndarray, prompt: str = "") -> tuple[str, list[Word]]:
+        segments, info = load().transcribe(
+            sound, word_timestamps=True, vad_filter=True, initial_prompt=prompt or None
+        )
         words = [Word(w.word, float(w.start), float(w.end)) for s in segments for w in s.words]
         return info.language, words
 

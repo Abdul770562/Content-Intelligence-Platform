@@ -1,5 +1,6 @@
 """The HTTP API. Routes translate between HTTP and the service; they hold no rules of their own."""
 
+import re
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from typing import Annotated, Any, Literal
@@ -33,6 +34,7 @@ from groundwork.media import MEDIA_TYPES, MediaReader
 from groundwork.platforms import PLATFORMS
 from groundwork.service import Worker
 from groundwork.sources import EvidenceUnit, Ownership, Source
+from groundwork.textcheck import name_hints
 from groundwork.verify import Judge
 from groundwork.voice import NotEnough, Sample, Trait, VoiceProfile, edited, learn, sample_key
 from groundwork.writer import Writer
@@ -211,17 +213,26 @@ async def add_file(
     name: Annotated[str, Query(min_length=1, max_length=255)],
     ownership: Ownership,
     title: Annotated[Title | None, Query()] = None,
+    name_sources: Annotated[str | None, Query(max_length=2_000)] = None,
 ) -> Source:
-    """Add a document, an image or a recording. The request body is the file itself."""
+    """Add a document, an image or a recording. The request body is the file itself.
+
+    `name_sources`, comma-separated source IDs chosen with a recording, give the speech model the
+    names to expect (Step 16). Other sources are never used for this. Opt-in, and not used by the
+    interface: on the development recordings it added errors and corrected none (D-042)."""
     data = bytearray()
     async for chunk in request.stream():
         data += chunk
         if len(data) > MAX_FILE_BYTES:
             raise HTTPException(413, f"The file is larger than {MAX_FILE_BYTES // 1_000_000} MB.")
     media = request.app.state.media
-    return await run_in_threadpool(
-        _db(request).add_file, bytes(data), name, ownership, title, media
-    )
+    db = _db(request)
+    names = []
+    if ids := list(dict.fromkeys(i.strip() for i in (name_sources or "").split(",") if i.strip())):
+        if not all(re.fullmatch(r"S\d+", i) for i in ids) or len(db.sources(ids)) != len(ids):
+            raise HTTPException(404, "A source in name_sources doesn't exist.")
+        names = name_hints(db.source_text(i) for i in ids)
+    return await run_in_threadpool(db.add_file, bytes(data), name, ownership, title, media, names)
 
 
 @router.post("/sources/text", status_code=201)

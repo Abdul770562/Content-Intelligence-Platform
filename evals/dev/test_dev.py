@@ -248,9 +248,10 @@ def test_every_step6_configuration_has_its_own_cache_key():
         )
         for flags in run.CONFIGURATIONS.values()
     }
-    assert len(keys) == 4 and run.cache_key(s, packet, CONFIG, "main", 0) not in keys
+    assert len(keys) == len(run.CONFIGURATIONS) == 5  # Step 16 added "A-pdf"
+    assert run.cache_key(s, packet, CONFIG, "main", 0) not in keys
     assert run.CONFIGURATIONS["off"] == {}  # the baseline: every flag off
-    assert set(run.CONFIGURATIONS) == {"off", "A", "A+C", "A+B+C"}
+    assert set(run.CONFIGURATIONS) == {"off", "A", "A+C", "A+B+C", "A-pdf"}
 
 
 def test_step6_report_keeps_the_step5_report_and_shows_no_statements(tmp_path, monkeypatch):

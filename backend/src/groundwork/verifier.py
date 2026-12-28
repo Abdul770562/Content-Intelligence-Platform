@@ -32,7 +32,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
-from groundwork.config import VerifierSettings, verifier_settings_from_env
+from groundwork.config import SETUP_HINT, VerifierSettings, verifier_settings_from_env
 
 REPO = "lytang/MiniCheck-Flan-T5-Large"
 REVISION = "96eafd01cee2d16cf81aaa2fb226b14f422a37b3"
@@ -212,6 +212,8 @@ class IndependentVerifier:
                     self._backend = backend
                 except Exception as error:  # any failure: not operational
                     self._failure = f"{type(error).__name__}: {error}"[:300]
+                    if _missing_or_damaged(error):
+                        self._failure += f" The model is missing or damaged. {SETUP_HINT}"
                 self.stats.load_seconds = self._clock() - started
         return self._backend is not None
 
@@ -297,6 +299,15 @@ def model_folder() -> Path:
 
     paths = [hf_hub_download(REPO, f, revision=REVISION, local_files_only=True) for f in FILES]
     return Path(paths[-1]).parent
+
+
+def _missing_or_damaged(error: Exception) -> bool:
+    """The pinned files aren't in the cache, or their weights don't match."""
+    from huggingface_hub.errors import LocalEntryNotFoundError
+
+    return isinstance(error, (LocalEntryNotFoundError, FileNotFoundError)) or "pinned file" in str(
+        error
+    )
 
 
 def check_weights(path: Path) -> None:

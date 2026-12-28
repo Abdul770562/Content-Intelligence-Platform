@@ -55,6 +55,13 @@ class Limits(BaseModel):
     max_result_chars: int = Field(default=6_000, ge=500)
 
 
+# Step 16: what a missing or damaged pinned model asks the author to do.
+SETUP_HINT = (
+    "From the Groundwork folder, run: "
+    "powershell -ExecutionPolicy Bypass -File scripts/setup-models.ps1"
+)
+
+
 class ContextSettings(BaseModel):
     """Contextual chunks (D-035). Each flag adds one thing wherever passages are shown to a model:
     a location header, a section note, or neighbouring sentences. All off by default."""
@@ -62,6 +69,7 @@ class ContextSettings(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     headers: bool = False
+    headers_pdf_only: bool = False  # Step 16: location headers only on PDF passages
     section_notes: bool = False
     neighbour_windows: bool = False
     window_sentences: int = Field(default=2, ge=0, le=2)
@@ -167,8 +175,14 @@ def model_settings_from_env() -> ModelSettings:
     return ModelSettings.model_validate(values)
 
 
+# Step 16 (D-042): location headers on PDF passages are on by default; the class itself keeps every
+# flag off, as the evaluations' baseline.
+DEFAULT_CONTEXT = {"headers": True, "headers_pdf_only": True}
+
+
 def context_settings_from_env() -> ContextSettings:
-    values = {
+    values: dict[str, object] = dict(DEFAULT_CONTEXT)
+    values |= {
         field: os.environ[key]
         for field in ContextSettings.model_fields
         if (key := f"GROUNDWORK_CONTEXT_{field.upper()}") in os.environ

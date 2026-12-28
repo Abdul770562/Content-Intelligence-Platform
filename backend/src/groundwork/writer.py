@@ -22,6 +22,7 @@ from groundwork.llm import JsonModel
 from groundwork.sources import EvidenceUnit
 from groundwork.spotlight import mark
 from groundwork.textcheck import (
+    Length,
     claims_a_feeling,
     count_words,
     hashtag_words,
@@ -104,10 +105,9 @@ class Writer:
         material: Material,
         timeout_s: float,
         brief: Brief | None = None,
-        max_sentences: int | None = None,
-        max_words: int | None = None,
+        length: Length | None = None,
     ) -> list[Sentence]:
-        """The post. `max_sentences` and `max_words` are the author's own limits (Step 15b)."""
+        """The post. `length` holds the author's own limits (Step 15b, Step 16)."""
         brief = brief or Brief()
         task = [
             f"How the post should read:\n{for_writer(brief)}",
@@ -121,7 +121,7 @@ class Writer:
                 f"Names in the chosen passages: {', '.join(material.names)}. Keep those that tell "
                 "a reader what was used, made or visited. Don't paraphrase them away."
             )
-        if limit := _limit(max_sentences, max_words):
+        if limit := describe_length(length):
             task.append(f"Length: {limit}, as the author asked. Plan about {words} words.")
         else:
             task.append(f"Length: {words} words, in about {max(1, round(words / 18))} sentences.")
@@ -131,8 +131,7 @@ class Writer:
         self,
         objective: str,
         draft: Mapping[int, Sentence],
-        max_sentences: int | None,
-        max_words: int | None,
+        length: Length,
         material: Material,
         timeout_s: float,
         brief: Brief | None = None,
@@ -143,7 +142,7 @@ class Writer:
             f"How the post should read:\n{for_writer(brief, short=True)}",
             f"What the author wants:\n{objective}",
             _numbered(draft),
-            f"Length allowed: {_limit(max_sentences, max_words)}.",
+            f"Length allowed: {describe_length(length)}.",
         ]
         answer = self._ask(SHORTEN_PROMPT, material, task, Post, timeout_s)
         return self._post(answer, material, brief)
@@ -303,12 +302,23 @@ def _in_order(units: list[EvidenceUnit]) -> list[EvidenceUnit]:
     return sorted(units, key=lambda u: u.position)
 
 
-def _limit(max_sentences: int | None, max_words: int | None) -> str:
+def describe_length(length: Length | None) -> str:
+    """ "at most 2 sentences", "2 to 4 sentences and at most 99 words", or "" without limits.
+
+    An exact count is told as a maximum, as Step 15b validated it."""
     parts = []
-    if max_sentences:
-        parts.append(f"at most {max_sentences} sentence{'s' if max_sentences > 1 else ''}")
-    if max_words:
-        parts.append(f"at most {max_words} words")
+    for unit, low, high in (
+        ("sentence", *(length or Length())[0:2]),
+        ("word", *(length or Length())[2:4]),
+        ("paragraph", *(length or Length())[4:6]),
+    ):
+        plural = f"{unit}s"
+        if low and high and low < high:
+            parts.append(f"{low} to {high} {plural}")
+        elif high:
+            parts.append(f"at most {high} {plural if high > 1 else unit}")
+        elif low:
+            parts.append(f"at least {low} {plural if low > 1 else unit}")
     return " and ".join(parts)
 
 

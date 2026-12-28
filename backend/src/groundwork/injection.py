@@ -16,7 +16,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, Protocol
 
-from groundwork.config import InjectionSettings, injection_settings_from_env
+from groundwork.config import SETUP_HINT, InjectionSettings, injection_settings_from_env
 from groundwork.textcheck import segments
 
 REPO = "protectai/deberta-v3-base-prompt-injection-v2"  # Apache-2.0
@@ -160,7 +160,9 @@ class Batch:
             except Exception as error:
                 self.close()
                 raise InjectionError(
-                    f"The injection classifier is not available: {type(error).__name__}"
+                    f"The injection classifier is not available ({type(error).__name__}), so "
+                    f"sources can't be added. {SETUP_HINT} to download and check it, or set "
+                    "GROUNDWORK_INJECTION_CLASSIFIER=false to add sources without it."
                 ) from error
             _RESIDENT[0] += 1
             self.loads += 1

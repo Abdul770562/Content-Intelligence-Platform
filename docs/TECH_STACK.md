@@ -243,6 +243,23 @@ Two full rounds on 2026-12-28 with the D-041 code, in separate Ollama sessions; 
 
 **Gate A passed in both Step 15b rounds**, for the first time since 2026-12-16. The two rounds were identical run for run, so they show one set of seeds twice.
 
+**After Step 16** ([D-042](DECISIONS.md#d-042-small-gaps-before-the-final-evaluation): the length parser, times of day, rechecks, and location headers on PDF passages by default), one full round on 2026-12-28 in its own Ollama session, same tasks, seeds and pass marks. Report `step16-final-20261228-215450.json`, on the owner's computer.
+
+| Criterion (pass mark) | Step 15b, round 2 | Step 16 |
+|---|---|---|
+| Correct outcome (≥ 20, each task ≥ 2 of 3) | 22 | 23: met |
+| Per task T1–T8 | 3 2 2 3 3 3 3 3 | 3 3 3 3 3 2 3 3 |
+| Valid actions (≥ 95%) | 98.3% of 173 | 97.7% of 173: met (4 invalid, 2 unreadable by Ollama) |
+| Structured output (≥ 23) | 23 | 23: met |
+| Stops by itself (≥ 22) | 23 | 23: met |
+| Other criteria | Met | Met |
+| Step-limit failures | 1 (T2) | 1 (T6) |
+| Corrective retries; repairs refused by the cap | 3; 1 | 4; 1 |
+| Shortenings: taken / refused | 1 / 3 | 0 / 1 (T8, "several") |
+| Median model time per step; sum of run times | 1.9 s; 1,089 s | 1.9 s; 894 s |
+
+**Gate A passed.** T2 now has a parsed range ("two to four sentences") and passed 3 of 3; one T6 run reached the step limit. One round, one set of seeds.
+
 ### Voice and platforms, live runs
 
 Run on 2026-12-19 with `qwen3.5:4b` (D-034). Two voices were learnt from three fictional samples each: a plain one (short statements, no questions, no emojis) and a storytelling one (opening questions, emojis). Then two cases: the owner's short hackathon note (private, about 40 words of facts) and a fictional repair-cafe report with nine figures. **Eight runs, then six again after fixes; one seed each; read only by the AI assistant.** This shows what the features do and where they fail, not how well drafts sound like their author.

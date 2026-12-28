@@ -35,17 +35,20 @@ from groundwork.textcheck import (
     numbers,
     qualifiers,
     repeats,
-    requested_sentences,
+    requested_length,
     same_point,
+    same_time,
     says_again,
     shared_words,
     stock_phrase,
     tells_the_story,
+    times_of_day,
     to_readers,
     without_instructions,
+    without_times,
 )
 from groundwork.verify import Verifier
-from groundwork.writer import Writer, gather
+from groundwork.writer import Writer, describe_length, gather
 
 WRITER_SECONDS = 120
 WORDS_PER_SENTENCE = 25  # the most words planned per sentence the author asked for (Step 15b)
@@ -235,13 +238,22 @@ class Toolbox:
         self._brief = brief or Brief()
         self._writer = writer
         self._objective = objective
-        self._max_sentences = requested_sentences(objective)  # "one or two sentences": 2
+        # The objective's own length (Step 15b, Step 16): "one or two sentences" is at most 2.
+        asked = requested_length(objective)
+        self._max_sentences = asked.max_sentences
         self._chosen: list[str] = []  # the passages that the agent picked for the draft
         self._limits = limits
         self.retrieved: dict[str, EvidenceUnit] = {}
         self._verifier = verifier
         self._time_left = time_left
-        self._word_limits = word_limits or WordLimits()
+        # Word limits from the objective tighten the run's own; if they disagree, the run's win.
+        given = word_limits or WordLimits()
+        low = max(filter(None, (given.min_words, asked.min_words)), default=None)
+        high = min(filter(None, (given.max_words, asked.max_words)), default=None)
+        if low and high and low > high:
+            low, high = given.min_words, given.max_words
+        self._word_limits = WordLimits(min_words=low, max_words=high)
+        self._wanted = asked._replace(min_words=low, max_words=high)
         self._sentences: dict[int, Sentence] = {}  # numbers stay the same when one is removed
         self._checks: dict[int, SentenceCheck | None] = {}
         self._attempts: dict[int, int] = {}
@@ -428,17 +440,20 @@ class Toolbox:
             words = min(words, shape.max_parts * per_part)
         if self._max_sentences:
             words = min(words, self._max_sentences * WORDS_PER_SENTENCE)
+        # With longer posts the writer stays under what it is told, but it is never told more
+        # than the author's maximum (Step 16).
+        told = words if words < SHORT else round(words * 1.15)
+        if high:
+            told = min(told, high)
         written = self._writer.write(
             self._objective,
             args.idea,
             args.notes,
-            # With longer posts the writer stays under what it is told.
-            words if words < SHORT else round(words * 1.15),
+            told,
             gather(self._store, self.retrieved.values(), args.evidence_ids),
             min(self._time_left(), WRITER_SECONDS),
             self._brief,
-            self._max_sentences,
-            self._word_limits.max_words,
+            self._wanted,
         )
         if not written:
             raise Refused("The writer gave no text. Choose other passages or another idea.")
@@ -477,8 +492,7 @@ class Toolbox:
             new = self._writer.shorten(
                 self._objective,
                 old,
-                self._max_sentences,
-                self._word_limits.max_words,
+                self._wanted,
                 gather(self._store, self.retrieved.values(), self._chosen, looks=False),
                 min(self._time_left(), WRITER_SECONDS),
                 self._brief,
@@ -520,10 +534,9 @@ class Toolbox:
         return f"Shortened in one go to {self._limit_text()}, as the author asked; checked again."
 
     def _limit_text(self) -> str:
-        parts = [f"at most {self._max_sentences} sentences"] if self._max_sentences else []
-        if most := self._word_limits.max_words:
-            parts.append(f"at most {most} words")
-        return " and ".join(parts)
+        return describe_length(
+            self._wanted._replace(min_sentences=None, min_words=None, min_paragraphs=None)
+        )
 
     def _lost(self, old: dict[int, Sentence], checks: dict[int, SentenceCheck | None]) -> str:
         """What a shortened draft lost or added, or "" if it is safe to keep."""
@@ -534,7 +547,13 @@ class Toolbox:
             return "still been too long"
         text = " ".join(s.text for s in draft)
         kept = [o for n, o in old.items() if (c := checks[n]) and c.status in _KEEP]
-        if missing := sorted({f for o in kept for f in numbers(o.text)} - numbers(text)):
+        # A time of day may be written another way ("nine", "9:00"), never changed or dropped.
+        now = times_of_day(text)
+        for time in (t for o in kept for t in times_of_day(o.text)):
+            if not any(same_time(time, t) for t in now):
+                return f"changed or dropped the time {time.text!r}"
+        figures = {f for o in kept for f in numbers(without_times(o.text))}
+        if missing := sorted(figures - numbers(without_times(text))):
             return f"dropped the figure {', '.join(missing)}"
         if missing := sorted({w for o in kept for w in qualifiers(o.text)} - qualifiers(text)):
             return f"dropped the qualifying word {', '.join(repr(w) for w in missing)}"

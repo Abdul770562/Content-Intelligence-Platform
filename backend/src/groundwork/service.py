@@ -98,20 +98,32 @@ def run_task(
     return run_id
 
 
+NEIGHBOURS = 3  # sentences after an edited one that are checked again, in their new context
+
+
 def check_edits(db: Database, run_id: int, judge: Judge, max_seconds: float = 180) -> None:
-    """Verify the sentences the author changed. The agent isn't involved."""
+    """Verify the sentences the author changed, then the next three sentences after each, whose
+    context changed with it (Step 16). The agent isn't involved.
+
+    A following sentence keeps its text and its cited evidence and gets a new check of its own,
+    which may be worse or better. One with an author decision keeps it and its check. One that
+    can't be checked now shows "not checked", never its old result.
+    """
     store = EvidenceStore(db, db.run(run_id).source_ids)
     verifier = Verifier(store, judge)
     draft = db.draft(run_id)
-    for index, sentence in enumerate(draft):
-        if sentence.check is None:
+    edited = [i for i, s in enumerate(draft) if s.check is None]
+    after = {j for i in edited for j in range(i + 1, min(i + 1 + NEIGHBOURS, len(draft)))}
+    for index in sorted({*edited, *after}):
+        sentence, before = draft[index], [s.text for s in draft[:index]]
+        if index in edited:
             # The agent's citations belong to the old text, so none are passed on.
-            edited = sentence.model_copy(update={"evidence_ids": []})
-            check = verifier.check(
-                edited, store.units, max_seconds, before=[s.text for s in draft[:index]]
-            )
-            check = check or NOT_CHECKED
-            db.save_check(sentence.id, sentence.text, check)
+            fresh = sentence.model_copy(update={"evidence_ids": []})
+            check = verifier.check(fresh, store.units, max_seconds, before=before)
+            db.save_check(sentence.id, sentence.text, check or NOT_CHECKED)
+        elif sentence.decision is None:
+            check = verifier.check(sentence, store.units, max_seconds, before=before)
+            db.save_check(sentence.id, sentence.text, check or NOT_CHECKED, keep_evidence=True)
     db.settle(run_id)
 
 

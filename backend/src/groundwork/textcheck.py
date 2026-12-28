@@ -2,6 +2,7 @@
 
 import re
 from collections.abc import Iterable
+from difflib import SequenceMatcher
 from typing import NamedTuple
 
 _SMALL = {
@@ -185,7 +186,8 @@ def about_another(topic: str, passage: str) -> bool:
     """
     known = normalise(passage)
     return is_first_person(passage) and any(
-        name.lower() not in known and name not in _MONTHS for name in _NAME.findall(topic)
+        name.lower() not in known and name not in _MONTHS and not has_name(name, passage)
+        for name in _NAME.findall(topic)
     )
 
 
@@ -816,7 +818,9 @@ def wrong_speaker(sentence: str, evidence: list[str], titles: str) -> str | None
         name = match.group(1)
     else:
         return None
-    return None if normalise(name) in known else name
+    # A close spelling of the name counts (Step 16): transcripts misspell names.
+    said = " ".join([*evidence, titles])
+    return None if normalise(name) in known or has_name(name, said) else name
 
 
 _PERIODS = {
@@ -1083,34 +1087,277 @@ def stock_phrase(text: str) -> str | None:
 
 # --- the length the author asked for (D-041, Step 15b)
 
-_COUNT = r"(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)"
-# "Write one or two sentences", "in three short sentences", "at most 4 sentences", "a
-# two-sentence post". Not "end with one sentence that asks readers", which is about one part.
-_SENTENCES = re.compile(
-    r"\b(?:write|in|into|keep it (?:to|under)|just|only|at most|up to|no more than|"
-    rf"maximum of|max)\s+(?:just\s+|only\s+)?{_COUNT}(?:\s+(?:or|to)\s+{_COUNT})?"
-    r"\s+(?:short\s+)?sentences?\b"
-    rf"|\b{_COUNT}(?:\s+(?:or|to)\s+{_COUNT})?-sentences?\s+(?:post|caption|summary|update|text)\b",
-    re.IGNORECASE,
-)
-_OR_TWO = re.compile(r"\b(?:in |write )?a sentence or two\b", re.IGNORECASE)
+
+class Length(NamedTuple):
+    """The length an objective asks for. A bound that is left out doesn't apply."""
+
+    min_sentences: int | None = None
+    max_sentences: int | None = None
+    min_words: int | None = None
+    max_words: int | None = None
+    min_paragraphs: int | None = None
+    max_paragraphs: int | None = None
+
+
+_COUNT_WORDS = [w for w in [*_SMALL, *_TENS] if w not in ("zero", "twice", "thrice")]
+_NUM = rf"(\d{{1,4}}|\d{{1,3}},\d{{3}}|{'|'.join(_COUNT_WORDS)})"
+_UNIT = r"(sentences?|paragraphs?|words?)"
+_TO = r"\s*(-|–|—|to|or|and)\s*"
+_LIMITS = {"sentence": 20, "paragraph": 20, "word": 5_000}
+# Each pattern gives (kind, first, second, unit). An approximate count ("in about 100 words") and
+# a count without a word that asks for it ("end with one sentence that…") are not limits.
+_LENGTHS = [
+    (  # "under 100 words", "at most 4 sentences", "no more than two paragraphs"
+        "max",
+        re.compile(
+            r"\b(under|below|fewer than|less than|at most|no more than|not more than|up to|"
+            r"maximum of|max|within|keep it to|keep it under)\s+(?:just\s+|only\s+)?"
+            rf"{_NUM}\s+(?:short\s+)?{_UNIT}\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (  # "at least two sentences", "more than 300 words"
+        "min",
+        re.compile(
+            r"\b(at least|minimum of|no fewer than|no less than|not less than|more than)\s+"
+            rf"{_NUM}\s+(?:short\s+|long\s+)?{_UNIT}\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (  # "100 words or fewer", "300 words or more"
+        "suffix",
+        re.compile(rf"\b{_NUM}\s+{_UNIT}\s+or\s+(fewer|less|under|more|longer)\b", re.IGNORECASE),
+    ),
+    (  # "between 3 and 5 sentences", "3-5 sentences" (any dash), "two to four sentences"
+        "range",
+        re.compile(
+            rf"\b(?:between\s+)?{_NUM}{_TO}{_NUM}\s+(?:short\s+|long\s+)?{_UNIT}\b", re.IGNORECASE
+        ),
+    ),
+    (  # "write two sentences", "in four paragraphs", "Two sentences about…"
+        "count",
+        re.compile(
+            r"(?:\b(?:write|in|into|of|use|using|just|only|exactly|be)\s+|(?:^|[.!?:]\s+))"
+            rf"(?:just\s+|only\s+|exactly\s+)?{_NUM}\s+(?:short\s+|long\s+)?{_UNIT}\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (  # "a two-sentence post", "a 2-3 paragraph summary"
+        "hyphen",
+        re.compile(
+            rf"\b{_NUM}(?:{_TO}{_NUM})?[- ](sentence|paragraph)s?\s+"
+            r"(?:post|caption|summary|update|text|piece|message|bio|description|intro)\b",
+            re.IGNORECASE,
+        ),
+    ),
+]
+_ONE_OR_TWO = re.compile(r"\ba (sentence|paragraph) or two\b", re.IGNORECASE)
+
+
+def _count(word: str) -> int:
+    word = word.lower().replace(",", "")
+    return int(word) if word.isdigit() else _SMALL.get(word, _TENS.get(word, 0))
+
+
+def requested_length(objective: str) -> Length:
+    """The sentences, words and paragraphs an objective asks for, as minimum and maximum.
+
+    "Write one or two sentences" gives at most 2 sentences; "two to four sentences" 2 to 4;
+    "under 100 words" at most 99; "at least 300 words" at least 300. A single count of words
+    ("in 100 words") is a target, not a limit. Conflicting bounds for one unit cancel each other.
+    """
+    found: dict[str, tuple[list[int], list[int]]] = {u: ([], []) for u in _LIMITS}
+
+    def add(unit: str, low: int | None, high: int | None) -> None:
+        unit = unit.lower().rstrip("s")
+        if any(n is not None and not 0 < n <= _LIMITS[unit] for n in (low, high)):
+            return
+        if low is not None:
+            found[unit][0].append(low)
+        if high is not None:
+            found[unit][1].append(high)
+
+    for match in _ONE_OR_TWO.finditer(objective):
+        add(match.group(1), None, 2)
+    taken: list[tuple[int, int]] = []
+    for kind, pattern in _LENGTHS:
+        for match in pattern.finditer(objective):
+            if any(a < match.end() and match.start() < b for a, b in taken):
+                continue
+            taken.append(match.span())
+            groups = match.groups()
+            if kind == "max":
+                n = _count(groups[1])
+                strict = groups[0].lower() in (
+                    "under",
+                    "below",
+                    "fewer than",
+                    "less than",
+                    "keep it under",
+                )
+                add(groups[2], None, n - 1 if strict else n)
+            elif kind == "min":
+                n = _count(groups[1])
+                add(groups[2], n + 1 if groups[0].lower() == "more than" else n, None)
+            elif kind == "suffix":
+                n, more = _count(groups[0]), groups[2].lower() in ("more", "longer")
+                add(groups[1], n if more else None, None if more else n)
+            elif kind == "range":
+                low, high = _count(groups[0]), _count(groups[2])
+                if low <= 1 or groups[1].lower() == "or":  # "two or three": about, at most 3
+                    add(groups[3], None, high)
+                elif low < high:
+                    add(groups[3], low, high)
+            elif kind == "count":
+                n, unit = _count(groups[0]), groups[1]
+                if not unit.lower().startswith("word"):
+                    add(unit, n if n > 1 else None, n)
+            else:  # hyphen
+                low, high = _count(groups[0]), _count(groups[2]) if groups[2] else None
+                if high is None:
+                    add(groups[3], low if low > 1 else None, low)
+                elif low < high:
+                    add(groups[3], low if low > 1 and groups[1].lower() != "or" else None, high)
+    bounds: dict[str, int | None] = {}
+    for unit, (lows, highs) in found.items():
+        low, high = max(lows, default=None), min(highs, default=None)
+        if low is not None and high is not None and low > high:
+            low = high = None  # the objective contradicts itself: no limit is safer than a guess
+        bounds[f"min_{unit}s"], bounds[f"max_{unit}s"] = low, high
+    return Length(**bounds)
 
 
 def requested_sentences(objective: str) -> int | None:
-    """The most sentences the author asked for: 2 for "write one or two sentences", "a sentence or
-    two" or "in two sentences". None if the objective names no such limit."""
-    if _OR_TWO.search(objective):
-        return 2
-    found = []
-    for groups in _SENTENCES.findall(objective):
-        words = [g.lower() for g in groups if g]
-        if not words:
-            continue
-        word = words[-1]
-        count = int(word) if word.isdigit() else _SMALL.get(word, 0)
-        if 0 < count <= 10:
-            found.append(count)
-    return max(found) if found else None
+    """The most sentences the author asked for, or None."""
+    return requested_length(objective).max_sentences
+
+
+# --- times of day (Step 16): "nine", "9:00" and "9 am" can be the same time
+
+_HOURS = "one two three four five six seven eight nine ten eleven twelve".split()
+_H = rf"(\d{{1,2}}|{'|'.join(_HOURS)})"
+_DAY_PART = r"(?:\s+(in the morning|in the afternoon|in the evening|at night))?"
+_TIMES = [
+    re.compile(r"\b(\d{1,2})(?::(\d{2}))?\s*([ap])\.?\s?m\b\.?", re.IGNORECASE),  # 9 am, 9:00 PM
+    re.compile(r"\b(\d{1,2}):(\d{2})\b()"),  # 9:00, 21:30
+    re.compile(rf"\b{_H}\s+o'?clock(){_DAY_PART}", re.IGNORECASE),  # nine o'clock in the morning
+    re.compile(rf"\b{_H}()\s+(in the morning|in the afternoon|in the evening|at night)", re.I),
+    re.compile(  # "started at nine on Saturday", "until 5."
+        rf"\b(?:at|from|until|till|by|before|after)\s+{_H}(){_DAY_PART}"
+        r"(?=\s*(?:[.,;:!?)]|$)|\s+(?:on|and|sharp|that|when|every|each|to|until|till)\b)",
+        re.IGNORECASE,
+    ),
+    re.compile(r"\b(noon|midday|midnight)\b()()", re.IGNORECASE),
+]
+
+
+class TimeOfDay(NamedTuple):
+    hour: int  # 1 to 12
+    minute: int
+    period: str | None  # "am", "pm", or None when the text doesn't say
+    text: str
+    start: int
+    end: int
+
+
+def _time(hour: str, minute: str, period: str, match: re.Match[str]) -> TimeOfDay | None:
+    word = hour.lower()
+    if word in ("noon", "midday"):
+        return TimeOfDay(12, 0, "pm", match.group(), *match.span())
+    if word == "midnight":
+        return TimeOfDay(12, 0, "am", match.group(), *match.span())
+    h = int(word) if word.isdigit() else _HOURS.index(word) + 1
+    m = int(minute) if minute else 0
+    p = period.lower() if period else None
+    p = {"a": "am", "p": "pm", "in the morning": "am"}.get(p, "pm" if p else None)
+    if h > 23 or m > 59 or (p and not 1 <= h <= 12):
+        return None
+    if h > 12:
+        h, p = h - 12, "pm"
+    elif h == 0:
+        h, p = 12, "am"
+    return TimeOfDay(h, m, p, match.group(), *match.span())
+
+
+def times_of_day(text: str) -> list[TimeOfDay]:
+    """Recognised times of day, in order. Anything else with a number is no time."""
+    found: list[TimeOfDay] = []
+    for i, pattern in enumerate(_TIMES):
+        for match in pattern.finditer(text):
+            if any(t.start < match.end() and match.start() < t.end for t in found):
+                continue
+            g = match.groups()
+            if i == 0:
+                t = _time(g[0], g[1] or "", g[2], match)
+            elif i == 1:
+                t = _time(g[0], g[1], "", match)
+            elif i == 5:
+                t = _time(g[0], "", "", match)
+            else:
+                t = _time(g[0], "", g[2] or "", match)
+            if t:
+                found.append(t)
+    return sorted(found, key=lambda t: t.start)
+
+
+def same_time(one: TimeOfDay, other: TimeOfDay) -> bool:
+    """The same time of day, written another way. "nine" and "9 pm" aren't: one says less."""
+    return (one.hour, one.minute, one.period) == (other.hour, other.minute, other.period)
+
+
+def without_times(text: str) -> str:
+    """The text with its times of day left out, so that their numbers aren't counted as figures."""
+    for t in reversed(times_of_day(text)):
+        text = text[: t.start] + " " + text[t.end :]
+    return text
+
+
+# --- names (Step 16): "Calum" in a transcript may be "Callum" in the notes
+
+NAME_RATIO = 0.85
+MAX_NAME_HINTS = 50
+_CAPITALISED = re.compile(r"\b[A-ZÀ-Þ][a-zß-ÿ]+(?:[-'][A-ZÀ-Þ]?[a-zß-ÿ]+)*\b")
+
+
+def same_name(one: str, other: str) -> bool:
+    """Two spellings of one proper noun: both capitalised words with the same first letter, and a
+    difflib ratio of at least 0.85. Only for names; figures and ordinary words never match."""
+    if not (_CAPITALISED.fullmatch(one) and _CAPITALISED.fullmatch(other)):
+        return False
+    if one == other:
+        return True
+    if one[0] != other[0] or one in _NO_NAME or other in _NO_NAME:
+        return False
+    return SequenceMatcher(None, one.lower(), other.lower()).ratio() >= NAME_RATIO
+
+
+def has_name(name: str, text: str) -> bool:
+    """True if a text has a name, also spelled a little differently ("Calum" for "Callum")."""
+    if normalise(name) in normalise(text):
+        return True
+    words = name.split()
+    candidates = _CAPITALISED.findall(text)
+    return any(
+        all(same_name(w, c) for w, c in zip(words, candidates[i : i + len(words)], strict=True))
+        for i in range(len(candidates) - len(words) + 1)
+    )
+
+
+def name_hints(texts: Iterable[str]) -> list[str]:
+    """Up to 50 capitalised names from texts, for the speech model's prompt. Words that start a
+    sentence, months, days and small words are left out."""
+    found: dict[str, None] = {}
+    for text in texts:
+        for match in _NAME.finditer(text):
+            name = match.group()
+            if _SENTENCE_START.search(text, 0, match.start()) or name in _NO_NAME:
+                continue  # a capital that may only start a sentence says nothing
+            if name not in _MONTHS:
+                found.setdefault(name, None)
+    return list(found)[:MAX_NAME_HINTS]
+
+
+_SENTENCE_START = re.compile(r"(?:^|[.!?:;\n]\s*|[.!?]['\"”’)]\s*)\Z")
 
 
 # "About", "over" and the like only limit a figure: "about 40 people", not "questions about it".

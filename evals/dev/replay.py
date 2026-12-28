@@ -195,15 +195,17 @@ def transcriber(tape: Tape, live):
     """The speech model's transcription, recorded or replayed by the audio's SHA-256."""
     from groundwork.media import Word
 
-    def transcribe(sound):
+    def transcribe(sound, prompt=""):
         request = {
             "audio_sha256": hashlib.sha256(sound.tobytes()).hexdigest(),
             "shape": list(sound.shape),
             "dtype": str(sound.dtype),
         }
+        if prompt:  # Step 16: names to expect; recordings without them keep their old key
+            request["prompt"] = prompt
         found = tape.lookup("speech", request)
         if found is None:
-            language, words = live(sound)
+            language, words = live(sound, prompt) if prompt else live(sound)
             found = {"language": language, "words": [list(w) for w in words]}
             tape.add("speech", request, found)
         return found["language"], [Word(*w) for w in found["words"]]

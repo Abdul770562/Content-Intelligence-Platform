@@ -1,7 +1,7 @@
 """SQLite storage: sources, evidence, runs, steps, drafts and their verification."""
 
 import re
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -340,10 +340,12 @@ class Database:
         ownership: Ownership,
         title: str | None = None,
         media: MediaReader | None = None,
+        names: Sequence[str] = (),
     ) -> Source:
         """Read a file and store it with its passages. Raises IngestError, storing nothing.
 
-        Images and recordings need `media`, which holds the models that read them.
+        Images and recordings need `media`, which holds the models that read them. `names`, from
+        the sources added with a recording, tell the speech model which names to expect.
         """
         name = re.split(r"[\\/]", file_name)[-1]
         with self._adding:
@@ -352,7 +354,7 @@ class Database:
                 old = self._existing(digest, ownership)
                 if old and (old.kind != "image" or old.details.get("reading") == IMAGE_READING):
                     return self._with_context(old, None)  # reading takes a while
-                extracted = media.read(data, name)
+                extracted = media.read(data, name, names) if names else media.read(data, name)
                 if old:
                     return self._with_context(self._add_notes(old, extracted), None)
             else:
@@ -420,7 +422,9 @@ class Database:
                 if section is None:
                     continue
                 unit.section, unit.heading = section, heading
-                if self.context.headers:
+                if self.context.headers and (
+                    row.kind == "pdf" or not self.context.headers_pdf_only
+                ):
                     unit.header = location_header(
                         row.title,
                         row.kind,
@@ -853,13 +857,20 @@ class Database:
         with Session(self.engine) as session:
             return [_decision(r) for r in session.get_one(RunRow, run_id).decisions]
 
-    def save_check(self, sentence_id: int, text: str, check: SentenceCheck) -> None:
-        """Store a check of an edited sentence, unless it was edited again in the meantime."""
+    def save_check(
+        self, sentence_id: int, text: str, check: SentenceCheck, keep_evidence: bool = False
+    ) -> None:
+        """Store a check of an edited sentence, unless it was edited again in the meantime.
+
+        `keep_evidence`: a sentence checked again only because the one before it changed keeps
+        its cited evidence and has no revision of its own (Step 16)."""
         with Session(self.engine) as session, session.begin():
             row = session.get(SentenceRow, sentence_id)
             if row is None or row.text != text:
                 return
             row.check = _check_row(text, check)
+            if keep_evidence:
+                return
             # After an edit, the evidence is what verification found, not what the agent cited.
             ids = [q.evidence_id for q in check.supporting]
             row.evidence = [session.get_one(EvidenceRow, i) for i in ids]

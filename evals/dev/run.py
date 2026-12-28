@@ -105,6 +105,7 @@ CONFIGURATIONS = {
     "A": {"headers": True},
     "A+C": {"headers": True, "neighbour_windows": True},
     "A+B+C": {"headers": True, "section_notes": True, "neighbour_windows": True},
+    "A-pdf": {"headers": True, "headers_pdf_only": True},  # Step 16: headers on PDF sources only
 }
 STEP6 = WORK / "step6"
 VERIFIER_MODES = ("qwen", "verifier_only", "either_flags", "verifier_clears")
@@ -254,7 +255,7 @@ def cache_key(statement: Statement, packet: str, config: dict, mode: str, repeat
         body["verifier"] = config["verifier"]
     if config.get("decompose") is not None:  # Step 8: claim decomposition
         body["decompose"] = config["decompose"]
-    for name in ("tape", "disabled", "injection", "spotlight"):  # Steps 10 and 12
+    for name in ("tape", "disabled", "injection", "spotlight", "speech_names"):  # Steps 10-16
         if config.get(name):
             body[name] = config[name]
     return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
@@ -370,6 +371,7 @@ class ProductChecker:
             self.media = MediaReader(model, speech, transcriber(tape, _whisper(speech.name)))
         self.worker = Worker(self.db, model, ModelJudge(model))  # never started
         self.sources: dict[str, list[str]] = {}
+        self.names_for_speech = False  # Step 16: off, as in the application (D-042)
         self.ingestion: list[dict] = []
         self.scores: list[float | None] | None = None  # None: not watching
 
@@ -387,9 +389,27 @@ class ProductChecker:
         verifier.score = scored
         self.scores = []
 
+    def _names(self, packet: dict) -> list[str]:
+        """Names from the packet's text, PDF and DOCX sources, for its recordings (Step 16). An
+        image would need the model to read it first, so its names aren't used."""
+        from groundwork.ingest import extract
+        from groundwork.textcheck import name_hints
+
+        if not self.names_for_speech:
+            return []
+        texts = []
+        for s in packet["sources"]:
+            if not s["file"]:
+                texts.append("\n\n".join(s["parts"]))
+            elif s["kind"] in ("pdf", "docx"):
+                path = source_file(s["file"])
+                texts.append(extract(path.read_bytes(), path.name).text)
+        return name_hints(texts)
+
     def _ingest(self, key: str, packet: dict) -> list[str]:
         if key not in self.sources:
             ids = []
+            names = self._names(packet)
             with self.db.ingestion():  # one batch per packet (Step 12)
                 for s in packet["sources"]:
                     started = time.perf_counter()
@@ -397,7 +417,12 @@ class ProductChecker:
                     if s["file"]:
                         path = source_file(s["file"])
                         stored = self.db.add_file(
-                            path.read_bytes(), path.name, s["ownership"], s["title"], self.media
+                            path.read_bytes(),
+                            path.name,
+                            s["ownership"],
+                            s["title"],
+                            self.media,
+                            names if s["kind"] == "audio" else (),
                         )
                     else:
                         stored = self.db.add_text(
@@ -503,6 +528,12 @@ def configuration(
 
         config["context"] = ContextSettings(**CONFIGURATIONS[context]).model_dump(mode="json")
         config["context_name"] = context
+    else:  # the application's default (Step 16: headers on PDF passages)
+        from groundwork.config import context_settings_from_env
+
+        if (default := context_settings_from_env()).active:
+            config["context"] = default.model_dump(mode="json")
+            config["context_name"] = "default"
     # The verifier mode in effect, also when it is the default (D-036), keys every result.
     from groundwork import verifier as v
     from groundwork.config import VerifierSettings, verifier_settings_from_env
@@ -962,6 +993,9 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--classifier", action="store_true", help="Step 12: classifier on")
     parser.add_argument("--no-classifier", action="store_true", help="Step 12: classifier off")
     parser.add_argument("--spotlight", action="store_true", help="Step 12: spotlighting on")
+    parser.add_argument(
+        "--speech-names", action="store_true", help="Step 16: recordings hear the packet's names"
+    )
     args = parser.parse_args(argv)
     disabled = sorted(filter(None, args.disable.split(",")))
     if args.record and args.replay:
@@ -1013,6 +1047,8 @@ def main(argv: list[str] | None = None) -> None:
             "model": f"{injection.REPO}@{injection.REVISION}",
             "threshold": injection.THRESHOLD,
         }
+    if args.speech_names:  # Step 16, off by default (D-042)
+        config["speech_names"] = {"max": 50, "from": "packet text, PDF and DOCX sources"}
     if spotlit:
         from groundwork import spotlight
 
@@ -1068,7 +1104,10 @@ def main(argv: list[str] | None = None) -> None:
         db += "-" + hashlib.sha256(json.dumps(config["context"]).encode()).hexdigest()[:8]
     if classifier:  # sources stored without the classifier would keep no marks
         db += "-classifier"
+    if args.speech_names:  # recordings are transcribed with the packet's names
+        db += "-names"
     checker = ProductChecker(work / db, settings, speech, context, transport, tape)
+    checker.names_for_speech = args.speech_names
     if (
         config["verifier"]["settings"]["mode"] == "verifier_clears"
         and not config["decompose"]["enabled"]
@@ -1146,7 +1185,7 @@ def main(argv: list[str] | None = None) -> None:
         and not args.decompose
         and tape is None
         and args.clear_threshold is None
-        and not (args.classifier or args.no_classifier or args.spotlight)
+        and not (args.classifier or args.no_classifier or args.spotlight or args.speech_names)
     ):
         # Steps 6 to 11 keep the Step 5 report
         write_report(work)
