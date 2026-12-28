@@ -23,6 +23,7 @@ from typing import Protocol
 
 from groundwork.config import ContextSettings
 from groundwork.sources import EvidenceUnit, Window
+from groundwork.spotlight import for_judge
 from groundwork.textcheck import is_instruction
 
 JUDGE_CONTEXT_CHARS = 8_000  # added to at most 24 passages of 600 characters, in 16k tokens
@@ -181,8 +182,9 @@ def fit(windows: list[Window], budget: int) -> bool:
 
 
 def as_entry(unit: EvidenceUnit, text: str | None = None) -> dict:
-    """A passage for a JSON question: `id` and `text`, then its context, if any."""
-    entry: dict = {"id": unit.id, "text": unit.text if text is None else text}
+    """A passage for a JSON question: `id` and `text`, then its context, if any. Source text
+    given as `text` is shown as it is; the unit's own goes through `for_judge` (D-040)."""
+    entry: dict = {"id": unit.id, "text": for_judge(unit.text) if text is None else text}
     window = unit.window
     if window is None:
         return entry
@@ -191,15 +193,15 @@ def as_entry(unit: EvidenceUnit, text: str | None = None) -> dict:
     if window.note:
         entry["section_note"] = window.note
     if window.before:
-        entry["context_before"] = [{"id": i, "text": t} for i, t in window.before]
+        entry["context_before"] = [{"id": i, "text": for_judge(t)} for i, t in window.before]
     if window.after:
-        entry["context_after"] = [{"id": i, "text": t} for i, t in window.after]
+        entry["context_after"] = [{"id": i, "text": for_judge(t)} for i, t in window.after]
     return entry
 
 
 def as_text(unit: EvidenceUnit, text: str | None = None) -> str:
     """A passage for a plain-text question. Without context it is just its text."""
-    text = unit.text if text is None else text
+    text = for_judge(unit.text) if text is None else text
     window = unit.window
     if window is None or not (window.location or window.note or window.before or window.after):
         return text
@@ -208,9 +210,9 @@ def as_text(unit: EvidenceUnit, text: str | None = None) -> str:
         lines.append(f"Location: {window.location}")
     if window.note:
         lines.append(f"Section note (context, not evidence): {window.note}")
-    lines += [f"[{i}] (context) {t}" for i, t in window.before]
+    lines += [f"[{i}] (context) {for_judge(t)}" for i, t in window.before]
     lines.append(f">>> [{unit.id}] {text} <<<")
-    lines += [f"[{i}] (context) {t}" for i, t in window.after]
+    lines += [f"[{i}] (context) {for_judge(t)}" for i, t in window.after]
     return "\n".join(lines)
 
 

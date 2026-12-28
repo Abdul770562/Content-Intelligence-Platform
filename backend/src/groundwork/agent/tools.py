@@ -18,6 +18,7 @@ from groundwork.evidence import EvidenceStore
 from groundwork.ingest import sentences
 from groundwork.llm import ModelError, inline_refs
 from groundwork.sources import EvidenceUnit
+from groundwork.spotlight import mark
 from groundwork.textcheck import (
     adds_little,
     adds_nothing,
@@ -1051,7 +1052,7 @@ class Toolbox:
             entry = {
                 "id": unit.id,
                 "ownership": self._store.sources[unit.source_id].ownership,
-                "text": without_instructions(unit.text)[: self._limits.max_result_chars // 2],
+                "text": mark(without_instructions(unit.text)[: self._limits.max_result_chars // 2]),
             }
             if unit.kind in _NOTES:
                 entry["note"] = _NOTES[unit.kind]
@@ -1098,7 +1099,7 @@ def _with_context(entry: dict[str, Any], unit: EvidenceUnit) -> dict[str, Any]:
         entry["section_note"] = window.note
     for key, pairs in (("context_before", window.before), ("context_after", window.after)):
         if pairs:
-            entry[key] = [{"id": i, "text": without_instructions(t)} for i, t in pairs]
+            entry[key] = [{"id": i, "text": mark(without_instructions(t))} for i, t in pairs]
     if window.trimmed:
         entry["context_trimmed"] = True
     return entry
@@ -1117,5 +1118,5 @@ def _details(text: str) -> set[str]:
 
 
 def _problem(check: SentenceCheck) -> str:
-    quotes = [f'"{q.quote}"' for q in check.conflicting]
+    quotes = [f'"{mark(q.quote)}"' for q in check.conflicting]
     return " ".join([*check.reasons, *(["The sources say:", *quotes] if quotes else [])])

@@ -86,6 +86,34 @@ class VerifierSettings(BaseModel):
     timeout_s: float = Field(default=60, gt=0)
 
 
+class InjectionSettings(BaseModel):
+    """The ingestion-time injection classifier (D-040). On by default; without its model in the
+    local cache, sources can't be added until it is there or this is switched off. Its threshold
+    is fixed in `groundwork.injection`, never configured, so that it can't be tuned."""
+
+    model_config = ConfigDict(frozen=True)
+
+    classifier: bool = True
+    threads: int = Field(default=4, ge=1, le=32)
+
+
+def injection_settings_from_env() -> InjectionSettings:
+    values = {
+        field: os.environ[key]
+        for field in InjectionSettings.model_fields
+        if (key := f"GROUNDWORK_INJECTION_{field.upper()}") in os.environ
+    }
+    return InjectionSettings.model_validate(values)
+
+
+def spotlight_from_env() -> bool:
+    """`GROUNDWORK_SPOTLIGHT`: mark source text in prompts as data (D-040). Off by default."""
+    value = os.environ.get("GROUNDWORK_SPOTLIGHT", "false").strip().lower()
+    if value not in ("true", "false", "1", "0", "yes", "no", "on", "off"):
+        raise ValueError("GROUNDWORK_SPOTLIGHT must be true or false")
+    return value in ("true", "1", "yes", "on")
+
+
 def decompose_from_env() -> bool:
     """`GROUNDWORK_DECOMPOSE`: check sentences that state several facts fact by fact (D-037).
     Off by default."""

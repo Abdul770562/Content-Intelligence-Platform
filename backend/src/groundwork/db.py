@@ -1,7 +1,8 @@
 """SQLite storage: sources, evidence, runs, steps, drafts and their verification."""
 
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import Lock
@@ -38,13 +39,20 @@ from groundwork.agent.records import (
     outcome,
 )
 from groundwork.brief import Brief
-from groundwork.config import ContextSettings, WordLimits, context_settings_from_env
+from groundwork.config import (
+    ContextSettings,
+    InjectionSettings,
+    WordLimits,
+    context_settings_from_env,
+    injection_settings_from_env,
+)
 from groundwork.context import location_header
 from groundwork.ingest import Extracted, IngestError, extract, extract_text, sha256
+from groundwork.injection import Batch, InjectionError
 from groundwork.media import IMAGE_READING, IMAGES, MediaReader, prepare_image
 from groundwork.notes import PROMPT_VERSION, SectionNotes
 from groundwork.sources import EvidenceUnit, Ownership, Source
-from groundwork.textcheck import count_words
+from groundwork.textcheck import count_words, mark_instructions
 from groundwork.voice import Sample, VoiceProfile, check_sample
 
 SCHEMA_VERSION = 2  # 2: word limits and author decisions
@@ -95,6 +103,8 @@ class EvidenceRow(Base):
     section: Mapped[int | None]
     heading: Mapped[str | None]
     header: Mapped[str | None]
+    # Segments the injection classifier marked as instructions when the row was stored (D-040).
+    marked: Mapped[list[str] | None] = mapped_column(JSON)
 
 
 class ContextNoteRow(Base):
@@ -272,7 +282,8 @@ class Database:
     """`folder` holds the database and the original files. None keeps everything in memory.
 
     `context` holds the contextual-chunk flags (D-035), from the environment if not given;
-    `notes` writes section notes, with the configured local model if not given.
+    `notes` writes section notes, with the configured local model if not given; `injection`
+    switches on the injection classifier (D-040), from the environment if not given.
     """
 
     def __init__(
@@ -280,9 +291,12 @@ class Database:
         folder: Path | None = None,
         context: ContextSettings | None = None,
         notes: SectionNotes | None = None,
+        injection: InjectionSettings | None = None,
     ):
         self.context = context if context is not None else context_settings_from_env()
         self.notes = notes
+        self.injection = injection if injection is not None else injection_settings_from_env()
+        self._batch: Batch | None = None
         self.files = folder / "files" if folder else None
         self._adding = Lock()  # PDFium isn't thread-safe, and the same file may arrive twice
         options: dict[str, Any] = {"connect_args": {"check_same_thread": False}}
@@ -307,6 +321,7 @@ class Database:
                 ("evidence", "section", "INTEGER"),
                 ("evidence", "heading", "VARCHAR"),
                 ("evidence", "header", "VARCHAR"),
+                ("evidence", "marked", "JSON"),
             ):
                 columns = connection.execute(text(f"PRAGMA table_info({table})"))
                 if column not in {c.name for c in columns}:
@@ -346,6 +361,33 @@ class Database:
             if path := self.file_path(source):
                 path.write_bytes(data)
             return self._with_context(source, extracted)
+
+    @contextmanager
+    def ingestion(self) -> Iterator[None]:
+        """One ingestion batch: sources added inside it share one load of the injection
+        classifier (D-040), which is released when the batch ends. Without a batch, each source
+        is a batch of its own."""
+        if self._batch is not None:
+            yield
+            return
+        self._batch = Batch(self.injection)
+        try:
+            yield
+        finally:
+            batch, self._batch = self._batch, None
+            batch.close()
+
+    def _marked(self, texts: list[str]) -> list[list[str]]:
+        """The segments of each passage that the injection classifier marks (D-040)."""
+        if not self.injection.classifier:
+            return [[] for _ in texts]
+        try:
+            if self._batch is not None:
+                return self._batch.marked(texts)
+            with Batch(self.injection) as batch:
+                return batch.marked(texts)
+        except InjectionError as error:
+            raise IngestError(str(error)) from error
 
     def add_text(self, title: str, content: str, ownership: Ownership) -> Source:
         digest = sha256(content.encode("utf-8", errors="replace"))
@@ -487,7 +529,11 @@ class Database:
             notes = [
                 p for p in extracted.passages if p.kind == "ai_description" and p.text not in known
             ]
-            for position, note in enumerate(notes, start=(last or 0) + 1):
+            marked = self._marked([n.text for n in notes])
+            mark_instructions(t for found in marked for t in found)
+            for position, (note, found) in enumerate(
+                zip(notes, marked, strict=True), start=(last or 0) + 1
+            ):
                 start = len(row.text)
                 row.text += note.text + "\n\n"
                 session.add(
@@ -499,6 +545,7 @@ class Database:
                         kind=note.kind,
                         char_start=start,
                         char_end=start + len(note.text),
+                        marked=found or None,
                     )
                 )
             row.details = extracted.details
@@ -522,6 +569,7 @@ class Database:
         """Adding the same content again returns the source that already exists."""
         if old := self._existing(digest, ownership):
             return old
+        marked = self._marked([p.text for p in extracted.passages])
         with Session(self.engine) as session, session.begin():
             row = SourceRow(
                 title=title,
@@ -547,9 +595,13 @@ class Database:
                     char_end=p.end,
                     start_seconds=p.start_seconds,
                     end_seconds=p.end_seconds,
+                    marked=found or None,
                 )
-                for position, p in enumerate(extracted.passages, start=1)
+                for position, (p, found) in enumerate(
+                    zip(extracted.passages, marked, strict=True), start=1
+                )
             )
+            mark_instructions(t for found in marked for t in found)
             return _source(row)
 
     def sources(self, ids: Iterable[str] | None = None) -> list[Source]:
@@ -570,7 +622,9 @@ class Database:
             .order_by(EvidenceRow.source_id, EvidenceRow.position)
         )
         with Session(self.engine) as session:
-            return [_unit(row) for row in session.scalars(query)]
+            rows = list(session.scalars(query))
+        mark_instructions(t for row in rows for t in row.marked or ())
+        return [_unit(row) for row in rows]
 
     def search(self, query: str, source_ids: Iterable[str], limit: int) -> list[str]:
         """IDs of the passages that best match the words of the query."""

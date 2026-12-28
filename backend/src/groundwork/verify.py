@@ -45,6 +45,7 @@ from groundwork.llm import JsonModel, ModelError, ModelTimeout
 from groundwork.media import VALUE_NOTE
 from groundwork.severity import WORDING
 from groundwork.sources import EvidenceUnit
+from groundwork.spotlight import for_judge
 from groundwork.textcheck import (
     TIME_WORDS,
     about_another,
@@ -184,9 +185,9 @@ class ModelJudge:
             "\n".join(
                 [f"Passages from {json.dumps(titles[source], ensure_ascii=False)}:"]
                 + [
-                    as_text(p, json.dumps(p.text, ensure_ascii=False))
+                    as_text(p, json.dumps(for_judge(p.text), ensure_ascii=False))
                     if context
-                    else json.dumps(p.text, ensure_ascii=False)
+                    else json.dumps(for_judge(p.text), ensure_ascii=False)
                     for p in found
                 ]
             )

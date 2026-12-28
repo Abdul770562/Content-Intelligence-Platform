@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from groundwork.context import as_text
 from groundwork.llm import JsonModel
 from groundwork.sources import EvidenceUnit
+from groundwork.spotlight import for_judge, mark
 
 
 def _prompt(name: str) -> str:
@@ -72,7 +73,7 @@ class ModelFollowUp:
 
     def connects(self, sentence: str, before: str, source: str, timeout_s: float) -> Connection:
         """Will a reader connect the sentence with what the source is about?"""
-        source = " ".join(source.split())
+        source = mark(" ".join(source.split()))
         shown = f"Source:\n{source}\n\nPost:\n{before} [{sentence}]"
         return self._ask(CONNECTS_PROMPT, shown, Connection, timeout_s)
 
@@ -92,4 +93,4 @@ class ModelFollowUp:
 
 def _text(passage: EvidenceUnit) -> str:
     """The passage's text, with its context and a marker if context is attached (D-035)."""
-    return as_text(passage, " ".join(passage.text.split()))
+    return as_text(passage, for_judge(" ".join(passage.text.split())))

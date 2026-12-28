@@ -13,6 +13,7 @@ from importlib.resources import files
 from pydantic import BaseModel, Field
 
 from groundwork.llm import JsonModel
+from groundwork.spotlight import mark
 from groundwork.textcheck import is_first_person
 
 PROMPT = files("groundwork").joinpath("prompts/section_note.md").read_text(encoding="utf-8")
@@ -91,7 +92,7 @@ class SectionNotes:
         shown = section[:MAX_SECTION_CHARS]
         messages = [
             {"role": "system", "content": PROMPT},
-            {"role": "user", "content": f"Document: {title}\n\nSection:\n{shown}"},
+            {"role": "user", "content": f"Document: {title}\n\nSection:\n{mark(shown)}"},
         ]
         try:
             answer = self._model.ask_json(messages, Note, TIMEOUT_S, max_tokens=400)

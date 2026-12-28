@@ -429,6 +429,17 @@ def test_decomposition_on_and_off_have_their_own_cache_keys():
     assert len(keys) == 3
 
 
+def test_the_classifier_and_spotlighting_have_their_own_cache_keys():
+    s, packet = st(1), "p" * 64
+    classifier = {"injection": {"model": "m@r", "threshold": 0.92}}
+    spot = {"spotlight": {"open": "<", "close": ">", "note": "n"}}
+    configs = (CONFIG, CONFIG | classifier, CONFIG | spot, CONFIG | classifier | spot)
+    assert len({run.cache_key(s, packet, c, "main", 0) for c in configs}) == 4
+    assert run.cache_key(s, packet, CONFIG, "main", 0) == run.cache_key(
+        s, packet, CONFIG | {"injection": None, "spotlight": None}, "main", 0
+    )  # off: the keys of earlier runs
+
+
 def test_step8_report_counts_decompositions_and_shows_no_statements(tmp_path, monkeypatch):
     two_facts = "SECRET opened in May and has 40 raised beds."
     statements = [st(1, text=two_facts), st(2, text=two_facts), st(3, text="SECRET one fact.")]

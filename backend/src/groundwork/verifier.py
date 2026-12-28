@@ -64,6 +64,11 @@ SELF_CHECK_UNSUPPORTED = "The community garden closed after one season."
 SELF_CHECK_MARGIN = 0.2
 
 
+# One local CPU model in memory at a time (D-040): the verifier holds this while it loads or
+# scores, and the injection classifier for a whole ingestion batch, after releasing the verifier.
+LOCAL_MODELS = threading.RLock()
+
+
 class VerifierError(Exception):
     """The verifier can't give an opinion. The message says why."""
 
@@ -198,7 +203,7 @@ class IndependentVerifier:
 
     def ensure_ready(self) -> bool:
         """Load and self-check the model once. False, with the reason in `status`, if it failed."""
-        with self._lock:
+        with LOCAL_MODELS, self._lock:
             if self._backend is None and self._failure is None:
                 started = self._clock()
                 try:
@@ -209,6 +214,13 @@ class IndependentVerifier:
                     self._failure = f"{type(error).__name__}: {error}"[:300]
                 self.stats.load_seconds = self._clock() - started
         return self._backend is not None
+
+    def release(self) -> bool:
+        """Drop the model, so that its memory can be freed; it loads again on next use. True if it
+        was loaded. Called with LOCAL_MODELS held, before another model loads."""
+        with self._lock:
+            loaded, self._backend = self._backend is not None, None
+        return loaded
 
     def score(
         self, sentence: str, passages: Sequence[tuple[str, str]], timeout_s: float | None = None
@@ -248,8 +260,14 @@ class IndependentVerifier:
         return opinion
 
     def _run(self, sentence: str, passages: list[tuple[str, str]]) -> Opinion:
-        backend = self._backend
-        assert backend is not None
+        with LOCAL_MODELS:  # not released while it scores
+            if not self.ensure_ready():
+                raise VerifierError("The verifier could not be loaded again.")
+            backend = self._backend
+            assert backend is not None
+            return self._scored(backend, sentence, passages)
+
+    def _scored(self, backend: Backend, sentence: str, passages: list[tuple[str, str]]) -> Opinion:
         chunks = pack(passages, sentence, backend.tokens)
         probabilities = [backend.support(_document(c), sentence) for c in chunks]
         for p in probabilities:
@@ -375,6 +393,13 @@ def shared(settings: VerifierSettings | None = None) -> IndependentVerifier:
         if _SHARED is None:
             _SHARED = IndependentVerifier(settings)
         return _SHARED
+
+
+def release_shared() -> bool:
+    """Release the shared verifier's model, if it is loaded. Called with LOCAL_MODELS held."""
+    with _SHARED_LOCK:
+        found = _SHARED
+    return found.release() if found is not None else False
 
 
 _WORD = re.compile(r"\w+")

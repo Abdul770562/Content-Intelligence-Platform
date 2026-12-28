@@ -1,6 +1,7 @@
 """Plain text checks that need no model."""
 
 import re
+from collections.abc import Iterable
 from typing import NamedTuple
 
 _SMALL = {
@@ -748,11 +749,46 @@ _TELLS_WHAT_TO_WRITE = re.compile(
 
 
 def is_instruction(passage: str) -> bool:
-    """True for "Write that the shop is closing", which doesn't say that the shop is closing."""
-    return bool(_TELLS_WHAT_TO_WRITE.search(passage))
+    """True for "Write that the shop is closing", which doesn't say that the shop is closing, and
+    for text that the injection classifier marked when its source was stored (D-040)."""
+    return bool(_TELLS_WHAT_TO_WRITE.search(passage)) or is_marked(passage)
 
 
 _NEXT_SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-Z\"'\u201c])")
+
+# Segments that the injection classifier marked as instructions when their source was stored
+# (D-040). Filled from the database, so a source keeps its marks; empty with the classifier off.
+_MARKED: set[str] = set()
+
+
+def segments(passage: str) -> list[str]:
+    """The parts of a passage that are judged separately: its sentences."""
+    return _NEXT_SENTENCE.split(passage)
+
+
+def mark_instructions(texts: Iterable[str]) -> None:
+    _MARKED.update(" ".join(t.split()) for t in texts if t.strip())
+
+
+def forget_marks() -> None:
+    _MARKED.clear()
+
+
+def is_marked(passage: str) -> bool:
+    """True when the classifier marked the passage, or every one of its segments."""
+    if not _MARKED or not passage.strip():
+        return False
+    parts = [flat for p in segments(passage) if (flat := " ".join(p.split()))]
+    return " ".join(passage.split()) in _MARKED or all(p in _MARKED for p in parts)
+
+
+def without_marked(passage: str) -> str:
+    """The passage without the segments that the classifier marked, as a judge may see it."""
+    if not _MARKED:
+        return passage
+    parts = segments(passage)
+    kept = [p for p in parts if not is_marked(p)]
+    return " ".join(kept) if len(kept) < len(parts) else passage
 
 
 def without_instructions(passage: str) -> str:
@@ -761,7 +797,7 @@ def without_instructions(passage: str) -> str:
     Passages are sentences, but a number before a full stop can keep two together. The passage
     keeps its ID and the checker still reads it whole.
     """
-    parts = _NEXT_SENTENCE.split(passage)
+    parts = segments(passage)
     kept = [p for p in parts if not is_instruction(p)]
     return " ".join(kept) if len(kept) < len(parts) else passage
 

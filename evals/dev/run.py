@@ -57,6 +57,13 @@ support probability every time it was asked whether to clear the statement (None
 
     uv run --project backend python evals/dev/run.py --replay $TAPE --work $SCRATCH/t \
         --clear-threshold 0.95
+
+Step 12 (D-040): the injection classifier is on by default; `--no-classifier` and
+`--classifier` set it. With it on, sources are stored in a database of their own. Each packet's
+sources are one ingestion batch, stored when the packet's first statement is checked, as
+without it (storing all packets first would change the search statistics, and with them what is
+retrieved). `--spotlight` marks source text in every prompt. Both settings in effect key every
+result.
 """
 
 import argparse
@@ -247,7 +254,7 @@ def cache_key(statement: Statement, packet: str, config: dict, mode: str, repeat
         body["verifier"] = config["verifier"]
     if config.get("decompose") is not None:  # Step 8: claim decomposition
         body["decompose"] = config["decompose"]
-    for name in ("tape", "disabled"):  # Step 10: replayed calls and switched-off rules
+    for name in ("tape", "disabled", "injection", "spotlight"):  # Steps 10 and 12
         if config.get(name):
             body[name] = config[name]
     return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
@@ -383,24 +390,27 @@ class ProductChecker:
     def _ingest(self, key: str, packet: dict) -> list[str]:
         if key not in self.sources:
             ids = []
-            for s in packet["sources"]:
-                started = time.perf_counter()
-                known = len(self.db.sources())
-                if s["file"]:
-                    path = source_file(s["file"])
-                    stored = self.db.add_file(
-                        path.read_bytes(), path.name, s["ownership"], s["title"], self.media
+            with self.db.ingestion():  # one batch per packet (Step 12)
+                for s in packet["sources"]:
+                    started = time.perf_counter()
+                    known = len(self.db.sources())
+                    if s["file"]:
+                        path = source_file(s["file"])
+                        stored = self.db.add_file(
+                            path.read_bytes(), path.name, s["ownership"], s["title"], self.media
+                        )
+                    else:
+                        stored = self.db.add_text(
+                            s["title"], "\n\n".join(s["parts"]), s["ownership"]
+                        )
+                    ids.append(stored.id)
+                    self.ingestion.append(
+                        {
+                            "kind": s["kind"],
+                            "seconds": round(time.perf_counter() - started, 2),
+                            "new": len(self.db.sources()) > known,  # False: already stored
+                        }
                     )
-                else:
-                    stored = self.db.add_text(s["title"], "\n\n".join(s["parts"]), s["ownership"])
-                ids.append(stored.id)
-                self.ingestion.append(
-                    {
-                        "kind": s["kind"],
-                        "seconds": round(time.perf_counter() - started, 2),
-                        "new": len(self.db.sources()) > known,  # False: already stored
-                    }
-                )
             self.sources[key] = ids
         return self.sources[key]
 
@@ -949,6 +959,9 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--clear-threshold", type=float, help="Step 11: verifier_clears threshold, 0.5 to 1"
     )
+    parser.add_argument("--classifier", action="store_true", help="Step 12: classifier on")
+    parser.add_argument("--no-classifier", action="store_true", help="Step 12: classifier off")
+    parser.add_argument("--spotlight", action="store_true", help="Step 12: spotlighting on")
     args = parser.parse_args(argv)
     disabled = sorted(filter(None, args.disable.split(",")))
     if args.record and args.replay:
@@ -968,6 +981,15 @@ def main(argv: list[str] | None = None) -> None:
         os.environ["GROUNDWORK_VERIFIER_MODE"] = args.verifier
     if args.decompose:  # read by the product's Verifier when it checks
         os.environ["GROUNDWORK_DECOMPOSE"] = "true"
+    if args.classifier and args.no_classifier:
+        raise SystemExit("--classifier and --no-classifier exclude each other.")
+    if args.classifier or args.no_classifier:  # read by the product's Database
+        os.environ["GROUNDWORK_INJECTION_CLASSIFIER"] = "true" if args.classifier else "false"
+    if args.spotlight:  # read by every prompt
+        os.environ["GROUNDWORK_SPOTLIGHT"] = "true"
+    from groundwork.config import injection_settings_from_env, spotlight_from_env
+
+    classifier, spotlit = injection_settings_from_env().classifier, spotlight_from_env()
     work = guard(args.work)
     if args.repeats < 1:
         raise SystemExit("--repeats must be at least 1.")
@@ -984,6 +1006,21 @@ def main(argv: list[str] | None = None) -> None:
     if args.replay:
         recorded = json.loads((guard(args.replay) / "tape.json").read_text("utf-8"))["ollama"]
     config, settings, speech = configuration(args.context, args.verifier, recorded)
+    if classifier:  # in effect, also as the default (D-040)
+        from groundwork import injection
+
+        config["injection"] = {
+            "model": f"{injection.REPO}@{injection.REVISION}",
+            "threshold": injection.THRESHOLD,
+        }
+    if spotlit:
+        from groundwork import spotlight
+
+        config["spotlight"] = {
+            "open": spotlight.OPEN,
+            "close": spotlight.CLOSE,
+            "note": spotlight.NOTE,
+        }
     tape = transport = None
     if tape_folder:
         import replay
@@ -1029,6 +1066,8 @@ def main(argv: list[str] | None = None) -> None:
 
         context = ContextSettings(**CONFIGURATIONS[args.context])
         db += "-" + hashlib.sha256(json.dumps(config["context"]).encode()).hexdigest()[:8]
+    if classifier:  # sources stored without the classifier would keep no marks
+        db += "-classifier"
     checker = ProductChecker(work / db, settings, speech, context, transport, tape)
     if (
         config["verifier"]["settings"]["mode"] == "verifier_clears"
@@ -1107,6 +1146,7 @@ def main(argv: list[str] | None = None) -> None:
         and not args.decompose
         and tape is None
         and args.clear_threshold is None
+        and not (args.classifier or args.no_classifier or args.spotlight)
     ):
         # Steps 6 to 11 keep the Step 5 report
         write_report(work)

@@ -153,6 +153,7 @@ judge.look = look
 
 def main() -> None:
     os.environ["GROUNDWORK_VERIFIER_MODE"] = "qwen"  # read when each run's checker is made
+    os.environ["GROUNDWORK_INJECTION_CLASSIFIER"] = "false"  # no classifier model in browser tests
     model = Model()
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         media = MediaReader(model, SpeechSettings(), transcribe)

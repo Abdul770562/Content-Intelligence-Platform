@@ -3,7 +3,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from groundwork import api
+from groundwork import api, injection
 from groundwork.db import Database
 from test_agent import Scripted
 from test_revision import judge
@@ -15,6 +15,20 @@ def _checker_without_the_independent_verifier(monkeypatch):
     test the verifier with scripted scores."""
     monkeypatch.setenv("GROUNDWORK_VERIFIER_MODE", "qwen")
     monkeypatch.delenv("GROUNDWORK_DECOMPOSE", raising=False)  # off, as by default (D-037)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _no_injection_classifier():
+    """Nor the injection classifier (D-040), also in fixtures shared by a module: its tests
+    script it, and the real one can't load."""
+
+    def no_model(settings):
+        raise RuntimeError("Tests never load the injection classifier.")
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("GROUNDWORK_INJECTION_CLASSIFIER", "false")
+        patch.setattr(injection, "DebertaScorer", no_model)
+        yield
 
 
 @pytest.fixture

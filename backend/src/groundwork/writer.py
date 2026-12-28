@@ -20,6 +20,7 @@ from groundwork.evidence import EvidenceStore
 from groundwork.ingest import sentences
 from groundwork.llm import JsonModel
 from groundwork.sources import EvidenceUnit
+from groundwork.spotlight import mark
 from groundwork.textcheck import (
     claims_a_feeling,
     count_words,
@@ -251,16 +252,20 @@ def _windows(store: EvidenceStore, used: dict[str, list[EvidenceUnit]]) -> dict:
 
 def _lines(unit: EvidenceUnit, window) -> list[str]:
     """A passage's line, with its context around it. Context lines can't be cited."""
-    line = f"[{unit.id}] {_LABELS.get(unit.kind, '')}{without_instructions(unit.text)}"
+    line = f"[{unit.id}] {_LABELS.get(unit.kind, '')}{mark(without_instructions(unit.text))}"
     if window is None:
         return [line]
     if window.location:
         line += f" (from {window.location})"
     out = [f"Section note (context, not evidence): {window.note}"] if window.note else []
-    out += [f"(context, not to be cited) {without_instructions(t)}" for _, t in window.before]
+    out += [_context_line(t) for _, t in window.before]
     out.append(line)
-    out += [f"(context, not to be cited) {without_instructions(t)}" for _, t in window.after]
+    out += [_context_line(t) for _, t in window.after]
     return out
+
+
+def _context_line(text: str) -> str:
+    return f"(context, not to be cited) {mark(without_instructions(text))}"
 
 
 def _in_order(units: list[EvidenceUnit]) -> list[EvidenceUnit]:

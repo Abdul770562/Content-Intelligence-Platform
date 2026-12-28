@@ -7,6 +7,7 @@ import httpx
 from pydantic import BaseModel, Field, ValidationError
 
 from groundwork.config import ModelSettings
+from groundwork.spotlight import with_note
 
 
 class ModelError(Exception):
@@ -141,6 +142,7 @@ class OllamaModel:
             },
             **request,
         }
+        payload["messages"] = with_note(payload["messages"])  # D-040, only with spotlighting on
         try:
             response = self._http.post(
                 "/api/chat", json=payload, timeout=min(timeout_s, s.call_timeout_s)
