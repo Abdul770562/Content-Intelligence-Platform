@@ -62,6 +62,10 @@ def run_agent(
     )
     succeeded: dict[str, int] = {}  # call -> step number
     invalid_in_a_row = 0
+    # After a reply without a valid tool call, the next call is one corrective retry, constrained
+    # to the tools' schema (D-041). It counts like any other step: one more invalid one adds to
+    # invalid_in_a_row, and the call after it is an ordinary one again.
+    corrective = False
 
     while record.stop_reason is None:
         time_left = limits.max_run_seconds - (clock() - started)
@@ -79,13 +83,15 @@ def run_agent(
         messages, shortened = _messages(record, history_chars)
         call_started = clock()
         try:
-            reply = model.chat(messages, toolbox.definitions(), time_left)
+            choose = getattr(model, "choose", None) if corrective else None
+            reply = (choose or model.chat)(messages, toolbox.definitions(), time_left)
         except ModelTimeout as error:
             record.stop_reason, record.error = "limit_reached", str(error)
             record.limit_hit = "model_call_time"
             break
         except UnreadableReply:
-            reply = ModelReply()  # recorded as an invalid step, which the model can correct
+            # The runtime couldn't read the tool call the model wrote: an invalid step.
+            reply = ModelReply(problem="unreadable")
         except ModelError as error:
             record.stop_reason, record.error = "failed", str(error)
             break
@@ -94,6 +100,8 @@ def run_agent(
         name, arguments, status, result = _act(
             reply, toolbox, {k for k, n in succeeded.items() if n not in shortened}
         )
+        if corrective:
+            result["corrective_retry"] = True
         result["steps_left"] = limits.max_steps - len(record.steps) - 1
         result["searches_left"] = limits.max_searches - toolbox.searches
         shown = [p["id"] for p in result.get("passages", [])]
@@ -122,6 +130,7 @@ def run_agent(
         if on_step:
             on_step(step)
         invalid_in_a_row = invalid_in_a_row + 1 if status in ("invalid", "refused") else 0
+        corrective = status == "invalid" and not corrective
         if toolbox.finished:
             record.stop_reason = toolbox.finished.outcome
             record.summary = toolbox.finished.summary
@@ -133,6 +142,7 @@ def run_agent(
 
 
 _WHOLE_DRAFT = ("save_draft", "write_draft", "repair_draft")
+_CORRECT = "Choose one available tool and provide valid arguments."
 
 
 def _act(
@@ -140,19 +150,25 @@ def _act(
 ) -> tuple[str | None, Any, StepStatus, dict[str, Any]]:
     """Check and run the model's first tool call. Every problem becomes a result it can read."""
     if not reply.tool_calls:
-        why = "Your reply was cut off." if reply.truncated else "Your reply had no tool call."
-        return None, None, "invalid", {"error": f"{why} Call exactly one tool."}
+        why = {
+            "unreadable": "Your tool call couldn't be read.",
+            "malformed": "Your reply wasn't a valid tool call.",
+        }.get(reply.problem) or (
+            "Your reply was cut off." if reply.truncated else "Your reply had no tool call."
+        )
+        return None, None, "invalid", {"error": f"{why} {_CORRECT}"}
     call = reply.tool_calls[0]
     try:
         args = toolbox.parse(call.name, call.arguments)
     except KeyError:
-        error = f"Unknown tool {call.name!r}. Available: {', '.join(toolbox.names)}."
+        error = f"Unknown tool {call.name!r}. Available: {', '.join(toolbox.names)}. {_CORRECT}"
         return call.name, call.arguments, "invalid", {"error": error}
     except ValidationError as error:
         problems = [
             f"{'.'.join(map(str, e['loc'])) or 'arguments'}: {e['msg']}" for e in error.errors()
         ]
-        return call.name, call.arguments, "invalid", {"error": "; ".join(problems[:5])}
+        error = f"{'; '.join(problems[:5])}. {_CORRECT}"
+        return call.name, call.arguments, "invalid", {"error": error}
 
     if _key(call.name, args) in visible_calls:
         error = (

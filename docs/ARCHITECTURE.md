@@ -149,7 +149,7 @@ Shorter forms tend to drop facts. After each draft, the agent is told which figu
 ### Permissions
 
 - Tools are an allowlist with validated arguments. Unknown tools and invalid arguments are refused, and the refusal is returned to the model.
-- A reply that the runtime can't read, such as a malformed tool call, counts as an invalid action. The model can try again.
+- A reply without a valid tool call counts as an invalid action, whatever the cause: no call, a call the runtime can't read, an unknown tool or invalid arguments. Text is never taken as an action. The next call is one corrective retry ([D-041](DECISIONS.md#d-041-one-corrective-retry-and-at-most-two-failed-repairs-per-sentence)): the instruction "Choose one available tool and provide valid arguments." ends the context, and the answer is constrained to a JSON schema of the tools offered and their arguments, with thinking off. It is checked like any other call, counts as a step, and a second invalid reply adds to the same count; the call after it is an ordinary one, so there is never more than one retry in a row and three invalid replies in a row still end the run.
 - Tools see only the sources chosen for the run, by ID. They don't accept file paths.
 - `write_draft` and `revise_sentence` reject evidence IDs that weren't retrieved in this run.
 - No tool can run commands, use the network, delete or edit sources, change ownership, alter a verification result, or confirm a claim for the author.
@@ -171,7 +171,7 @@ They live in configuration and are enforced by the runner, outside the model.
 | One tool result shown to the model | About 1,500 tokens |
 | Runs at the same time | 1 |
 
-Repeating an identical call returns a notice instead of running again, and still counts as a step. If the model's reply is cut off while it thinks, it is asked once more without thinking. If the agent finishes while flagged sentences or missing words could still be repaired, it is reminded once and then decides.
+Repeating an identical call returns a notice instead of running again, and still counts as a step. If the model's reply is cut off while it thinks, it is asked once more without thinking. If the agent finishes while flagged sentences or missing words could still be repaired, it is reminded once and then decides. A sentence that two automatic repairs left flagged isn't repaired automatically again (see [Revision](#revision)).
 
 Final verification has its own time allowance, so a run that uses all its time is still checked. Any sentence that can't be checked is shown as unsupported, never as supported.
 
@@ -258,6 +258,7 @@ The agent sees each flagged sentence with its reason and the passages behind it.
 - Findings about a text last for the whole run. Citing other passages can't clear a contradiction, and a passage that didn't support the text can't start to. Only evidence not judged before can help.
 - Calling a claim an opinion doesn't avoid its check.
 - A revision that would replace a passing sentence with a flagged one isn't applied.
+- At most two failed automatic repairs per sentence ([D-041](DECISIONS.md#d-041-one-corrective-retry-and-at-most-two-failed-repairs-per-sentence)). A repair by `repair_draft` or a replacement by `revise_sentence` that leaves the sentence flagged counts against that sentence; one that passes clears its count. After two, `repair_draft` leaves the sentence out, `revise_sentence` can't replace it, and the draft result says it stays flagged for the author; it no longer blocks finishing. The count follows the sentence when the draft is renumbered and starts again with a new draft and in every run. Removing the sentence, the other sentences, and the author's edits and their checks are unaffected.
 - Sentences still flagged at the end stay flagged, and the run ends as `completed_with_flags`.
 
 ### Author decisions

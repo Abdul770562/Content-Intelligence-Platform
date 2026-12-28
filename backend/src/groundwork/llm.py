@@ -1,5 +1,6 @@
 """The only module that calls a language model."""
 
+import json
 import time
 from typing import Any, Protocol
 
@@ -34,6 +35,9 @@ class ModelReply(BaseModel):
     prompt_tokens: int = 0
     output_tokens: int = 0
     truncated: bool = False
+    # Why a reply has no usable tool call although the model tried: "unreadable" (the runtime
+    # couldn't read the call it wrote) or "malformed" (a choice that isn't valid JSON).
+    problem: str = ""
 
 
 class ChatModel(Protocol):
@@ -100,6 +104,49 @@ class OllamaModel:
             output_tokens=spent + (body.get("eval_count") or 0),
             truncated=body.get("done_reason") == "length",
         )
+
+    def choose(
+        self, messages: list[dict[str, Any]], tools: list[dict[str, Any]], timeout_s: float
+    ) -> ModelReply:
+        """One tool call, in a format constrained to the given tools and their arguments (D-041).
+
+        Used once after a reply without a valid tool call. Ollama 0.40.22 accepts a JSON schema
+        beside the tools; the answer is then JSON in the content, never a native tool call, so
+        the runtime's tool-call parser isn't involved. Thinking is off, as when a reply is cut
+        off. The arguments are still checked by the toolbox like any other call.
+        """
+        s = self.settings
+        schema = {
+            "anyOf": [
+                {
+                    "type": "object",
+                    "properties": {
+                        "tool": {"const": t["function"]["name"]},
+                        "arguments": t["function"]["parameters"],
+                    },
+                    "required": ["tool", "arguments"],
+                }
+                for t in tools
+            ]
+        }
+        sampling = {"temperature": s.temperature, "top_p": s.top_p, "top_k": s.top_k}
+        request = {"messages": messages, "tools": tools, "format": schema, "think": False}
+        body = self._post(request, sampling, timeout_s)
+        message = body["message"]
+        common = {
+            "content": message.get("content") or "",
+            "prompt_tokens": body.get("prompt_eval_count") or 0,
+            "output_tokens": body.get("eval_count") or 0,
+            "truncated": body.get("done_reason") == "length",
+        }
+        try:
+            choice = json.loads(common["content"])
+            call = ToolCall(name=choice["tool"], arguments=choice["arguments"])
+            if not isinstance(call.name, str) or not isinstance(call.arguments, dict):
+                raise TypeError("not a tool call")
+        except (ValueError, KeyError, TypeError, ValidationError):
+            return ModelReply(**common, problem="malformed")
+        return ModelReply(**common, tool_calls=[call])
 
     def ask_json[T: BaseModel](
         self,

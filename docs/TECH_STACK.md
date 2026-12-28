@@ -205,6 +205,27 @@ Two full rounds on 2026-12-26, with the D-034 voice and platform code and the St
 
 **Gate A isn't passed.** With one round each, the difference of one run isn't shown to come from the verifier. In both rounds T8 twice stopped after replies without a tool call, before reading any evidence. No round has run since Step 8 or on the code after Step 10 (`9e09146`), which changed the checker.
 
+### Gate A after Step 15
+
+Two full rounds on 2026-12-28 with the D-041 code, in separate Ollama sessions; same model digest, Ollama 0.40.22, settings, seeds and tasks as before. The injection classifier, on by default since Step 12, loads for each task's sources, and Steps 8 to 12 changed the checker since the last round. Reports `step15-round1-20261228-165916.json` and `step15-round2-20261228-174446.json`, on the owner's computer.
+
+| Criterion (pass mark) | Step 7, 2026-12-26 | Round 1 | Round 2 |
+|---|---|---|---|
+| Correct outcome (≥ 20 of 24, each task ≥ 2 of 3) | 20 (T3 2, T6 2, T8 1): missed | 20 (T1 2, **T3 0**): missed | 22 (T3 2, T6 2): **met** |
+| Valid actions (≥ 95%) | 94.1% of 170: missed | 93.6% of 173: missed | 95.6% of 181: **met** |
+| Structured output (≥ 23) | 21: missed | 20: missed | 22: missed |
+| Stops by itself (≥ 22) | 21: missed | 20: missed | 22: **met** |
+| Adapts, fabrication, limits, 3-step cap, memory and speed | Met | Met | Met |
+| Invalid steps (unreadable by Ollama) / refused | 9 (6) / 1 | 5 (3) / 6 | 5 (2) / 3 |
+| Runs ended by replies without a tool call | 2 (T8) | 0 | 0 |
+| Runs ended by invalid actions in a row | 2 | 1 (T1: three refused revisions with unchanged text) | 0 |
+| Runs ended by the step limit | 1 (T3) | 3 (T3) | 2 (T3, T6) |
+| Corrective retries: valid call, of which a repeated `list_sources` | — | 5: 5, 3 | 5: 5, 2 |
+| Repairs refused by the per-sentence cap (runs where a sentence reached it) | — | 0 (1, passed) | 1 (2: one passed, one ran out of steps) |
+| Median model time per step; sum of run times | 1.7 s; 1,005 s | 1.8 s; 1,203 s | 2.1 s; 1,347 s |
+
+**Gate A isn't passed:** round 2 misses structured output by one run, round 1 misses four criteria. Each retry took 0.4 to 1.8 s. In round 1, neither fix acted in the four runs lost; the same seeds on the unchanged code (`a500ef0`) gave T1 3 of 3 and T3 1 of 3, so T3 was already weak on the current checker. Run times also include the classifier loading for each task.
+
 ### Voice and platforms, live runs
 
 Run on 2026-12-19 with `qwen3.5:4b` (D-034). Two voices were learnt from three fictional samples each: a plain one (short statements, no questions, no emojis) and a storytelling one (opening questions, emojis). Then two cases: the owner's short hackathon note (private, about 40 words of facts) and a fictional repair-cafe report with nine figures. **Eight runs, then six again after fixes; one seed each; read only by the AI assistant.** This shows what the features do and where they fail, not how well drafts sound like their author.

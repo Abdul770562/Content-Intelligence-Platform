@@ -46,6 +46,8 @@ from groundwork.verify import Verifier
 from groundwork.writer import Writer, gather
 
 WRITER_SECONDS = 120
+# After this many automatic repairs that left a sentence flagged, it is the author's (D-041).
+MAX_FAILED_REPAIRS = 2
 SHORT = 80  # words. Below this, the author asked for a sentence or two
 _DESCRIBES = (
     "It describes a photo, which readers can see for themselves. Say instead, without mentioning "
@@ -238,6 +240,9 @@ class Toolbox:
         self._sentences: dict[int, Sentence] = {}  # numbers stay the same when one is removed
         self._checks: dict[int, SentenceCheck | None] = {}
         self._attempts: dict[int, int] = {}
+        # Failed automatic repairs (D-041), by sentence object, so that the count follows a
+        # sentence when a repair numbers the draft again. Only this run's drafts are in it.
+        self._failed: dict[int, tuple[Sentence, int]] = {}
         self._claims: set[str] = set()
         # New text -> passages that contradicted the old one, which must be compared with it too.
         self._disputed: dict[str, list[str]] = {}
@@ -281,7 +286,7 @@ class Toolbox:
             "search_evidence": self.searches < limits.max_searches,
             "save_draft": self.draft_saves < limits.max_draft_saves,
             "write_draft": self.draft_saves < limits.max_draft_saves and self.retrieved,
-            "repair_draft": self._can_repair() and (self._flagged() or self._missing_words()),
+            "repair_draft": self._can_repair() and (self._repairable() or self._missing_words()),
             "revise_sentence": draft and self.revisions < limits.max_revisions,
         }
         return [
@@ -302,6 +307,36 @@ class Toolbox:
 
     def _flagged(self) -> list[int]:
         return [n for n, check in self._checks.items() if check and check.flagged]
+
+    def _failures(self, number: int) -> int:
+        """How many automatic repairs left this sentence flagged."""
+        sentence = self._sentences[number]
+        found = self._failed.get(id(sentence))
+        return found[1] if found and found[0] is sentence else 0
+
+    def _count_repair(self, sentences: list[Sentence], before: int, flagged: bool) -> None:
+        """After an automatic repair: one more failure if it is still flagged, else none."""
+        for s in sentences:
+            if flagged:
+                self._failed[id(s)] = (s, before + 1)
+            else:
+                self._failed.pop(id(s), None)
+
+    def _capped(self) -> list[int]:
+        """Flagged sentences that failed MAX_FAILED_REPAIRS automatic repairs: the author's."""
+        return [n for n in self._flagged() if self._failures(n) >= MAX_FAILED_REPAIRS]
+
+    def _repairable(self) -> list[int]:
+        capped = self._capped()
+        return [n for n in self._flagged() if n not in capped]
+
+    def _require_repairable(self, number: int) -> None:
+        if self._is_flagged(number) and self._failures(number) >= MAX_FAILED_REPAIRS:
+            raise LimitUsedUp(
+                f"Sentence {number} failed {MAX_FAILED_REPAIRS} repairs and stays flagged for "
+                "the author. Leave it, remove it if the post is as good without it, or work on "
+                "another sentence."
+            )
 
     def _missing_words(self) -> int:
         length = check_length((s.text for s in self._sentences.values()), self._word_limits)
@@ -367,7 +402,7 @@ class Toolbox:
         self._sentences = dict(enumerate(new, start=1))
         self._checks = {}
         self._check_all()
-        self._attempts = {}
+        self._attempts, self._failed = {}, {}
         return self._draft_result()
 
     def _write_draft(self, args: WriteDraft) -> dict[str, Any]:
@@ -400,6 +435,7 @@ class Toolbox:
             raise Refused("The writer gave no text. Choose other passages or another idea.")
         self.draft_saves += 1
         self._chosen = args.evidence_ids
+        self._failed = {}  # a new draft
         self._replace_all([[s] for s in written])
         self._polish()
         # Even so, a draft often has half of the length that the agent planned.
@@ -529,8 +565,14 @@ class Toolbox:
             raise Refused("There is no draft yet.")
         if not self._can_repair():
             raise LimitUsedUp("No repairs left. Revise single sentences or finish.")
-        flagged = self._flagged()
+        flagged = self._repairable()
         if not flagged and not self._missing_words():
+            if capped := self._capped():
+                raise LimitUsedUp(
+                    f"Sentence {', '.join(map(str, capped))} failed {MAX_FAILED_REPAIRS} repairs "
+                    "and stays flagged for the author. Finish, or remove it if the post is as "
+                    "good without it."
+                )
             raise Refused("No sentence is flagged and the length is right. Finish.")
         self.repairs += 1
         if flagged:
@@ -542,6 +584,7 @@ class Toolbox:
     def _rewrite(self, flagged: list[int], notes: str) -> None:
         """Replace flagged sentences. Those that passed stay exactly as they are."""
         old, checks = dict(self._sentences), dict(self._checks)
+        before = {n: self._failures(n) for n in flagged}
         fixes = self._writer.repair(
             self._objective,
             notes,
@@ -570,6 +613,10 @@ class Toolbox:
             if rows[-1]:
                 rows[-1][0].starts_paragraph, starts = starts, False
         places = self._replace_all(rows)
+        for number, kept in zip(old, places, strict=True):
+            if number in flagged:
+                still = any(self._is_flagged(n) for n in kept)
+                self._count_repair([self._sentences[n] for n in kept], before[number], still)
         for number, kept in zip(old, places, strict=True):
             texts = [self._sentences[n].text for n in kept]
             if number not in flagged or texts == [old[number].text]:
@@ -777,7 +824,9 @@ class Toolbox:
             self.revision.applied = False
             why = " ".join(check.reasons) if check else "It couldn't be checked."
             return self._draft_result(f"Not applied, because the old text passed. {why}")
+        failed = self._failures(number)
         self._sentences[number], self._checks[number] = new, check
+        self._count_repair([new], failed, check is None or check.flagged)
         self._check_all()
         return self._draft_result()
 
@@ -787,6 +836,7 @@ class Toolbox:
         """The agent often adds a sentence this way. Each one is checked like any other."""
         revision, self.revision = self.revision, None
         self._require_attempts(number)
+        self._require_repairable(number)
         ids = old.evidence_ids if args.evidence_ids is None else args.evidence_ids
         known = " ".join(u.text for u in self.retrieved.values())
         others = [s for n, s in self._sentences.items() if n != number]
@@ -815,7 +865,9 @@ class Toolbox:
             why = " ".join(bad.reasons) if bad else "It couldn't be checked."
             return self._draft_result(f"Not applied, because the old text passed. {why}")
         new[0].starts_paragraph = old.starts_paragraph
+        failed = self._failures(number)
         self._replace_all([new if n == number else [s] for n, s in self._sentences.items()])
+        self._count_repair(new, failed, bad is None or bad.flagged)
         return self._draft_result("The sentences have new numbers.")
 
     def _require_attempts(self, number: int) -> None:
@@ -827,6 +879,7 @@ class Toolbox:
 
     def _replacement(self, old: Sentence, args: ReviseSentence) -> Sentence:
         self._require_attempts(args.number)
+        self._require_repairable(args.number)
         if not args.text:
             raise Refused("Give the new text, or use the action remove.")
         if len(sentences(args.text)) > 1:
@@ -956,6 +1009,11 @@ class Toolbox:
             )
         elif self._sentences and all(self._checks.values()):
             result["flagged"] = "None. Finish if the draft meets the objective."
+        if capped := self._capped():
+            result["left_for_author"] = (
+                f"Sentence {', '.join(map(str, capped))} failed {MAX_FAILED_REPAIRS} repairs and "
+                "stays flagged for the author. Don't repair it again."
+            )
         if twice := [
             f"{a} and {b}"
             for a, b in combinations(self._sentences, 2)
@@ -1017,7 +1075,7 @@ class Toolbox:
         if not self._can_repair():
             return ""
         left = []
-        if flagged := self._flagged():
+        if flagged := self._repairable():
             left.append(f"the checker flagged sentence {', '.join(map(str, flagged))}")
         if missing := self._missing_words():
             left.append(f"the draft is {missing} words too short")
