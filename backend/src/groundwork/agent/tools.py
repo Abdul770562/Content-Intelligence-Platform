@@ -33,7 +33,9 @@ from groundwork.textcheck import (
     named_things,
     normalise,
     numbers,
+    qualifiers,
     repeats,
+    requested_sentences,
     same_point,
     says_again,
     shared_words,
@@ -46,6 +48,8 @@ from groundwork.verify import Verifier
 from groundwork.writer import Writer, gather
 
 WRITER_SECONDS = 120
+WORDS_PER_SENTENCE = 25  # the most words planned per sentence the author asked for (Step 15b)
+_KEEP = ("supported", "conflicting")  # what a shortened draft must not lose
 # After this many automatic repairs that left a sentence flagged, it is the author's (D-041).
 MAX_FAILED_REPAIRS = 2
 SHORT = 80  # words. Below this, the author asked for a sentence or two
@@ -231,6 +235,7 @@ class Toolbox:
         self._brief = brief or Brief()
         self._writer = writer
         self._objective = objective
+        self._max_sentences = requested_sentences(objective)  # "one or two sentences": 2
         self._chosen: list[str] = []  # the passages that the agent picked for the draft
         self._limits = limits
         self.retrieved: dict[str, EvidenceUnit] = {}
@@ -421,6 +426,8 @@ class Toolbox:
         if shape.max_parts:
             per_part = shape.part_max_words or (shape.part_max_chars or 280) // 7
             words = min(words, shape.max_parts * per_part)
+        if self._max_sentences:
+            words = min(words, self._max_sentences * WORDS_PER_SENTENCE)
         written = self._writer.write(
             self._objective,
             args.idea,
@@ -430,6 +437,8 @@ class Toolbox:
             gather(self._store, self.retrieved.values(), args.evidence_ids),
             min(self._time_left(), WRITER_SECONDS),
             self._brief,
+            self._max_sentences,
+            self._word_limits.max_words,
         )
         if not written:
             raise Refused("The writer gave no text. Choose other passages or another idea.")
@@ -440,10 +449,108 @@ class Toolbox:
         self._polish()
         # Even so, a draft often has half of the length that the agent planned.
         have = check_length((s.text for s in self._sentences.values()), WordLimits()).words
-        if words >= SHORT and have < 0.8 * words:
+        if words >= SHORT and have < 0.8 * words and not self._max_sentences:
             with suppress(ModelError):  # the draft is usable as it is
                 self._extend(words - have)
-        return self._draft_result()
+        return self._draft_result(self._shorten())
+
+    def _over_limit(self, draft: Collection[Sentence]) -> bool:
+        text = [s.text for s in draft if not is_hashtag_line(s.text)]
+        most = self._word_limits.max_words
+        return bool(self._max_sentences and len(text) > self._max_sentences) or bool(
+            most and sum(map(count_words, text)) > most
+        )
+
+    def _shorten(self) -> str:
+        """Once per written draft: if it is longer than the author asked, the whole draft is
+        written again within the limits, in one call (Step 15b). Every new sentence is checked.
+
+        The shorter draft is taken only if it keeps the figures and the words that limit a claim
+        from every supported or conflicting sentence, still shows a disagreement, and adds no
+        flagged claim that the old draft didn't have. Otherwise the old draft stays, flags and
+        all, for the agent and the author to decide.
+        """
+        if not self._verifier or not self._over_limit(self._sentences.values()):
+            return ""
+        old, checks, revisions = dict(self._sentences), dict(self._checks), len(self.repaired)
+        try:
+            new = self._writer.shorten(
+                self._objective,
+                old,
+                self._max_sentences,
+                self._word_limits.max_words,
+                gather(self._store, self.retrieved.values(), self._chosen, looks=False),
+                min(self._time_left(), WRITER_SECONDS),
+                self._brief,
+            )
+        except ModelError:
+            new = []
+        for s in new:
+            # Calling a claim an opinion the second time is not a way around its check.
+            claim = any(repeats(s.text, o.text) and o.kind != "opinion" for o in old.values())
+            if s.kind == "opinion" and (claim or normalise(s.text) in self._claims):
+                s.kind = "fact"
+        problem = "the writer gave no text" if not new else ""
+        if not problem:
+            self._replace_all([[s] for s in new])
+            problem = self._lost(old, checks)
+        if problem:
+            self._sentences, self._checks = old, checks
+            del self.repaired[revisions:]
+            limit = self._limit_text()
+            return (
+                f"The draft is longer than the author asked ({limit}). Shortening it in one go "
+                f"would have {problem}, so it is kept as written; its flags stay for the author."
+            )
+        kept = {s.text for s in self._sentences.values()}
+        self.repaired += [
+            Revision(
+                sentence_number=n,
+                old_text=s.text,
+                new_text=None,
+                old_status=checks[n].status if checks[n] else None,
+            )
+            for n, s in old.items()
+            if s.text not in kept
+        ] + [
+            Revision(sentence_number=n, old_text=None, new_text=s.text, check=self._checks[n])
+            for n, s in self._sentences.items()
+            if not any(s.text == o.text for o in old.values())
+        ]
+        return f"Shortened in one go to {self._limit_text()}, as the author asked; checked again."
+
+    def _limit_text(self) -> str:
+        parts = [f"at most {self._max_sentences} sentences"] if self._max_sentences else []
+        if most := self._word_limits.max_words:
+            parts.append(f"at most {most} words")
+        return " and ".join(parts)
+
+    def _lost(self, old: dict[int, Sentence], checks: dict[int, SentenceCheck | None]) -> str:
+        """What a shortened draft lost or added, or "" if it is safe to keep."""
+        draft = list(self._sentences.values())
+        if not draft:
+            return "left nothing"
+        if self._over_limit(draft):
+            return "still been too long"
+        text = " ".join(s.text for s in draft)
+        kept = [o for n, o in old.items() if (c := checks[n]) and c.status in _KEEP]
+        if missing := sorted({f for o in kept for f in numbers(o.text)} - numbers(text)):
+            return f"dropped the figure {', '.join(missing)}"
+        if missing := sorted({w for o in kept for w in qualifiers(o.text)} - qualifiers(text)):
+            return f"dropped the qualifying word {', '.join(repr(w) for w in missing)}"
+        disputed = any(c and c.status == "conflicting" for c in checks.values())
+        if disputed and not any(c and c.status == "conflicting" for c in self._checks.values()):
+            return "hidden that the sources disagree"
+        before = [o.text for n, o in old.items() if self._is_flagged_in(checks[n])]
+        for n, s in self._sentences.items():
+            check = self._checks[n]
+            if check is None or (check.flagged and not any(repeats(s.text, b) for b in before)):
+                return "added a claim that the sources don't support"
+        return ""
+
+    @staticmethod
+    def _is_flagged_in(check: SentenceCheck | None) -> bool:
+        return check is None or check.flagged
 
     def _polish(self) -> None:
         """Ask once for new wording where the draft repeats its source word for word or describes

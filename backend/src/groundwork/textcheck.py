@@ -1079,3 +1079,50 @@ _STOCK = re.compile(
 def stock_phrase(text: str) -> str | None:
     found = _STOCK.search(text)
     return found.group() if found else None
+
+
+# --- the length the author asked for (D-041, Step 15b)
+
+_COUNT = r"(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)"
+# "Write one or two sentences", "in three short sentences", "at most 4 sentences", "a
+# two-sentence post". Not "end with one sentence that asks readers", which is about one part.
+_SENTENCES = re.compile(
+    r"\b(?:write|in|into|keep it (?:to|under)|just|only|at most|up to|no more than|"
+    rf"maximum of|max)\s+(?:just\s+|only\s+)?{_COUNT}(?:\s+(?:or|to)\s+{_COUNT})?"
+    r"\s+(?:short\s+)?sentences?\b"
+    rf"|\b{_COUNT}(?:\s+(?:or|to)\s+{_COUNT})?-sentences?\s+(?:post|caption|summary|update|text)\b",
+    re.IGNORECASE,
+)
+_OR_TWO = re.compile(r"\b(?:in |write )?a sentence or two\b", re.IGNORECASE)
+
+
+def requested_sentences(objective: str) -> int | None:
+    """The most sentences the author asked for: 2 for "write one or two sentences", "a sentence or
+    two" or "in two sentences". None if the objective names no such limit."""
+    if _OR_TWO.search(objective):
+        return 2
+    found = []
+    for groups in _SENTENCES.findall(objective):
+        words = [g.lower() for g in groups if g]
+        if not words:
+            continue
+        word = words[-1]
+        count = int(word) if word.isdigit() else _SMALL.get(word, 0)
+        if 0 < count <= 10:
+            found.append(count)
+    return max(found) if found else None
+
+
+# "About", "over" and the like only limit a figure: "about 40 people", not "questions about it".
+_QUALIFIER = re.compile(
+    r"\b(?:may|might|perhaps|possibl[ey]|probabl[ey]|likely|unlikely|roughly|nearly|almost|"
+    r"approximately|estimated|only|at least|at most|unless|if|not|no|never|none|several|some|"
+    r"a few|many|most|all|seem\w*|appear\w*)\b|n't\b"
+    rf"|\b(?:about|around|over|under|up to)(?=\s+(?:\d|(?:{_WORD})\b))",
+    re.IGNORECASE,
+)
+
+
+def qualifiers(text: str) -> set[str]:
+    """Words that limit or hedge a claim, such as "about" 40, "most" or "not", in lower case."""
+    return {m.group().lower().replace("n't", "not") for m in _QUALIFIER.finditer(text)}

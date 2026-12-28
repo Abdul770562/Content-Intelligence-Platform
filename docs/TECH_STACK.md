@@ -226,6 +226,23 @@ Two full rounds on 2026-12-28 with the D-041 code, in separate Ollama sessions; 
 
 **Gate A isn't passed:** round 2 misses structured output by one run, round 1 misses four criteria. Each retry took 0.4 to 1.8 s. In round 1, neither fix acted in the four runs lost; the same seeds on the unchanged code (`a500ef0`) gave T1 3 of 3 and T3 1 of 3, so T3 was already weak on the current checker. Run times also include the classifier loading for each task.
 
+**After Step 15b** (the author's length, D-041 addendum), two more full rounds on 2026-12-28 in separate Ollama sessions, same tasks, seeds and pass marks. Reports `step15b-round1-20261228-191617.json` and `step15b-round2-20261228-195128.json`, on the owner's computer.
+
+| Criterion (pass mark) | Step 7 | Step 15, rounds 1 / 2 | Step 15b, round 1 | Step 15b, round 2 |
+|---|---|---|---|---|
+| Correct outcome (≥ 20, each task ≥ 2 of 3) | 20 | 20 (T3 0) / 22 | 22: met | 22: met |
+| Per task T1–T8 | 3 3 2 3 3 2 3 1 | 2 3 0 3 3 3 3 3 / 3 3 2 3 3 2 3 3 | 3 2 2 3 3 3 3 3 | 3 2 2 3 3 3 3 3 |
+| Valid actions (≥ 95%) | 94.1% of 170 | 93.6% / 95.6% | 98.3% of 173: met | 98.3% of 173: met |
+| Structured output (≥ 23) | 21 | 20 / 22 | 23: met | 23: met |
+| Stops by itself (≥ 22) | 21 | 20 / 22 | 23: met | 23: met |
+| Other criteria | Met | Met | Met | Met |
+| Step-limit failures | 1 | 3 / 2 | 1 (T2) | 1 (T2) |
+| Agent model calls (steps); corrective retries | 170; — | 173, 181; 5, 5 | 173; 3 | 173; 3 |
+| Shortenings: taken / refused | — | — | 1 / 3 | 1 / 3 |
+| Median model time per step; sum of run times | 1.7 s; 1,005 s | 1.8, 2.1 s; 1,203, 1,347 s | 1.9 s; 1,051 s | 1.9 s; 1,089 s |
+
+**Gate A passed in both Step 15b rounds**, for the first time since 2026-12-16. The two rounds were identical run for run, so they show one set of seeds twice.
+
 ### Voice and platforms, live runs
 
 Run on 2026-12-19 with `qwen3.5:4b` (D-034). Two voices were learnt from three fictional samples each: a plain one (short statements, no questions, no emojis) and a storytelling one (opening questions, emojis). Then two cases: the owner's short hackathon note (private, about 40 words of facts) and a fictional repair-cafe report with nine figures. **Eight runs, then six again after fixes; one seed each; read only by the AI assistant.** This shows what the features do and where they fail, not how well drafts sound like their author.

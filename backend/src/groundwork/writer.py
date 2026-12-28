@@ -44,7 +44,9 @@ def _prompt(name: str) -> str:
     return files("groundwork").joinpath(f"prompts/{name}.md").read_text(encoding="utf-8")
 
 
-WRITE_PROMPT, REPAIR_PROMPT, EXTEND_PROMPT = map(_prompt, ("write", "repair", "extend"))
+WRITE_PROMPT, REPAIR_PROMPT, EXTEND_PROMPT, SHORTEN_PROMPT = map(
+    _prompt, ("write", "repair", "extend", "shorten")
+)
 
 
 class Written(BaseModel):
@@ -102,7 +104,10 @@ class Writer:
         material: Material,
         timeout_s: float,
         brief: Brief | None = None,
+        max_sentences: int | None = None,
+        max_words: int | None = None,
     ) -> list[Sentence]:
+        """The post. `max_sentences` and `max_words` are the author's own limits (Step 15b)."""
         brief = brief or Brief()
         task = [
             f"How the post should read:\n{for_writer(brief)}",
@@ -116,8 +121,34 @@ class Writer:
                 f"Names in the chosen passages: {', '.join(material.names)}. Keep those that tell "
                 "a reader what was used, made or visited. Don't paraphrase them away."
             )
-        task.append(f"Length: {words} words, in about {max(1, round(words / 18))} sentences.")
-        post = self._ask(WRITE_PROMPT, material, task, Post, timeout_s)
+        if limit := _limit(max_sentences, max_words):
+            task.append(f"Length: {limit}, as the author asked. Plan about {words} words.")
+        else:
+            task.append(f"Length: {words} words, in about {max(1, round(words / 18))} sentences.")
+        return self._post(self._ask(WRITE_PROMPT, material, task, Post, timeout_s), material, brief)
+
+    def shorten(
+        self,
+        objective: str,
+        draft: Mapping[int, Sentence],
+        max_sentences: int | None,
+        max_words: int | None,
+        material: Material,
+        timeout_s: float,
+        brief: Brief | None = None,
+    ) -> list[Sentence]:
+        """The whole draft again within the author's limits, in one answer (Step 15b)."""
+        brief = brief or Brief()
+        task = [
+            f"How the post should read:\n{for_writer(brief, short=True)}",
+            f"What the author wants:\n{objective}",
+            _numbered(draft),
+            f"Length allowed: {_limit(max_sentences, max_words)}.",
+        ]
+        answer = self._ask(SHORTEN_PROMPT, material, task, Post, timeout_s)
+        return self._post(answer, material, brief)
+
+    def _post(self, post: Post, material: Material, brief: Brief) -> list[Sentence]:
         found = []
         for paragraph in post.paragraphs:
             new = [s for written in paragraph for s in _as_sentences(written, material, brief)]
@@ -270,6 +301,15 @@ def _context_line(text: str) -> str:
 
 def _in_order(units: list[EvidenceUnit]) -> list[EvidenceUnit]:
     return sorted(units, key=lambda u: u.position)
+
+
+def _limit(max_sentences: int | None, max_words: int | None) -> str:
+    parts = []
+    if max_sentences:
+        parts.append(f"at most {max_sentences} sentence{'s' if max_sentences > 1 else ''}")
+    if max_words:
+        parts.append(f"at most {max_words} words")
+    return " and ".join(parts)
 
 
 def _numbered(draft: Mapping[int, Sentence]) -> str:
