@@ -383,10 +383,12 @@ Ingestion and agent runs use one background thread, one job at a time, with prog
 ```text
 backend/
   src/groundwork/
-    agent/  prompts/  api.py  service.py  db.py  ingest.py  media.py  evidence.py  writer.py  verify.py  followup.py  textcheck.py  llm.py  config.py
+    agent/  prompts/  api.py  service.py  db.py  ingest.py  media.py  injection.py  context.py  notes.py
+    evidence.py  writer.py  brief.py  platforms.py  voice.py  verify.py  verifier.py  decompose.py
+    followup.py  textcheck.py  severity.py  spotlight.py  llm.py  config.py  sources.py  setup_models.py
   tests/
 frontend/         src/  e2e/
-evals/            gate_a/  verification/  mvp/  reports/
+evals/            gate_a/  verification/  mvp/  human/  dev/  benchmark/  locked/  reports/
 scripts/          start-ollama.ps1  setup-models.ps1
 docs/
 ```

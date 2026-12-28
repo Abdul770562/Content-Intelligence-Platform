@@ -35,14 +35,15 @@ Don't rewrite an accepted decision; add a new one that replaces it. Library comp
 | D-025 to D-031 | Images and recordings, checking rules, frozen settings and follow-up questions | In use; D-031 ended the freeze of D-030 |
 | D-032 | Second checker model after the MVP; release postponed | Partly superseded: D-036 reversed the "one model checks" part; the release stays postponed |
 | D-033 | Writing gets its own model call | In use; the owner's manual tests are pending |
-| D-034 | Author voice and platform formats brought forward | In use; Gate A ran with it on 2026-12-26 (not passed); Gate B not rerun; the owner's browser tests are pending |
-| D-035 | Contextual chunks | Built; all three flags off (no configuration met the rule) |
+| D-034 | Author voice and platform formats brought forward | In use; Gate A passed with it after Steps 15b and 16 (2026-12-28); Gate B not rerun; the owner's browser tests are pending |
+| D-035 | Contextual chunks | Built; notes and windows off, headers on every source off; location headers on PDF passages on by default since D-042 |
 | D-036 | Independent verifier (MiniCheck-Flan-T5-Large) | In use; `verifier_clears` is the default |
 | D-037 | Claim decomposition, kept off | Built; `GROUNDWORK_DECOMPOSE` stays `false` |
 | D-038 | Six fuzzy wording rules removed | In use since `9e09146` |
 | D-039 | Clearing threshold stays 0.9; three warning levels | In use: 0.9 kept after calibration; warning levels in the API and interface |
 | D-040 | Injection classifier at ingestion; spotlighting kept off | In use: classifier on by default; `GROUNDWORK_SPOTLIGHT` off |
-| D-041 | One corrective retry, and at most two failed repairs per sentence | In use |
+| D-041 | One corrective retry, and at most two failed repairs per sentence | In use, with the Step 15b addendum (the author's length reaches the writer) |
+| D-042 | Small gaps before the final evaluation | In use: length parser, times of day, rechecks after edits, model setup script, PDF location headers on; names for recordings opt-in and unused by the interface |
 
 ## Accepted on 2026-12-13
 

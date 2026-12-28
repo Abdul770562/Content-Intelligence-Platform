@@ -1,6 +1,6 @@
 # Technology stack
 
-Technology for the MVP. The agent model and runtime have been [benchmarked](#gate-a-result) (but [not passed since](#gate-a-after-steps-6-and-7)) and verification has been [evaluated](#gate-b-result), also as part of the [whole workflow](../evals/mvp/RESULTS-FINAL.md). Images and speech have been tested on [a few files](#other-checks). Costs and hardware are in [FREE_TIER_CONSTRAINTS.md](FREE_TIER_CONSTRAINTS.md).
+Technology for the MVP. The agent model and runtime have been [benchmarked](#gate-a-result) (failed in the rounds of [2026-12-16 and 2026-12-26](#gate-a-after-steps-6-and-7), passed again [after Steps 15b and 16](#gate-a-after-step-15)) and verification has been [evaluated](#gate-b-result), also as part of the [whole workflow](../evals/mvp/RESULTS-FINAL.md). Images and speech have been tested on [a few files](#other-checks). Costs and hardware are in [FREE_TIER_CONSTRAINTS.md](FREE_TIER_CONSTRAINTS.md).
 
 | Label | Meaning |
 |---|---|
@@ -38,11 +38,11 @@ Technology for the MVP. The agent model and runtime have been [benchmarked](#gat
 | Independent verifier | MiniCheck-Flan-T5-Large (MIT), `lytang/MiniCheck-Flan-T5-Large` at revision `96eafd01`, on the CPU with 4 threads; about 3.1 GB to download once and 3.4 GB of RAM while loaded; never downloaded by the app | In use, default ([D-036](DECISIONS.md#d-036-independent-verifier-minicheck-flan-t5-large)); `GROUNDWORK_VERIFIER_MODE=qwen` turns it off |
 | Claim decomposition | Qwen3.5 4B proposes, MiniCheck validates | Built, off ([D-037](DECISIONS.md#d-037-claim-decomposition-kept-off)) |
 | Injection classifier | `protectai/deberta-v3-base-prompt-injection-v2` (Apache-2.0) at revision `89b085cd`, on the CPU with 4 threads, only while sources are stored; 738 MB of weights, about 1.1 GB of RAM while loaded; never downloaded by the app | In use, default ([D-040](DECISIONS.md#d-040-injection-classifier-at-ingestion-spotlighting-kept-off)); `GROUNDWORK_INJECTION_CLASSIFIER=false` turns it off. Spotlighting built, off |
-| Section notes (contextual chunks) | Qwen3.5 4B | Built, off ([D-035](DECISIONS.md#d-035-contextual-chunks)) |
+| Contextual chunks | Location headers by code; section notes by Qwen3.5 4B | Headers on PDF passages on by default ([D-042](DECISIONS.md#d-042-small-gaps-before-the-final-evaluation)); headers on other sources, section notes and neighbour windows built, off ([D-035](DECISIONS.md#d-035-contextual-chunks)) |
 | Development labels and test-set generation | `granite4.1:8b` and `ministral-3:8b` through Ollama, temperature 0 | Used for Steps 3b and 4 only, never by the app |
 | Reading images | Qwen3.5 4B, the same model | Decided ([D-025](DECISIONS.md#d-025-the-agents-model-reads-images-whisper-base-hears-recordings)) |
 | Model runtime | Ollama 0.40.22, started with `scripts/start-ollama.ps1` | Decided (D-017) |
-| Speech recognition | faster-whisper, `base` model, on the CPU | In use; size not settled (U-06) |
+| Speech recognition | faster-whisper, `base` model, on the CPU | In use; size not settled (U-06). A name prompt from other sources is opt-in and unused by the interface ([D-042](DECISIONS.md#d-042-small-gaps-before-the-final-evaluation)) |
 | Embeddings | bge-small-en-v1.5 through fastembed, on the CPU | Not used in the MVP (D-030): search uses keywords only |
 | Similarity search | NumPy | Not used in the MVP (D-030) |
 
@@ -342,7 +342,7 @@ A first speech trial used two synthetic Windows voices reading a 425-word script
 
 | Technology | Add it when |
 |---|---|
-| A custom verifier trained by distillation (Step 9) | Deferred by the owner. It would need its own decision: fine-tuning is rejected for the MVP (below). MiniCheck-Flan-T5-Large, once a candidate here, is in use (D-036) |
+| A custom verifier trained by distillation (Step 9) | Deferred by the owner to the end of the plan; not started. It would need its own decision: fine-tuning is rejected for the MVP (below). MiniCheck-Flan-T5-Large, once a candidate here, is in use (D-036) |
 | PostgreSQL, vector database | There are several users or far more evidence |
 | Job queue | Work must survive restarts |
 | Docling or similar | Scanned files, slides or complex tables are needed |
