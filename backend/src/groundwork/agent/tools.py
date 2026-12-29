@@ -266,6 +266,7 @@ class Toolbox:
         self.revision: Revision | None = None  # what the last call changed
         self.repaired: list[Revision] = []  # the same, if it changed several sentences
         self._warned = False
+        self._lengthened = False  # one whole-draft lengthening per draft (D-043)
         self.finished: Finish | None = None
         self.searches = 0
         self.draft_saves = 0
@@ -284,7 +285,7 @@ class Toolbox:
                 if writer
                 else {"save_draft": (SaveDraft, self._save_draft)}
             ),
-            "revise_sentence": (ReviseSentence, self._revise_sentence),
+            "revise_sentence": (ReviseSentence, self._revise_and_lengthen),
             "finish": (Finish, self._finish),
         }
 
@@ -304,19 +305,37 @@ class Toolbox:
             "save_draft": self.draft_saves < limits.max_draft_saves,
             "write_draft": self.draft_saves < limits.max_draft_saves and self.retrieved,
             "repair_draft": self._can_repair() and (self._repairable() or self._missing_words()),
-            "revise_sentence": draft and self.revisions < limits.max_revisions,
+            # Removing stays possible for a flagged sentence after its replacements are used up.
+            "revise_sentence": draft
+            and self.revisions < limits.max_revisions
+            and bool(self._replaceable() or self._flagged()),
         }
+        found = []
+        for name, (args, _) in self._tools.items():
+            if not usable.get(name, True):
+                continue
+            description = " ".join((args.__doc__ or "").split())
+            parameters = inline_refs(args.model_json_schema())
+            if name == "revise_sentence" and not self._replaceable():
+                # Every sentence used up its replacements (D-043): offer only what still works.
+                description = (
+                    "Remove one flagged sentence of the saved draft. No sentence can be replaced "
+                    "any more; the others go to the author as they are."
+                )
+                parameters["properties"]["action"] = {"type": "string", "enum": ["remove"]}
+            function = {"name": name, "description": description, "parameters": parameters}
+            found.append({"type": "function", "function": function})
+        return found
+
+    def _replaceable(self) -> list[int]:
+        """Sentences that a replacement could still change: under the per-sentence cap and, if
+        flagged, not yet left to the author after MAX_FAILED_REPAIRS failed repairs."""
+        cap = self._limits.max_revisions_per_sentence
         return [
-            {
-                "type": "function",
-                "function": {
-                    "name": name,
-                    "description": " ".join((args.__doc__ or "").split()),
-                    "parameters": inline_refs(args.model_json_schema()),
-                },
-            }
-            for name, (args, _) in self._tools.items()
-            if usable.get(name, True)
+            n
+            for n in self._sentences
+            if self._attempts.get(n, 0) < cap
+            and not (self._is_flagged(n) and self._failures(n) >= MAX_FAILED_REPAIRS)
         ]
 
     def _can_repair(self) -> bool:
@@ -420,6 +439,7 @@ class Toolbox:
         self._checks = {}
         self._check_all()
         self._attempts, self._failed = {}, {}
+        self._lengthened = False
         return self._draft_result()
 
     def _write_draft(self, args: WriteDraft) -> dict[str, Any]:
@@ -460,6 +480,7 @@ class Toolbox:
         self.draft_saves += 1
         self._chosen = args.evidence_ids
         self._failed = {}  # a new draft
+        self._lengthened = False
         self._replace_all([[s] for s in written])
         self._polish()
         # Even so, a draft often has half of the length that the agent planned.
@@ -757,6 +778,69 @@ class Toolbox:
                     check=next((c for c in found if c.flagged), found[0] if found else None),
                 )
             )
+
+    def _revise_and_lengthen(self, args: ReviseSentence) -> dict[str, Any]:
+        result = self._revise_sentence(args)
+        _, note = self._lengthen()
+        if note:
+            result = self._draft_result(" ".join(filter(None, [result.get("note", ""), note])))
+        return result
+
+    def _revisions_used_up(self) -> bool:
+        return self.revisions >= self._limits.max_revisions or not self._replaceable()
+
+    def _lengthen(self) -> tuple[bool, str]:
+        """Once per draft (D-043): when it is shorter than the author asked and no sentence can be
+        revised any more, sentences from the chosen passages are added in one writer call. Each
+        is checked and only those that pass are added; existing sentences stay as they are.
+
+        The longer draft is kept only if `_lost` finds nothing lost: every figure, time and
+        qualifying word of a supported or conflicting sentence, a shown disagreement, no new
+        flagged claim and no excess over the maximum (so shortening never follows). Otherwise
+        the old draft stays. Returns whether the draft changed, and what to tell the agent.
+        """
+        missing = self._missing_words()
+        if not (self._writer and self._verifier and self._sentences and missing):
+            return False, ""
+        if self._lengthened:
+            return False, ""
+        if not self._revisions_used_up():
+            return False, ""
+        self._lengthened = True
+        old, checks, revisions = dict(self._sentences), dict(self._checks), len(self.repaired)
+        attempts, failed = dict(self._attempts), dict(self._failed)
+        with suppress(ModelError):
+            self._extend(missing)
+        if len(self.repaired) == revisions:
+            return False, (
+                f"The draft is {missing} words shorter than the author asked. Lengthening it once "
+                "from the chosen passages found nothing that passes the check, so it stays as it "
+                "is."
+            )
+        if problem := self._lost(old, checks):
+            self._sentences, self._checks = old, checks
+            self._attempts, self._failed = attempts, failed
+            del self.repaired[revisions:]
+            return False, (
+                f"The draft is {missing} words shorter than the author asked. Lengthening it once "
+                f"would have {problem}, so it stays as it is."
+            )
+        # Sentences kept from before keep the revisions they used.
+        self._attempts = {
+            n: attempts[o]
+            for n, s in self._sentences.items()
+            for o, before in old.items()
+            if s is before and o in attempts
+        }
+        if still := self._missing_words():
+            return True, (
+                f"Lengthened once from the chosen passages; every added sentence was checked. It "
+                f"is still {still} words shorter than the author asked."
+            )
+        return True, (
+            "Lengthened once from the chosen passages to the author's minimum; every added "
+            "sentence was checked."
+        )
 
     def _extend(self, missing: int) -> None:
         """Add sentences until the draft is long enough. Only those that pass are added."""
@@ -1180,6 +1264,12 @@ class Toolbox:
         if note:
             result["note"] = note
         result["revisions_left"] = self._limits.max_revisions - self.revisions
+        if self._warned and self._flagged():
+            # The agent was told once; it keeps hearing that finishing is open (D-043).
+            result["finish"] = (
+                "You can finish now: call finish, and the flagged sentences go to the author "
+                "for review."
+            )
         return result
 
     def _finish(self, args: Finish) -> dict[str, Any]:
@@ -1187,11 +1277,17 @@ class Toolbox:
             raise Refused("No draft has been saved.")
         if args.outcome == "insufficient_evidence" and not args.open_issues:
             raise Refused("Say what is missing in open_issues.")
+        changed, note = self._lengthen()
+        if changed:  # not finished: the agent decides on the draft it now has (D-043)
+            return self._draft_result(f"{note} Look at the draft, then call finish again.")
         if self.draft and not self._warned and (left := self._unfinished()):
             self._warned = True
             raise Refused(
-                f"Not finished: {left}. repair_draft can still work on this. If you decide to "
-                "leave it to the author, call finish again."
+                (f"{note} " if note else "")
+                + f"Not finished: {left}. repair_draft can still work on this. If you decide to "
+                "leave it to the author, call finish again: the draft is then kept with its flags, "
+                "as completed with flags, for the author to review. Nothing flagged counts as "
+                "supported."
             )
         self.finished = args
         return {"finished": args.outcome}

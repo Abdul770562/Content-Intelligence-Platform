@@ -4,7 +4,7 @@ from collections.abc import Iterable
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, computed_field
+from pydantic import BaseModel, Field, PrivateAttr, computed_field
 
 from groundwork.brief import Brief
 from groundwork.config import Limits, Shape, WordLimits
@@ -104,6 +104,9 @@ class SentenceCheck(BaseModel):
     decomposition: Decomposition | None = None
     # The check that set the status, one of `severity.CAUSES`; empty when supported (D-039).
     cause: str = ""
+    # The model's raw fixed-format answers behind this check (D-043). Private: stored with the
+    # check record only, never in an API response, a tool result or a dump of the check.
+    _answers: list[dict[str, Any]] = PrivateAttr(default_factory=list)
 
     @property
     def flagged(self) -> bool:

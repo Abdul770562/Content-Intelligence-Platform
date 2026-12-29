@@ -41,7 +41,7 @@ from groundwork.context import (
 )
 from groundwork.evidence import EvidenceStore
 from groundwork.followup import ModelFollowUp
-from groundwork.llm import JsonModel, ModelError, ModelTimeout
+from groundwork.llm import JsonModel, ModelError, ModelTimeout, recording_answers
 from groundwork.media import VALUE_NOTE
 from groundwork.severity import WORDING
 from groundwork.sources import EvidenceUnit
@@ -53,6 +53,7 @@ from groundwork.textcheck import (
     added_rate,
     amounts,
     claims_a_feeling,
+    comparable,
     denies_proof,
     denies_what_is_unknown,
     earlier_figures,
@@ -418,7 +419,25 @@ class Verifier:
         `against` names passages that contradicted an earlier wording. They are always shown.
         `before` is the draft up to this sentence, because it decides what a reader takes "it" or
         "the first weekend" to mean.
+
+        The model's raw answers go with the check, for its private record only (D-043).
         """
+        with recording_answers() as answers:
+            check = self._check_once(sentence, retrieved, timeout_s, against, before)
+        if check is None or not answers:
+            return check
+        recorded = check.model_copy()  # a remembered check is shared; its copy gets the answers
+        recorded._answers = answers
+        return recorded
+
+    def _check_once(
+        self,
+        sentence: Sentence,
+        retrieved: Collection[str],
+        timeout_s: float,
+        against: Collection[str],
+        before: Sequence[str],
+    ) -> SentenceCheck | None:
         if is_hashtag_line(sentence.text):
             return self._check_hashtags(sentence.text)
         started = self._clock()
@@ -1284,7 +1303,7 @@ def decide(
     }
     if missing := sorted(missing):
         return result("unsupported", f"Not in the evidence: {', '.join(missing)}.", cause="number")
-    if missing := [q for q in quoted if q not in normalise(evidence)]:
+    if missing := [q for q in quoted if comparable(q) not in comparable(evidence)]:
         reason = f"Not a quotation from the evidence: {missing[0]!r}."
         return result("unsupported", reason, cause="quotation")
     if claims_a_feeling(sentence.text) and (added := feelings(sentence.text) - feelings(evidence)):
@@ -1416,9 +1435,10 @@ def _real_quotes(findings: list[Finding], shown: dict[str, EvidenceUnit]) -> lis
     """Keep only findings whose quoted words really are in the passage they name."""
     kept: dict[str, Quote] = {}
     for finding in findings:
-        quote = normalise(finding.quote).strip(" .\"'")
+        # Compared without Markdown marks: a judge often drops them when quoting (D-043).
+        quote = comparable(finding.quote).strip(" .\"'")
         unit = shown.get(finding.id)
-        if not unit or quote not in normalise(unit.text):
+        if not unit or quote not in comparable(unit.text):
             continue
         # A fragment proves nothing, unless the passage itself is that short.
         if len(quote.split()) >= min(3, len(unit.text.split())):

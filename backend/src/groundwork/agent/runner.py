@@ -125,7 +125,9 @@ def run_agent(
         if status == "ok" and name in _WHOLE_DRAFT:
             # The sentences have new numbers, so the same revision is another one now.
             succeeded = {k: n for k, n in succeeded.items() if not k.startswith("revise_sentence:")}
-        if status == "ok" and name != "repair_draft":  # a second repair works on what is left
+        # A second repair works on what is left; a finish that didn't end the run (the draft was
+        # lengthened, D-043) may be called again as it was.
+        if status == "ok" and name not in ("repair_draft", "finish"):
             succeeded[_key(name, toolbox.parse(name, arguments))] = step.number
         if on_step:
             on_step(step)

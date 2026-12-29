@@ -941,6 +941,8 @@ def _source(row: SourceRow) -> Source:
 
 def _check_row(text: str, check: SentenceCheck) -> VerificationRow:
     result = check.model_dump(mode="json")
+    if check._answers:  # read back as a SentenceCheck, the extra key is ignored (D-043)
+        result["judge_answers"] = list(check._answers)
     return VerificationRow(sentence_text=text, status=check.status, result=result)
 
 

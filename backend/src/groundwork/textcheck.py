@@ -35,6 +35,35 @@ def normalise(text: str) -> str:
     return " ".join(text.lower().split())
 
 
+# Markdown marks that change how text looks, not what it says. Paired emphasis (`**bold**`,
+# `*italic*`, `***both***`, `__bold__`, `_two words_`) and leftover runs of two or more asterisks
+# (a quote may start or end inside a bold span) go. A lone `*` (a footnote, "5 * 3") and
+# underscores inside a word or around one word (`snake_case`, `__init__`) stay.
+_PAIRED_STARS = re.compile(r"(?<![\w*])(\*{1,3})(?=[^\s*])(.+?)(?<=[^\s*])\1(?![\w*])")
+_PAIRED_UNDERSCORES = re.compile(
+    r"(?<![\w_])(_{1,3})(?=[^\s_])([^_]*\s[^_]*?)(?<=[^\s_])\1(?![\w_])"
+)
+_STAR_RUNS = re.compile(r"\*{2,}")
+_HEADING = re.compile(r"(?m)^[ \t]{0,3}#{1,6}[ \t]+")
+
+
+def without_markup(text: str) -> str:
+    """The text without Markdown emphasis, inline-code backticks or heading markers. Used only to
+    compare a quote with a passage; stored and shown text keeps its marks (D-043)."""
+    text = _HEADING.sub("", text).replace("`", "")
+    for _ in range(3):  # nested emphasis, such as ***x*** written as **_x_**
+        changed = _PAIRED_UNDERSCORES.sub(r"\2", _PAIRED_STARS.sub(r"\2", text))
+        if changed == text:
+            break
+        text = changed
+    return _STAR_RUNS.sub("", text)
+
+
+def comparable(text: str) -> str:
+    """`normalise` after `without_markup`: the form in which quotes are matched to passages."""
+    return normalise(without_markup(text))
+
+
 def count_words(text: str) -> int:
     """Groups of characters between spaces or long dashes that contain a letter or digit."""
     return sum(any(c.isalnum() for c in part) for part in re.split(r"[\s\u2014]+", text))

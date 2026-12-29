@@ -2,6 +2,9 @@
 
 import json
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any, Protocol
 
 import httpx
@@ -21,6 +24,27 @@ class ModelTimeout(ModelError):
 
 class UnreadableReply(ModelError):
     """The runtime works, but it couldn't read the tool call that the model wrote."""
+
+
+# The raw text of every fixed-format answer while `recording_answers` is open (D-043). Kept with
+# the private check record for diagnosis; never logged, never parsed again, never shown.
+_ANSWERS: ContextVar[list[dict[str, Any]] | None] = ContextVar("answers", default=None)
+
+
+@contextmanager
+def recording_answers() -> Iterator[list[dict[str, Any]]]:
+    """Collect the raw fixed-format answers given inside the block, in order."""
+    found: list[dict[str, Any]] = []
+    token = _ANSWERS.set(found)
+    try:
+        yield found
+    finally:
+        _ANSWERS.reset(token)
+
+
+def _record(schema: type[BaseModel], content: str, valid: bool) -> None:
+    if (found := _ANSWERS.get()) is not None:
+        found.append({"kind": schema.__name__, "content": content, "valid": valid})
 
 
 class ToolCall(BaseModel):
@@ -166,10 +190,14 @@ class OllamaModel:
         if temperature:
             sampling |= {"top_p": self.settings.top_p, "top_k": self.settings.top_k}
         body = self._post(request, sampling, timeout_s)
+        content = str((body.get("message") or {}).get("content") or "")
         try:
-            return schema.model_validate_json(body["message"].get("content") or "")
+            answer = schema.model_validate_json(content)
         except ValidationError as error:
+            _record(schema, content, valid=False)
             raise ModelError("the answer doesn't have the required format") from error
+        _record(schema, content, valid=True)
+        return answer
 
     def _post(
         self, request: dict[str, Any], sampling: dict[str, Any], timeout_s: float
