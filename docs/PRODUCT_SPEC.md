@@ -1,10 +1,10 @@
 # Product specification
 
-What Groundwork is and what the MVP includes. Implementation status is in [progress.md](../progress.md). Numbers marked *target* are goals, not results.
+What Contigence (formerly Groundwork) is and what the MVP includes. Implementation status is in [progress.md](../progress.md). Numbers marked *target* are goals, not results.
 
 ## Promise
 
-Groundwork is an evidence-grounded content intelligence and generation platform for individual creators, influencers and professionals.
+Contigence is an evidence-grounded content intelligence and generation platform for individual creators, influencers and professionals.
 
 **It helps people turn their own source material into publishable content without inventing facts, experiences or first-person claims.**
 

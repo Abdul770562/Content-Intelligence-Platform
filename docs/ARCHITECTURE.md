@@ -342,9 +342,10 @@ Original files are kept next to the database under generated names, in `data/`, 
 | `GET /platforms` | Platforms, their forms and limits |
 | `GET /setup` | Read-only: the configured models, verifier mode, speech model, injection classifier and run limits, and whether the model is ready |
 | `GET /runs` | Read-only: the newest runs (`limit` 1 to 100, default 20), each with its objective, start time, state, platform label, number of flagged sentences and readiness, as `GET /runs/{id}` reports them |
-| `POST /runs`, `GET /runs/{id}` | Start a run, optionally with `word_limits`, `platform`, `format`, `goal`, `audience`, `tone`, `hashtags` and `use_voice`; read its progress, outcome and brief |
+| `POST /runs`, `GET /runs/{id}` | Start a run, optionally with `word_limits`, `platform`, `format`, `goal`, `audience`, `tone`, `hashtags`, `use_voice`, `use_niche`, `emoji`, `min_parts` and `max_parts`; read its progress, outcome and brief |
 | `GET /voice`, `POST /voice/samples`, `DELETE /voice/samples/{id}` | Read, add and remove writing samples; the profile and whether it is out of date |
 | `POST /voice/profile`, `PUT /voice/profile` | Learn the profile from the samples with the local model; save the author's edits |
+| `GET /niche`, `POST /niche/profile`, `PUT /niche/profile` | Read the niche profile; learn it from the writing samples only; save the author's label and terms |
 | `GET /runs/{id}/steps` | Read the trace, optionally only steps after a given one |
 | `GET /runs/{id}/revisions` | Read every change by the agent or the author |
 | `POST /runs/{id}/cancel` | Stop a run |
@@ -404,13 +405,13 @@ Ingestion and agent runs use one background thread, one job at a time, with prog
 backend/
   src/groundwork/
     agent/  prompts/  api.py  service.py  db.py  ingest.py  media.py  injection.py  context.py  notes.py
-    evidence.py  writer.py  brief.py  platforms.py  voice.py  verify.py  verifier.py  decompose.py
+    evidence.py  writer.py  brief.py  platforms.py  voice.py  niche.py  emoji.py  verify.py  verifier.py  decompose.py
     followup.py  textcheck.py  severity.py  spotlight.py  llm.py  config.py  sources.py  setup_models.py
   tests/
-frontend/         src/  e2e/
-evals/            gate_a/  verification/  mvp/  human/  dev/  benchmark/  locked/  reports/
+frontend/         src/  e2e/  public/fonts/
+evals/            gate_a/  verification/  mvp/  human/  dev/  benchmark/  locked/  phase5/  reports/
 scripts/          start-ollama.ps1  setup-models.ps1
-docs/
+docs/             screenshots/
 ```
 
 ## Why one agent

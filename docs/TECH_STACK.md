@@ -20,7 +20,9 @@ Technology for the MVP. The agent model and runtime have been [benchmarked](#gat
 | Database access | SQLAlchemy | Decided | Eases a later move to another database |
 | Background work | One thread | Proposed | One local user |
 | Frontend | React, TypeScript, Vite | Decided | |
-| Styling | Plain CSS | Decided ([D-023](DECISIONS.md#d-023-a-small-interface-without-extra-tooling)) | One stylesheet |
+| Styling | Plain CSS | Decided ([D-023](DECISIONS.md#d-023-a-small-interface-without-extra-tooling)) | One stylesheet; light and dark themes |
+| Routing | Hand-written hash routing | Decided ([D-045](DECISIONS.md#d-045-contigence-interface-sidebar-shell-and-galley-review)) | No router dependency |
+| Fonts | IBM Plex Sans, IBM Plex Mono, Newsreader | Decided (D-045) | SIL Open Font License; files in `frontend/public/fonts`, nothing loaded from elsewhere |
 | API types in the frontend | Written by hand | Decided (D-023) | |
 | Tests and linting | pytest, Ruff | Decided | |
 | Browser tests | Playwright with the installed Edge | Decided (D-023) | Apache-2.0; no browser download |

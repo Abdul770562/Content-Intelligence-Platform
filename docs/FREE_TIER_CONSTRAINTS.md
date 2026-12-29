@@ -1,6 +1,6 @@
 # Free-tier constraints
 
-**Rule: building, testing and demonstrating Groundwork costs nothing and needs no payment card.**
+**Rule: building, testing and demonstrating Contigence costs nothing and needs no payment card.**
 
 ## What is allowed
 

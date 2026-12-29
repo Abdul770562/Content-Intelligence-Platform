@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Groundwork turns a creator's own text, documents, images and audio into publishable content without inventing facts, experiences or first-person claims. An autonomous, tool-using agent does the work; code enforces its limits and checks its claims. 12-day MVP, local models only, zero budget.
+Contigence (formerly Groundwork; the code, settings, data paths and evaluation records keep the old name) turns a creator's own text, documents, images and audio into publishable content without inventing facts, experiences or first-person claims. An autonomous, tool-using agent does the work; code enforces its limits and checks its claims. 12-day MVP, local models only, zero budget.
 
 **Start here:** read `progress.md` (current state and next action), then the current day in `docs/ROADMAP.md`. Read as needed: `docs/PRODUCT_SPEC.md` (scope), `docs/ARCHITECTURE.md` (design), `docs/TECH_STACK.md`, `docs/FREE_TIER_CONSTRAINTS.md`, `docs/DECISIONS.md` (decisions and open questions).
 

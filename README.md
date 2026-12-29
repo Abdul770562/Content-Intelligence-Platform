@@ -18,7 +18,7 @@ Turn your own notes, documents, images and recordings into publishable content, 
 
 AI writing tools are fast, but they can publish invented facts and invented experiences ("Last week a client told me...") under your name. Checking every line by hand removes the time they save.
 
-Groundwork is for creators, influencers and professionals who publish under their own name and already have source material.
+Contigence is for creators, influencers and professionals who publish under their own name and already have source material.
 
 ## How it is intended to work
 
@@ -28,7 +28,7 @@ Groundwork is for creators, influencers and professionals who publish under thei
 4. Click a sentence to open the page, image or moment in a recording that supports it.
 5. Edit, confirm or delete anything flagged, then copy the result.
 
-"I" and "we" statements get extra care: they must come from your own material or be confirmed by you. When your sources don't support something, Groundwork should say so instead of filling the gap.
+"I" and "we" statements get extra care: they must come from your own material or be confirmed by you. When your sources don't support something, Contigence should say so instead of filling the gap.
 
 ## Planned MVP
 
@@ -49,11 +49,11 @@ Python and FastAPI, with React, TypeScript and Vite for the interface. Open-sour
 
 ## Run it
 
-Recordings also need the faster-whisper `base` model in the local Hugging Face cache. The independent verifier needs MiniCheck-Flan-T5-Large (`lytang/MiniCheck-Flan-T5-Large`, revision `96eafd01`, about 3.1 GB) in the same cache and about 3.4 GB of free RAM; its weights are checked against a pinned SHA-256. Adding sources needs the injection classifier `protectai/deberta-v3-base-prompt-injection-v2` (revision `89b085cd`, about 750 MB with its tokenizer) in the same cache and about 1.1 GB of free RAM while sources are stored; MiniCheck is released meanwhile. Groundwork itself never downloads any of these models; `scripts/setup-models.ps1` downloads the two pinned ones, below. Without MiniCheck, sentences are checked by Qwen and code alone; `GROUNDWORK_VERIFIER_MODE=qwen` skips loading it. Without the classifier, sources can't be added; `GROUNDWORK_INJECTION_CLASSIFIER=false` switches it off.
+Recordings also need the faster-whisper `base` model in the local Hugging Face cache. The independent verifier needs MiniCheck-Flan-T5-Large (`lytang/MiniCheck-Flan-T5-Large`, revision `96eafd01`, about 3.1 GB) in the same cache and about 3.4 GB of free RAM; its weights are checked against a pinned SHA-256. Adding sources needs the injection classifier `protectai/deberta-v3-base-prompt-injection-v2` (revision `89b085cd`, about 750 MB with its tokenizer) in the same cache and about 1.1 GB of free RAM while sources are stored; MiniCheck is released meanwhile. Contigence itself never downloads any of these models; `scripts/setup-models.ps1` downloads the two pinned ones, below. Without MiniCheck, sentences are checked by Qwen and code alone; `GROUNDWORK_VERIFIER_MODE=qwen` skips loading it. Without the classifier, sources can't be added; `GROUNDWORK_INJECTION_CLASSIFIER=false` switches it off.
 
 Needs Windows, [uv](https://docs.astral.sh/uv/), Node.js, and an NVIDIA GPU with Ollama and `qwen3.5:4b`. `start-ollama.ps1` expects the Ollama standalone zip extracted to `%LOCALAPPDATA%\Groundwork\ollama`.
 
-On a fresh computer, in Windows PowerShell from the Groundwork folder:
+On a fresh computer, in Windows PowerShell from the project folder:
 
 ```powershell
 uv sync --project backend                                           # Python packages, once
@@ -66,9 +66,11 @@ powershell -ExecutionPolicy Bypass -File scripts/start-ollama.ps1   # in a secon
 uv run --project backend python -m groundwork
 ```
 
-`setup-models.ps1` installs no packages. It downloads each model at its pinned revision into the Hugging Face cache that Groundwork reads, and reports it ready only when its weights match the pinned SHA-256. A model already cached and matching is left alone, damaged weights are downloaded again, and a download that fails or doesn't match ends with an error and exit code 1; running it again is safe. It doesn't fetch `qwen3.5:4b` (use Ollama) or the faster-whisper `base` model.
+`setup-models.ps1` installs no packages. It downloads each model at its pinned revision into the Hugging Face cache that Contigence reads, and reports it ready only when its weights match the pinned SHA-256. A model already cached and matching is left alone, damaged weights are downloaded again, and a download that fails or doesn't match ends with an error and exit code 1; running it again is safe. It doesn't fetch `qwen3.5:4b` (use Ollama) or the faster-whisper `base` model.
 
 Then open http://127.0.0.1:8000. Add your notes, files, images or recordings (up to 15 minutes), say what the post should be about and start a draft; it takes a few minutes. Click any sentence to see the evidence behind its result.
+
+The interface has a sidebar with an overview of your drafts, a new-draft page, the run and its review, a sources library, your voice and niche, how it works (with the Phase 5 results) and settings, in light and dark. [Screenshots](docs/screenshots/) were taken with scripted model replies, not real output. Defaults for new drafts and the theme are kept in your browser.
 
 ## Development
 
