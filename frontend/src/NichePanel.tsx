@@ -56,18 +56,17 @@ export function NichePanel({
   const item = (text: string) => known.find((t) => t.text === text);
 
   return (
-    <details className="voice">
-      <summary>
-        <span>Your niche</span>
+    <section className="panel pad voice" aria-labelledby="niche-title">
+      <header className="panel-head">
+        <h2 id="niche-title">Your niche</h2>
         <span className="quiet">
           {profile
             ? `${profile.label?.text ?? "No subject"}, ${plural(profile.terms.length, "term")}${niche?.stale ? ", out of date" : ""}`
             : "Not learnt yet"}
         </span>
-      </summary>
+      </header>
       <p className="quiet">
-        What you usually write about, and the words you use for it, learnt from your samples
-        above. Drafts may use these words where your sources are about the same thing. They are
+        What you usually write about, and the words you use for it, learnt from the same samples as your voice. Drafts may use these words where your sources are about the same thing. They are
         never treated as facts.
       </p>
       <div className="actions">
@@ -160,6 +159,6 @@ export function NichePanel({
           {error}
         </p>
       )}
-    </details>
+    </section>
   );
 }

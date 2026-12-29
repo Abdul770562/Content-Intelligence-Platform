@@ -57,7 +57,7 @@ class Limits(BaseModel):
 
 # Step 16: what a missing or damaged pinned model asks the author to do.
 SETUP_HINT = (
-    "From the Groundwork folder, run: "
+    "From the project folder, run: "
     "powershell -ExecutionPolicy Bypass -File scripts/setup-models.ps1"
 )
 

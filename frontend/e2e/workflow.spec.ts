@@ -13,7 +13,7 @@ async function addText(page: Page, title: string, text: string, owner: "I did" |
 }
 
 async function start(page: Page, objective: string, limits?: [string, string]) {
-  await page.goto("/");
+  await page.goto("/#/new");
   await expect(sourceBoxes(page)).toHaveCount(2);
   for (const box of await sourceBoxes(page).all()) await box.check();
   await page.getByLabel("What should the post say").fill(objective);
@@ -35,7 +35,7 @@ const evidence = (page: Page) => page.getByRole("complementary", { name: "Eviden
 test.describe.configure({ mode: "serial" });
 
 test("sources are added by text and by file", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#/new");
   await expect(page.getByText("Nothing here yet")).toBeVisible();
   await expect(page.getByRole("button", { name: "Write the draft" })).toBeDisabled();
   await addText(page, "Market diary", REPORT, "I did");
@@ -264,7 +264,7 @@ test("on a narrow screen the evidence opens below the sentence", async ({ page }
   const overflow = () =>
     page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(await overflow()).toBe(0);
-  await page.goto("/#/");
+  await page.goto("/#/new");
   await expect(page.getByRole("heading", { name: "Sources", exact: true })).toBeVisible();
   expect(await overflow()).toBe(0);
 });
@@ -289,8 +289,9 @@ function wav(): Buffer {
 }
 
 test("images and recordings are evidence that can be seen and heard", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#/new");
   const picture = await page.screenshot({ clip: { x: 0, y: 0, width: 60, height: 40 } });
+  await page.getByText("Add a source", { exact: true }).click();
   await page.getByRole("button", { name: "Upload files" }).click();
   await page.locator("input[type=file]").setInputFiles([
     { name: "tent.png", mimeType: "image/png", buffer: picture },
@@ -339,8 +340,8 @@ test("images and recordings are evidence that can be seen and heard", async ({ p
 });
 
 test("the author's voice is learnt, edited and used for an X thread", async ({ page }) => {
-  await page.goto("/");
-  await page.getByText("Your writing voice").click();
+  await page.goto("/#/voice");
+  await expect(page.getByRole("heading", { name: "Your writing voice" })).toBeVisible();
   const samples = [
     "Here is what happened at the garden club. We planted forty bulbs along the fence. It rained, so we worked fast. Nobody minded the mud. By noon the beds were done and the kettle was on. Next month we plan to fix the shed roof before the frost comes. Bring gloves if you can.",
     "Here is what happened on the walk. Twelve of us met at the bridge at eight. The path was wet but clear. We saw two herons near the weir. Lunch was at the old mill. Everyone made it back before dark, tired and happy, with muddy boots and full flasks. We walk again in May.",
@@ -360,6 +361,7 @@ test("the author's voice is learnt, edited and used for an X thread", async ({ p
   await page.getByRole("button", { name: "Save the voice" }).click();
   await expect(profile).toContainText("Yours");
 
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "New draft" }).click();
   await page.getByLabel("Platform").selectOption("x");
   await page.getByRole("combobox", { name: /^Form/ }).selectOption("thread");
   await page.getByLabel("Write in my voice").check();
@@ -368,4 +370,106 @@ test("the author's voice is learnt, edited and used for an X thread", async ({ p
   await page.getByRole("button", { name: "Write the draft" }).click();
   await expect(page.getByText("X thread · in your voice")).toBeVisible();
   await expect(page.getByText(/^Post 1 of \d+ · \d+ of 270 characters$/)).toBeVisible();
+});
+
+const nav = (page: Page) => page.getByRole("navigation", { name: "Main" });
+
+test("the sidebar leads to every page, each with its own title", async ({ page }) => {
+  await page.goto("/");
+  for (const name of ["New draft", "Sources", "Voice and niche", "How it works", "Settings", "Overview"]) {
+    const link = nav(page).getByRole("link", { name, exact: true });
+    await link.click();
+    await expect(page.getByRole("heading", { level: 1, name, exact: true })).toBeVisible();
+    await expect(page).toHaveTitle(`${name} · Contigence`);
+    await expect(link).toHaveAttribute("aria-current", "page");
+  }
+  await page.goto("/#/nowhere");
+  await expect(page.getByRole("heading", { name: "There's no page here" })).toBeVisible();
+  await page.getByRole("link", { name: "Go to the overview" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
+});
+
+test("the overview and the sidebar list the drafts, newest first", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("a.fact[href='#/sources']")).toContainText("4");
+  const drafts = page.getByRole("list", { name: "Drafts" }).getByRole("listitem");
+  await expect(drafts.first()).toContainText("Tell people about the market");
+  await expect(drafts.first()).toContainText("X thread");
+  const recent = page.getByRole("complementary", { name: "Contigence" }).getByRole("link", {
+    name: /Tell people about the market/,
+  });
+  await expect(recent.first()).toBeVisible();
+  await drafts.first().getByRole("link").click();
+  await expect(page).toHaveURL(/#\/runs\/\d+$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Tell people about the market" })).toBeVisible();
+  await expect(recent.first()).toHaveAttribute("aria-current", "page");
+});
+
+test("the sources library opens a source at its passages", async ({ page }) => {
+  await page.goto("/#/sources");
+  const table = page.getByRole("table", { name: "Your sources" });
+  await expect(table.getByRole("row")).toHaveCount(5);
+  await expect(table.getByRole("row", { name: /Market diary/ })).toContainText("Mine");
+  await expect(table.getByRole("row", { name: /notice/ })).toContainText("Someone else's");
+  await table.getByRole("link", { name: "Market diary" }).click();
+  await expect(page).toHaveURL(/#\/sources\/S\d+$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Market diary" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Passages" })).toContainText("The market had 40 stalls.");
+});
+
+test("settings show the setup and keep the defaults for new drafts", async ({ page }) => {
+  await page.goto("/#/settings");
+  await expect(page.getByRole("status").filter({ hasText: "The local model is ready." })).toBeVisible();
+  await expect(page.getByText("lytang/MiniCheck-Flan-T5-Large @")).toBeVisible();
+  await expect(page.locator(".pair", { hasText: "Steps per run" })).toContainText("20");
+
+  await page.getByLabel("Platform").selectOption("x");
+  await page.getByRole("combobox", { name: /^Form/ }).selectOption("thread");
+  await page.getByLabel("Add hashtags made of my sources' words").check();
+  await page.goto("/#/new");
+  await expect(page.getByLabel("Platform")).toHaveValue("x");
+  await expect(page.getByRole("combobox", { name: /^Form/ })).toHaveValue("thread");
+
+  await page.goto("/#/settings");
+  await page.getByLabel("Platform").selectOption("linkedin");
+  await page.getByLabel("Add hashtags made of my sources' words").uncheck();
+  await page.goto("/#/new");
+  await expect(page.getByLabel("Platform")).toHaveValue("linkedin");
+  await expect(page.getByRole("combobox", { name: /^Form/ })).toHaveCount(0);
+});
+
+test("the theme can be chosen and is kept", async ({ page }) => {
+  await page.goto("/#/settings");
+  const theme = page.getByRole("group", { name: "Theme" });
+  await theme.getByRole("button", { name: "Dark" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(theme.getByRole("button", { name: "Dark" })).toHaveAttribute("aria-pressed", "true");
+  await theme.getByRole("button", { name: "Like this computer" }).click();
+  await expect(page.locator("html")).not.toHaveAttribute("data-theme", /.+/);
+});
+
+test("how it works shows the measured results, failures included", async ({ page }) => {
+  await page.goto("/#/how");
+  await expect(page.getByText("The pre-registered evaluation failed: 4 of 6 targets were missed.")).toBeVisible();
+  const results = page.getByRole("table", { name: "Phase 5 results against the pre-registered targets" });
+  await expect(results.getByRole("row")).toHaveCount(7);
+  await expect(results.getByRole("row", { name: /46\/63 = 73.0%/ })).toContainText("No");
+  await expect(page.getByRole("link", { name: "Why it failed (ANALYSIS.md)" })).toHaveAttribute(
+    "href",
+    /evals\/phase5\/ANALYSIS\.md$/,
+  );
+});
+
+test("a draft can be read as it will be posted", async ({ page }) => {
+  await page.goto("/#/runs/1");
+  await expect(page.getByRole("list", { name: "Sentences" })).toBeVisible();
+  await page.getByRole("group", { name: "View" }).getByRole("button", { name: "As posted" }).click();
+  const posted = page.getByRole("list", { name: "As posted" });
+  await expect(posted).toContainText("40 stalls");
+  await expect(page.getByRole("list", { name: "Sentences" })).toHaveCount(0);
+  await expect(page.getByRole("complementary", { name: "Evidence" })).toHaveCount(0);
+  await page.getByRole("group", { name: "View" }).getByRole("button", { name: "Review" }).click();
+  await expect(page.getByRole("list", { name: "Sentences" })).toBeVisible();
 });

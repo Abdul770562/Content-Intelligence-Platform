@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, message } from "./api";
+import { Mark, markOf } from "./Mark";
 import { viewOf } from "./status";
 import type { Evidence, Passage, Sentence, Source, SourceDetail } from "./types";
 
@@ -38,10 +39,11 @@ export function Inspector({
 
   return (
     <div className={`inspector ${view.key}`}>
-      <h3>
-        <span aria-hidden="true">{view.mark}</span> {view.review && "Please review: "}
+      <h3 className="inspector-title">
+        <Mark kind={markOf(view.key)} /> {view.review && "Please review: "}
         {view.label}
       </h3>
+      <p className="inspector-quote">{sentence.text}</p>
       <p>{view.meaning}</p>
       {check && check.reasons.length > 0 && view.review && check.checked && (
         <details className="note" open>
@@ -142,7 +144,7 @@ function PassageCard({ item, flagged }: { item: Evidence; flagged: boolean }) {
 const clock = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 
-function placeOf(p: Passage): string {
+export function placeOf(p: Passage): string {
   if (p.kind === "speech") return `${clock(p.start_seconds ?? 0)} to ${clock(p.end_seconds ?? 0)}`;
   if (p.kind === "visible_text") return "text in the image";
   if (p.kind === "ai_description") return "seen in the image";

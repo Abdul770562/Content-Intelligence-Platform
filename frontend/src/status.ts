@@ -5,42 +5,37 @@ import type { Level, Sentence } from "./types";
  * The level, label and meaning of every flag come from the API (`check.warning`, D-039). Only how
  * a level looks is decided here, and the states that aren't flags. */
 export interface View {
-  key: string; // also the CSS class: is-critical, is-warning, is-review, is-confirm for flags
-  mark: string;
+  key: string; // also the CSS class and the mark: is-critical, is-warning, is-review, is-confirm
   label: string;
   review: boolean;
   meaning: string;
 }
 
-/** The look of each level, in the order the API ranks them. */
-export const LEVELS: Record<Level, { mark: string; name: string }> = {
-  critical: { mark: "🔴", name: "Critical" },
-  warning: { mark: "🟠", name: "Warning" },
-  review: { mark: "⚪", name: "Review" },
-  confirm: { mark: "@", name: "Needs your confirmation" },
+/** The name of each level, in the order the API ranks them. How each looks is in `Mark`. */
+export const LEVELS: Record<Level, { name: string }> = {
+  critical: { name: "Critical" },
+  warning: { name: "Warning" },
+  review: { name: "Review" },
+  confirm: { name: "Needs your confirmation" },
 };
 
 const views = {
   checking: {
-    mark: "…",
     label: "Checking",
     review: false,
     meaning: "This wording is waiting for its check.",
   },
   supported: {
-    mark: "✓",
     label: "Supported",
     review: false,
     meaning: "The checker found this in your sources. It doesn't know whether the sources are right.",
   },
   not_checked: {
-    mark: "○",
     label: "Opinion, not checked",
     review: false,
     meaning: "An opinion, question or call to action. There is no fact to look up.",
   },
   confirmed: {
-    mark: "✓",
     label: "Confirmed by you",
     review: false,
     meaning: "You vouched for this. No source of yours fully supports it.",
@@ -57,7 +52,6 @@ export function viewOf(sentence: Sentence): View {
   if (warning) {
     return {
       key: `is-${warning.level}`,
-      mark: LEVELS[warning.level].mark,
       label: warning.label,
       review: true,
       meaning: warning.meaning,

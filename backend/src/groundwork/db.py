@@ -909,6 +909,12 @@ class Database:
             if all(s.check for s in row.sentences):
                 _settle(row)
 
+    def recent_runs(self, limit: int) -> list[tuple[int, datetime]]:
+        """The newest runs first: id and start time."""
+        with Session(self.engine) as session:
+            statement = select(RunRow.id, RunRow.started_at).order_by(RunRow.id.desc()).limit(limit)
+            return [(i, at.replace(tzinfo=UTC)) for i, at in session.execute(statement)]
+
     def pending_runs(self) -> list[int]:
         with Session(self.engine) as session:
             return list(session.scalars(select(RunRow.id).where(RunRow.verification == "pending")))

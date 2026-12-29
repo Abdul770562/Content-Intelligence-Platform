@@ -59,17 +59,17 @@ export function VoicePanel({ ready, onChange }: { ready: boolean; onChange: (v: 
   const profile = voice?.profile;
 
   return (
-    <details className="voice">
-      <summary>
-        <span>Your writing voice</span>
+    <section className="panel pad voice" aria-labelledby="voice-title">
+      <header className="panel-head">
+        <h2 id="voice-title">Your writing voice</h2>
         <span className="quiet">
           {profile
             ? `Learnt from ${plural(profile.samples, "sample")}${voice?.stale ? ", out of date" : ""}`
             : "Not learnt yet"}
         </span>
-      </summary>
+      </header>
       <p className="quiet">
-        Paste posts or articles you wrote yourself. Groundwork learns how you write: sentence
+        Paste posts or articles you wrote yourself. Contigence learns how you write: sentence
         length, tone, openings and endings. It never takes facts from them, and drafts are still
         checked against your sources only.
       </p>
@@ -192,6 +192,6 @@ export function VoicePanel({ ready, onChange }: { ready: boolean; onChange: (v: 
           {error}
         </p>
       )}
-    </details>
+    </section>
   );
 }

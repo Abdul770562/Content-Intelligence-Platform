@@ -10,7 +10,7 @@ export default defineConfig({
     host: "127.0.0.1",
     port: 5173,
     proxy: Object.fromEntries(
-      ["/health", "/sources", "/runs", "/sentences"].map((path) => [path, api]),
+      ["/health", "/setup", "/sources", "/runs", "/sentences", "/platforms", "/voice", "/niche"].map((path) => [path, api]),
     ),
   },
 });

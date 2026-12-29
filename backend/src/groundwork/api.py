@@ -3,6 +3,7 @@
 import re
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from datetime import datetime
 from typing import Annotated, Any, Literal
 from urllib.parse import urlparse
 
@@ -13,7 +14,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy.exc import NoResultFound
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from groundwork import niche
+from groundwork import niche, verifier
 from groundwork.agent.records import (
     AuthorDecision,
     DraftProblem,
@@ -27,7 +28,15 @@ from groundwork.agent.records import (
     draft_problems,
 )
 from groundwork.brief import Brief, Goal, tone_notes
-from groundwork.config import Shape, WordLimits
+from groundwork.config import (
+    Limits,
+    Shape,
+    SpeechSettings,
+    WordLimits,
+    injection_settings_from_env,
+    model_settings_from_env,
+    verifier_settings_from_env,
+)
 from groundwork.db import Conflict, Database, DraftEdit
 from groundwork.emoji import Preference
 from groundwork.ingest import MAX_CHARS, MAX_FILE_BYTES, IngestError
@@ -119,6 +128,20 @@ class RunStatus(BaseModel):
     agent_summary: str
     agent_open_issues: list[str]
     brief: BriefView
+
+
+class RunSummary(BaseModel):
+    """A run in the list of recent drafts. Every value comes from `RunStatus`."""
+
+    id: int
+    objective: str
+    started_at: datetime
+    status: Literal["queued", "running", "finished"]
+    stop_reason: StopReason | None
+    verification: VerificationState
+    label: str
+    flagged_sentences: int
+    ready: bool
 
 
 class Draft(BaseModel):
@@ -214,6 +237,21 @@ class Health(BaseModel):
     model: str
 
 
+class Setup(BaseModel):
+    """What this installation is configured to use, for the settings page. Read only: settings
+    change through environment variables, never through the API."""
+
+    ready: bool
+    problem: str | None
+    model: str  # the agent, writer and checker
+    context_tokens: int
+    verifier_mode: str
+    verifier_model: str
+    speech_model: str
+    injection_classifier: bool
+    limits: Limits
+
+
 router = APIRouter()
 
 
@@ -230,6 +268,24 @@ def health(request: Request) -> Health:
     """Whether the local model is ready."""
     problem = request.app.state.model_problem()
     return Health(ok=problem is None, model=problem or "ready")
+
+
+@router.get("/setup")
+def setup(request: Request) -> Setup:
+    """The configured models and limits, and whether the local model is ready."""
+    problem = request.app.state.model_problem()
+    model = model_settings_from_env()
+    return Setup(
+        ready=problem is None,
+        problem=problem,
+        model=model.name,
+        context_tokens=model.num_ctx,
+        verifier_mode=verifier_settings_from_env().mode,
+        verifier_model=f"{verifier.REPO} @ {verifier.REVISION[:8]}",
+        speech_model=f"faster-whisper {SpeechSettings().name}",
+        injection_classifier=injection_settings_from_env().classifier,
+        limits=Limits(),
+    )
 
 
 # --- sources
@@ -349,6 +405,25 @@ def start_run(request: Request, body: RunRequest) -> RunCreated:
         )
     except ValueError as error:
         raise HTTPException(404, str(error)) from error
+
+
+@router.get("/runs")
+def list_runs(
+    request: Request, limit: Annotated[int, Query(ge=1, le=100)] = 20
+) -> list[RunSummary]:
+    """The newest runs first. Read only."""
+    summaries = []
+    for run_id, started_at in _db(request).recent_runs(limit):
+        run = get_run(request, run_id)
+        summaries.append(
+            RunSummary(
+                **run.model_dump(include={"id", "objective", "status", "stop_reason"}),
+                **run.model_dump(include={"verification", "flagged_sentences", "ready"}),
+                started_at=started_at,
+                label=run.brief.label,
+            )
+        )
+    return summaries
 
 
 @router.get("/runs/{run_id}")
@@ -600,7 +675,7 @@ def create_app(
         await run_in_threadpool(app.state.worker.stop)
         db.close()
 
-    app = FastAPI(title="Groundwork", lifespan=lifespan)
+    app = FastAPI(title="Contigence", lifespan=lifespan)
     app.state.db = db
     app.state.model = model
     app.state.worker = Worker(db, model, judge, writer)

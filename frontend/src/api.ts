@@ -6,8 +6,10 @@ import type {
   Platform,
   Run,
   RunOptions,
+  RunSummary,
   Sentence,
   SentenceEdit,
+  Setup,
   Source,
   SourceDetail,
   Step,
@@ -35,7 +37,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       body: file ? body : body ? JSON.stringify(body) : undefined,
     });
   } catch {
-    throw new ApiError(0, "Groundwork's server can't be reached. Check that it's still running.");
+    throw new ApiError(0, "Contigence's server can't be reached. Check that it's still running.");
   }
   if (!response.ok) throw new ApiError(response.status, await problem(response));
   return (await response.json()) as T;
@@ -56,6 +58,8 @@ const query = (values: Record<string, string>) => new URLSearchParams(values).to
 
 export const api = {
   health: () => request<{ ok: boolean; model: string }>("GET", "/health"),
+  setup: () => request<Setup>("GET", "/setup"),
+  runs: () => request<RunSummary[]>("GET", "/runs"),
   sources: () => request<Source[]>("GET", "/sources"),
   source: (id: string) => request<SourceDetail>("GET", `/sources/${id}`),
   addText: (title: string, text: string, ownership: Ownership) =>

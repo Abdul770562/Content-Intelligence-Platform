@@ -46,6 +46,7 @@ export interface Run {
   limit_hit: string | null;
   error: string | null;
   verification: Verification;
+  steps?: number;
   seconds: number;
   agent_summary: string;
   agent_open_issues: string[];
@@ -166,16 +167,25 @@ export interface Flag {
   rank: number; // most urgent first
 }
 
+/** A passage the checker found for or against a sentence, by its ID (S1-2). */
+export interface Quote {
+  evidence_id: string;
+  quote: string;
+}
+
 export interface Sentence {
   id: number;
   text: string;
   kind: string;
+  evidence_ids: string[]; // named by the agent; support comes only from check.supporting
   starts_paragraph: boolean;
   check: {
     status: CheckStatus;
     reasons: string[];
     checked: boolean;
     warning: Flag | null;
+    supporting: Quote[];
+    conflicting: Quote[];
   } | null;
   decision: { decision: "confirmed" | "rejected"; decided_at: string } | null;
   confirmable: boolean;
@@ -221,4 +231,30 @@ export interface SentenceEdit {
   id: number | null;
   text: string;
   starts_paragraph?: boolean;
+}
+
+/** A run in the list of recent drafts (GET /runs). */
+export interface RunSummary {
+  id: number;
+  objective: string;
+  started_at: string;
+  status: Run["status"];
+  stop_reason: StopReason | null;
+  verification: Verification;
+  label: string;
+  flagged_sentences: number;
+  ready: boolean;
+}
+
+/** What this installation is configured to use (GET /setup). Read only. */
+export interface Setup {
+  ready: boolean;
+  problem: string | null;
+  model: string;
+  context_tokens: number;
+  verifier_mode: string;
+  verifier_model: string;
+  speech_model: string;
+  injection_classifier: boolean;
+  limits: Record<string, number>;
 }

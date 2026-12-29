@@ -1,13 +1,12 @@
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { AddSource } from "./AddSource";
 import { api, message } from "./api";
-import { recentRuns, remember } from "./recent";
+import { readPrefs } from "./prefs";
+import { useTitle } from "./route";
 import { plural } from "./status";
-import { NichePanel } from "./NichePanel";
 import type { EmojiPreference, Goal, Niche, Platform, Source, Voice } from "./types";
-import { VoicePanel } from "./VoicePanel";
 
-const EMOJIS: [EmojiPreference, string][] = [
+export const EMOJIS: [EmojiPreference, string][] = [
   ["match_voice", "Like my writing (none if not measured)"],
   ["none", "None"],
   ["few", "A few, neutral ones"],
@@ -25,33 +24,49 @@ const GOALS: [Goal, string][] = [
 const MAX_SOURCES = 20;
 
 export function Compose({ ready }: { ready: boolean }) {
+  useTitle("New draft");
+  const [prefs] = useState(readPrefs);
   const [sources, setSources] = useState<Source[] | null>(null);
   const [chosen, setChosen] = useState<string[]>([]);
   const [objective, setObjective] = useState("");
   const [min, setMin] = useState("80");
   const [max, setMax] = useState("400");
   const [platforms, setPlatforms] = useState<Platform[]>([]);
-  const [platform, setPlatform] = useState("linkedin");
-  const [format, setFormat] = useState("post");
+  const [platform, setPlatform] = useState(prefs.platform);
+  const [format, setFormat] = useState(prefs.format);
   const [goal, setGoal] = useState<Goal>("");
   const [audience, setAudience] = useState("");
   const [tone, setTone] = useState("");
-  const [hashtags, setHashtags] = useState(false);
+  const [hashtags, setHashtags] = useState(prefs.hashtags);
   const [voice, setVoice] = useState<Voice | null>(null);
-  const [useVoice, setUseVoice] = useState(false);
+  const [useVoice, setUseVoice] = useState(prefs.useVoice);
   const [niche, setNiche] = useState<Niche | null>(null);
-  const [useNiche, setUseNiche] = useState(false);
-  const [emoji, setEmoji] = useState<EmojiPreference>("match_voice");
+  const [useNiche, setUseNiche] = useState(prefs.useNiche);
+  const [emoji, setEmoji] = useState<EmojiPreference>(prefs.emoji);
   const [fewest, setFewest] = useState("");
   const [most, setMost] = useState("");
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState("");
-  const recent = recentRuns();
 
   useEffect(() => {
     if (!ready && sources) return;
     api.sources().then(setSources, (e) => setError(message(e)));
-    api.platforms().then(setPlatforms, (e) => setError(message(e)));
+    api.platforms().then((found) => {
+      setPlatforms(found);
+      // The saved starting form, if it still exists, with its own default length.
+      const known = found.find((p) => p.key === prefs.platform)?.formats.find((f) => f.key === prefs.format);
+      if (known && (prefs.platform !== "linkedin" || prefs.format !== "post")) {
+        setMin(known.words.min_words?.toString() ?? "");
+        setMax(known.words.max_words?.toString() ?? "");
+        setFewest(known.shape.min_parts?.toString() ?? "");
+        setMost(known.shape.max_parts?.toString() ?? "");
+      } else if (!known) {
+        setPlatform("linkedin");
+        setFormat("post");
+      }
+    }, (e) => setError(message(e)));
+    api.voice().then(setVoice, () => setVoice(null));
+    api.niche().then(setNiche, () => setNiche(null));
   }, [ready]); // loads again once a lost server is back
 
   const formats = platforms.find((p) => p.key === platform)?.formats ?? [];
@@ -119,7 +134,6 @@ export function Compose({ ready }: { ready: boolean }) {
         emoji,
         ...(shape?.max_parts && { min_parts: fewParts, max_parts: manyParts }),
       });
-      remember({ id, objective: objective.trim() });
       location.hash = `#/runs/${id}`;
     } catch (e) {
       setError(message(e));
@@ -128,18 +142,25 @@ export function Compose({ ready }: { ready: boolean }) {
   }
 
   return (
-    <main className="compose">
-      <section className="intro">
-        <h1>Write a post your own sources back up</h1>
-        <p>
-          An agent reads the sources you choose and has a post written for LinkedIn, X or
-          Instagram, in your own voice if you like. Then every sentence is compared with those
-          sources, and you see the passages behind it.
-        </p>
-      </section>
+    <main className="page compose">
+      <header className="page-head">
+        <div>
+          <h1>New draft</h1>
+          <p className="lede">
+            An agent reads the sources you choose and has a post written for LinkedIn, X or
+            Instagram, in your own voice if you like. Then every sentence is compared with those
+            sources, and you see the passages behind it.
+          </p>
+        </div>
+      </header>
 
-      <section aria-labelledby="sources-title">
-        <h2 id="sources-title">Sources</h2>
+      <section className="panel pad" aria-labelledby="sources-title">
+        <header className="panel-head">
+          <h2 id="sources-title">Sources</h2>
+          <span className="quiet">
+            {sources?.length ? `${chosen.length} of ${sources.length} chosen` : ""}
+          </span>
+        </header>
         {!sources && !error && <p className="quiet">Loading your sources…</p>}
         {sources?.length === 0 && (
           <p className="quiet">Nothing here yet. Add notes, a report or anything else to draw on.</p>
@@ -155,6 +176,7 @@ export function Compose({ ready }: { ready: boolean }) {
                     onChange={() => toggle(s.id)}
                   />
                   <span className="source-title">{s.title}</span>
+                  <span className="source-kind">{s.kind}</span>
                   <span className={`owner ${s.ownership}`}>
                     {s.ownership === "mine" ? "Mine" : "Someone else's"}
                   </span>
@@ -163,32 +185,13 @@ export function Compose({ ready }: { ready: boolean }) {
             ))}
           </ul>
         )}
-        <AddSource onAdded={added} known={sources ?? []} />
+        {sources && <AddSourceBox empty={sources.length === 0} onAdded={added} known={sources} />}
       </section>
 
-      <section aria-label="Your writing voice">
-        <VoicePanel
-          ready={ready}
-          onChange={(v) => {
-            setVoice(v);
-            if (!v.profile) setUseVoice(false);
-          }}
-        />
-      </section>
-
-      <section aria-label="Your niche">
-        <NichePanel
-          ready={ready}
-          hasSamples={!!voice?.samples.length}
-          onChange={(n) => {
-            setNiche(n);
-            if (!n.profile) setUseNiche(false);
-          }}
-        />
-      </section>
-
-      <form onSubmit={start} aria-labelledby="objective-title">
-        <h2 id="objective-title">Objective</h2>
+      <form className="panel pad" onSubmit={start} aria-labelledby="objective-title">
+        <header className="panel-head">
+          <h2 id="objective-title">Objective</h2>
+        </header>
         <label className="field">
           <span>What should the post say, and for whom?</span>
           <textarea
@@ -259,7 +262,12 @@ export function Compose({ ready }: { ready: boolean }) {
               onChange={(e) => setUseVoice(e.target.checked)}
             />
             Write in my voice
-            {!hasVoice && <span className="quiet"> (learn it above first)</span>}
+            {!hasVoice && (
+              <span className="quiet">
+                {" "}
+                (<a href="#/voice">learn it first</a>)
+              </span>
+            )}
           </label>
           <label className="check">
             <input
@@ -269,7 +277,12 @@ export function Compose({ ready }: { ready: boolean }) {
               onChange={(e) => setUseNiche(e.target.checked)}
             />
             Use my niche's words
-            {!hasNiche && <span className="quiet"> (learn it above first)</span>}
+            {!hasNiche && (
+              <span className="quiet">
+                {" "}
+                (<a href="#/voice">learn it first</a>)
+              </span>
+            )}
           </label>
           <label className="field">
             <span>Emojis</span>
@@ -347,19 +360,30 @@ export function Compose({ ready }: { ready: boolean }) {
           </p>
         )}
 
-        {recent.length > 0 && (
-          <nav className="recent" aria-labelledby="recent-title">
-            <h2 id="recent-title">Recent drafts</h2>
-            <ul>
-              {recent.map((r) => (
-                <li key={r.id}>
-                  <a href={`#/runs/${r.id}`}>{r.objective}</a>
-                </li>
-              ))}
-            </ul>
-          </nav>
-        )}
       </form>
     </main>
+  );
+}
+
+/** Open at first when there are no sources yet; after that the author opens and closes it. */
+function AddSourceBox({
+  empty,
+  onAdded,
+  known,
+}: {
+  empty: boolean;
+  onAdded: (source: Source) => void;
+  known: Source[];
+}) {
+  const box = useRef<HTMLDetailsElement>(null);
+  const [first] = useState(empty);
+  useEffect(() => {
+    if (first && box.current) box.current.open = true;
+  }, [first]);
+  return (
+    <details className="add-source" ref={box}>
+      <summary>Add a source</summary>
+      <AddSource onAdded={onAdded} known={known} />
+    </details>
   );
 }

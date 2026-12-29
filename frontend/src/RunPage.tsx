@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api, message } from "./api";
 import { DraftReview } from "./DraftReview";
-import { forget, remember } from "./recent";
+import { Mark } from "./Mark";
+import { useTitle } from "./route";
 import { plural } from "./status";
 import { Timeline } from "./Timeline";
 import type { Draft, Run, Step } from "./types";
@@ -34,6 +35,9 @@ export function RunPage({ id }: { id: number }) {
   const [stopping, setStopping] = useState(false);
   const [round, setRound] = useState(0); // raised to start polling again
   const lastStep = useRef(0);
+  useTitle(
+    run ? (run.status === "finished" ? "Draft review" : "Live run") : gone ? "Draft not found" : "Draft",
+  );
 
   // Asks again until the run is finished and no edited sentence waits for its check.
   useEffect(() => {
@@ -51,12 +55,10 @@ export function RunPage({ id }: { id: number }) {
         lastStep.current = Math.max(lastStep.current, ...fresh.map((s) => s.number));
         setDraft(text);
         setError("");
-        remember({ id, objective: next.objective });
         again = !text || text.verification === "pending";
       } catch (e) {
         if (!active) return;
         if (e instanceof ApiError && e.status === 404) {
-          forget(id);
           setGone(true);
           return;
         }
@@ -91,18 +93,24 @@ export function RunPage({ id }: { id: number }) {
 
   if (gone) {
     return (
-      <main className="run">
-        <h1>This draft isn't here</h1>
-        <p>It may belong to another data folder. Your other drafts are on the start page.</p>
+      <main className="page run">
+        <header className="page-head">
+          <div>
+            <h1>This draft isn't here</h1>
+            <p className="lede">
+              It may belong to another data folder. Your other drafts are on the overview.
+            </p>
+          </div>
+        </header>
         <a className="button" href="#/">
-          Go to the start page
+          Go to the overview
         </a>
       </main>
     );
   }
   if (!run) {
     return (
-      <main className="run">
+      <main className="page run">
         {error ? (
           <p className="notice bad" role="alert">
             {error}
@@ -116,20 +124,29 @@ export function RunPage({ id }: { id: number }) {
 
   const working = run.status !== "finished";
   return (
-    <main className="run">
+    <main className="page run">
+      <p className="crumbs">
+        <a href="#/">Drafts</a> / Run {run.id}
+      </p>
       <header className="run-head">
-        <p className="quiet">
-          Objective · {run.brief.label}
-          {run.brief.voice ? " · in your voice" : ""}
-          {run.brief.niche ? " · your niche's words" : ""}
-          {run.brief.emoji_level ? ` · emojis: ${run.brief.emoji_level}` : ""}
+        <h1>{run.objective}</h1>
+        <p className="meta">
+          <span>
+            Objective · {run.brief.label}
+            {run.brief.voice ? " · in your voice" : ""}
+            {run.brief.niche ? " · your niche's words" : ""}
+          </span>
+          {run.brief.emoji_level && <span>emojis: {run.brief.emoji_level}</span>}
+          <span>
+            {plural(run.steps ?? steps.length, "agent step")}
+            {run.status === "finished" ? ` in ${Math.round(run.seconds)} s` : ""}
+          </span>
         </p>
         {run.brief.tone_notes?.map((note) => (
           <p key={note} className="quiet">
             {note}
           </p>
         ))}
-        <h1>{run.objective}</h1>
       </header>
       {error && (
         <p className="notice bad" role="alert">
@@ -141,7 +158,7 @@ export function RunPage({ id }: { id: number }) {
         <section className="working" aria-label="Progress">
           <div>
             <p className="now" role="status">
-              <span className="pulse" aria-hidden="true" />
+              <Mark kind="checking" />
               {stopping ? "Stopping after the current step…" : activity(run, steps)}
             </p>
             <p className="quiet">

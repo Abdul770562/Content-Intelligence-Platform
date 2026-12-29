@@ -153,17 +153,15 @@ Then `_replace_all` (`agent/tools.py:794`) numbers the sentences and drops repea
 - `voice.md`: reading voice traits.
 - `platforms/{linkedin,x,instagram}.md`: short composition guides.
 
-**Frontend** (`frontend/src/`, React and TypeScript, D-023). There are two screens, chosen by the address bar (`App.tsx`):
-- **The compose screen:**
-  - `AddSource.tsx` uploads or pastes sources.
-  - `Compose.tsx` sets the objective, platform, format, word limits, part counts, hashtags and voice.
-  - `VoicePanel.tsx` adds samples and learns and edits the voice.
-- **The run screen** (`RunPage.tsx`):
-  - It polls the run.
-  - `Timeline.tsx` shows each agent step in plain words.
-  - `DraftReview.tsx` shows the sentences with their statuses and warning levels, editing, decisions, readiness and copying; open flags are listed most urgent first and can be filtered by level.
-  - `Inspector.tsx` shows a sentence's passages, with the original page, image or audio moment.
-- **Shared:** `api.ts` holds the fetch calls, `types.ts` the hand-written API types, and `status.ts` the status labels.
+**Frontend** (`frontend/src/`, React and TypeScript, D-023; the Contigence interface, D-045). `App.tsx` draws the sidebar and picks the page from the address (`route.ts`, hash routing):
+- `Overview.tsx`: counts and the list of drafts (`GET /runs`).
+- `Compose.tsx`: the new-draft page; sources with `AddSource.tsx`, objective, platform, form, goal, readers, tone, voice, niche, emojis, hashtags, word limits and part counts.
+- `RunPage.tsx`: polls the run; `Timeline.tsx` shows each agent step in plain words; `DraftReview.tsx` sets the draft as a galley with footnotes from the checker's passages, the ranked and filtered flag list, readiness, editing, decisions, copying and the "As posted" view; `Inspector.tsx` shows a sentence's passages, with the original page, image or audio moment.
+- `Sources.tsx`: the sources library and one source with its passages.
+- `VoicePage.tsx`: `VoicePanel.tsx` and `NichePanel.tsx`, which add samples and learn and edit the voice and niche.
+- `HowItWorks.tsx`: the pipeline and the Phase 5 results, copied from `evals/phase5/RESULTS.md`.
+- `Settings.tsx`: `GET /setup`, and the browser's defaults and theme (`prefs.ts`).
+- **Shared:** `api.ts` holds the fetch calls, `types.ts` the hand-written API types, `status.ts` the status labels and `Mark.tsx` the drawn marks for each level.
 
 ## 4. Verification deep dive
 

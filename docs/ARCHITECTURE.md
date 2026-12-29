@@ -286,9 +286,9 @@ Every check records the `cause` that set its status, such as `contradiction`, `p
 | Status and cause | Shown as |
 |---|---|
 | supported, not_checked | No flag |
-| contradicted, conflicting | 🔴 Critical: "A source says otherwise" |
-| unsupported, with a quoted passage backing it and none against it, flagged only by `added_link`, `added_rate`, `more_than_said` or `other_thing_alone` after the judge found it fully stated | ⚪ Review: "Worded differently — quick check" |
-| any other unsupported | 🟠 Warning: "No support found"; "Couldn't be checked" when the model gave no answer |
+| contradicted, conflicting | Critical: "A source says otherwise" |
+| unsupported, with a quoted passage backing it and none against it, flagged only by `added_link`, `added_rate`, `more_than_said` or `other_thing_alone` after the judge found it fully stated | Review: "Worded differently — quick check" |
+| any other unsupported | Warning: "No support found"; "Couldn't be checked" when the model gave no answer |
 | needs_confirmation | "Needs your confirmation", a type of its own |
 
 The four Review rules object to one phrase in a sentence that a passage otherwise states ("three of them", "per week", "many" for "several", "alone" said of something else). A doubt, a missing limit, a number, a quotation, another group of people, a feeling, an image, the context, a bad citation or a first-person claim is never Review, nor is a sentence the judge itself found to go beyond its passages. A check stored before the cause was recorded is shown as a Warning. Author decisions work as before.
@@ -340,6 +340,8 @@ Original files are kept next to the database under generated names, in `data/`, 
 | `GET /sources`, `GET /sources/{id}` | List sources; read one with its passages and locations |
 | `GET /sources/{id}/file` | The original image or recording. Other file types are refused |
 | `GET /platforms` | Platforms, their forms and limits |
+| `GET /setup` | Read-only: the configured models, verifier mode, speech model, injection classifier and run limits, and whether the model is ready |
+| `GET /runs` | Read-only: the newest runs (`limit` 1 to 100, default 20), each with its objective, start time, state, platform label, number of flagged sentences and readiness, as `GET /runs/{id}` reports them |
 | `POST /runs`, `GET /runs/{id}` | Start a run, optionally with `word_limits`, `platform`, `format`, `goal`, `audience`, `tone`, `hashtags` and `use_voice`; read its progress, outcome and brief |
 | `GET /voice`, `POST /voice/samples`, `DELETE /voice/samples/{id}` | Read, add and remove writing samples; the profile and whether it is out of date |
 | `POST /voice/profile`, `PUT /voice/profile` | Learn the profile from the samples with the local model; save the author's edits |
@@ -360,11 +362,26 @@ After the agent finishes, the author's edits go straight to verification and don
 
 The built interface is served by the same process as the API, so there is one address and no cross-origin access. In development, Vite passes API requests on.
 
-- It asks for the run every second until the run has ended and no check is pending.
+The interface is called **Contigence** (the project's former name, Groundwork, stays in the code: the Python package, `GROUNDWORK_*` settings, data paths and evaluation records). It is a React app with hand-written hash routing and no router or UI library ([D-045](DECISIONS.md#d-045-contigence-interface-sidebar-shell-and-galley-review)).
+
+| Address | Page |
+|---|---|
+| `#/` | Overview: counts of sources, the voice and drafts with open flags; every draft with its state |
+| `#/new` | New draft: sources and ownership, the objective, platform and form, goal, readers, tone, voice, niche, emojis, hashtags and length |
+| `#/runs/{id}` | The run: the agent's steps while it works, then the outcome and the draft review |
+| `#/sources`, `#/sources/{id}` | The sources library; one source with its passages, places and original image or recording |
+| `#/voice` | Writing samples, the learnt voice and niche, with their quotes, and whether new drafts start with them |
+| `#/how` | How it works, with the Phase 5 results copied from `evals/phase5/RESULTS.md` and links to it and to the error analysis |
+| `#/settings` | The setup from `GET /setup`, and this browser's defaults for new drafts and theme |
+
+- A sidebar holds the navigation, the newest drafts from `GET /runs` with their state, and whether the model is ready. Below 52rem it folds into a menu.
+- It asks for the run every second until the run has ended and no check is pending, and for the recent drafts every three seconds while one is unfinished.
 - It holds no rules of its own. Which sentences are unresolved, whether a sentence may be confirmed (`confirmable`) and whether the draft is ready all come from the API.
-- Flags show the level, label and meaning that the API gives each check ([how flags are shown](#how-flags-are-shown)); only their look (mark, colour, underline) is set here. Flags say "Please review" and the label. Above the draft, the open flags are listed most urgent first, by the API's rank, with a filter per level; confirmations are listed apart. The checker's reason is labelled as possibly wrong, and the passages can be opened in their source.
-- The list of recent drafts is kept in the browser, because the API has no list of runs.
-- The start page has the voice panel and the brief. The review shows each post or slide with its own count, and copying numbers a thread's posts and labels a carousel's slides.
+- Flags show the level, label and meaning that the API gives each check ([how flags are shown](#how-flags-are-shown)); only their look is set here. Each level has its own drawn mark and underline as well as its colour, so they stay apart without colour: a filled disc and solid line (Critical), a half-filled disc and dashed line (Warning), a ring and dotted line (Review), a ring with a dot and double line (confirmation). Screen readers get the label as text.
+- The draft is set as a galley in a serif face. A sentence's footnote numbers come only from the passages the checker returned for it (`check.supporting`, `check.conflicting`), never from the agent's citations, and the notes below name each passage and its source. Choosing a sentence opens its evidence beside the draft on wide screens and under the sentence on narrow ones.
+- Above the draft, the open flags are listed most urgent first, by the API's rank, with a filter per level; confirmations are listed apart. The checker's reason is labelled as possibly wrong, and the passages can be opened in their source. An "As posted" view shows the text as it will be published, post by post or slide by slide.
+- Defaults for new drafts and the theme (system, light or dark) are kept in the browser's local storage; nothing else is.
+- Fonts (IBM Plex Sans, IBM Plex Mono, Newsreader; SIL Open Font License) are files in `frontend/public/fonts`, so nothing is loaded from elsewhere. Light and dark colours meet WCAG AA for text; motion stops when the system asks for reduced motion.
 
 ## Background work
 

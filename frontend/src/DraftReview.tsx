@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { api, message } from "./api";
 import { Inspector } from "./Inspector";
+import { Mark, type MarkKind, markOf } from "./Mark";
 import { LEVELS, openFlags, plural, viewOf } from "./status";
-import type { Draft, Level, Sentence, SentenceEdit } from "./types";
+import type { Draft, Level, Sentence, SentenceEdit, Source } from "./types";
 
 const keep = ({ id, text }: Sentence): SentenceEdit => ({ id, text });
 const isHashtags = (text: string) => /^(#\w[\w-]*[.,]?\s*)+$/.test(text.trim());
@@ -17,29 +18,50 @@ export function partsOf(draft: Draft): Sentence[][] {
   return parts;
 }
 
+const joined = (sentences: Sentence[]) =>
+  sentences
+    .map((s, i) => (i === 0 ? "" : s.starts_paragraph || isHashtags(s.text) ? "\n\n" : " ") + s.text)
+    .join("");
+
+const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
+
 /** The text to publish. A thread's posts are numbered, a carousel's slides labelled. */
 export function postText(draft: Draft): string {
-  const join = (sentences: Sentence[]) =>
-    sentences
-      .map((s, i) => (i === 0 ? "" : s.starts_paragraph || isHashtags(s.text) ? "\n\n" : " ") + s.text)
-      .join("");
   const shape = draft.length.shape;
-  if (!shape?.max_parts) return join(draft.sentences);
+  if (!shape?.max_parts) return joined(draft.sentences);
   const parts = partsOf(draft);
   return parts
     .map((part, i) =>
       shape.part_label === "post"
-        ? `${i + 1}/${parts.length} ${join(part)}`
-        : `${shape.part_label.charAt(0).toUpperCase()}${shape.part_label.slice(1)} ${i + 1}\n${join(part)}`,
+        ? `${i + 1}/${parts.length} ${joined(part)}`
+        : `${capital(shape.part_label)} ${i + 1}\n${joined(part)}`,
     )
     .join("\n\n");
 }
 
+/** The passages the checker found for or against each sentence, numbered like footnotes in the
+ * order they first appear. Only the checker's findings count; IDs the agent merely named don't. */
+function footnotes(sentences: Sentence[]): Map<string, { n: number; against: boolean }> {
+  const notes = new Map<string, { n: number; against: boolean }>();
+  for (const s of sentences) {
+    for (const q of s.check?.conflicting ?? []) {
+      if (!notes.has(q.evidence_id)) notes.set(q.evidence_id, { n: notes.size + 1, against: true });
+    }
+    for (const q of s.check?.supporting ?? []) {
+      if (!notes.has(q.evidence_id)) notes.set(q.evidence_id, { n: notes.size + 1, against: false });
+    }
+  }
+  return notes;
+}
+const refsOf = (s: Sentence) => [
+  ...new Set([...(s.check?.conflicting ?? []), ...(s.check?.supporting ?? [])].map((q) => q.evidence_id)),
+];
+
 /** Wide screens show the evidence beside the draft, narrow ones below the chosen sentence. */
 function useWide(): boolean {
-  const [wide, setWide] = useState(() => matchMedia("(min-width: 60rem)").matches);
+  const [wide, setWide] = useState(() => matchMedia("(min-width: 72rem)").matches);
   useEffect(() => {
-    const media = matchMedia("(min-width: 60rem)");
+    const media = matchMedia("(min-width: 72rem)");
     const update = () => setWide(media.matches);
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
@@ -64,6 +86,11 @@ export function DraftReview({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [removed, setRemoved] = useState<{ index: number; text: string } | null>(null);
+  const [view, setView] = useState<"review" | "posted">("review");
+  const [sources, setSources] = useState<Source[]>([]);
+  useEffect(() => {
+    api.sources().then(setSources, () => setSources([]));
+  }, []);
 
   async function attempt(change: () => Promise<Draft>): Promise<boolean> {
     setBusy(true);
@@ -88,8 +115,11 @@ export function DraftReview({
   const shape = draft.length.shape;
   const parted = !!shape?.max_parts;
   const parts = parted ? partsOf(draft) : [];
+  const partOf = (s: Sentence) => parts.findIndex((p) => p.includes(s)) + 1;
   const [newPart, setNewPart] = useState(false);
   const checkAgain = () => save(sentences.map(keep));
+  const notes = footnotes(sentences);
+  const titleOf = (id: string) => sources.find((s) => s.id === id.split("-")[0])?.title ?? "";
 
   async function remove(sentence: Sentence) {
     const index = sentences.indexOf(sentence);
@@ -126,110 +156,216 @@ export function DraftReview({
   return (
     <div className="review">
       <section className="draft" aria-labelledby="draft-title">
-        <h2 id="draft-title">Draft</h2>
+        <div className="draft-head">
+          <h2 id="draft-title" className="section-title">
+            Draft
+          </h2>
+          <div className="segmented" role="group" aria-label="View">
+            <button aria-pressed={view === "review"} onClick={() => setView("review")}>
+              Review
+            </button>
+            <button aria-pressed={view === "posted"} onClick={() => setView("posted")}>
+              As posted
+            </button>
+          </div>
+        </div>
         <Readiness draft={draft} onCheckAgain={checkAgain} busy={busy} />
-        <FlagList sentences={sentences} selected={selected} onSelect={setSelected} />
-        {error && (
-          <p className="notice bad" role="alert">
-            {error}
-          </p>
-        )}
-        <ol className="sentences" aria-label="Sentences">
-          {sentences.map((s) => {
-            const view = viewOf(s);
-            const part = parts.findIndex((p) => p[0] === s);
-            return (
-              <li
-                key={s.id}
-                className={`sentence ${view.key}${selected === s.id ? " open" : ""}${
-                  s.starts_paragraph ? " paragraph" : ""
-                }`}
-              >
-                {part >= 0 && shape && (
-                  <PartLabel
-                    number={part + 1}
-                    of={parts.length}
-                    text={parts[part]!.map((x) => x.text).join(" ")}
-                    shape={shape}
-                    long={draft.length.long_parts.includes(part + 1)}
-                  />
-                )}
-                {editing === s.id ? (
+        {view === "posted" ? (
+          <Posted draft={draft} />
+        ) : (
+          <>
+            <FlagList
+              sentences={sentences}
+              selected={selected}
+              onSelect={setSelected}
+              partOf={parted && shape ? (s) => `${capital(shape.part_label)} ${partOf(s)}` : null}
+            />
+            {error && (
+              <p className="notice bad" role="alert">
+                {error}
+              </p>
+            )}
+            <div className="galley">
+              <ol className="sentences" aria-label="Sentences">
+                {sentences.map((s) => {
+                  const look = viewOf(s);
+                  const part = parts.findIndex((p) => p[0] === s);
+                  const refs = refsOf(s);
+                  return (
+                    <li
+                      key={s.id}
+                      className={`sentence ${look.key}${selected === s.id ? " open" : ""}${
+                        s.starts_paragraph ? " paragraph" : ""
+                      }${isHashtags(s.text) ? " hashtags" : ""}`}
+                    >
+                      {part >= 0 && shape && (
+                        <PartLabel
+                          number={part + 1}
+                          of={parts.length}
+                          text={parts[part]!.map((x) => x.text).join(" ")}
+                          shape={shape}
+                          long={draft.length.long_parts.includes(part + 1)}
+                        />
+                      )}
+                      {editing === s.id ? (
+                        <Editor
+                          start={s.text}
+                          busy={busy}
+                          onSave={(text) => (text === s.text ? setEditing(null) : edit(s.id, text))}
+                          onCancel={() => setEditing(null)}
+                        />
+                      ) : (
+                        // A span, so that a sentence wraps like prose in the galley; a button can't.
+                        <span
+                          className="words"
+                          role="button"
+                          tabIndex={0}
+                          aria-expanded={selected === s.id}
+                          onClick={() => setSelected(selected === s.id && !wide ? null : s.id)}
+                          onKeyDown={(e) => {
+                            if (e.key !== "Enter" && e.key !== " ") return;
+                            e.preventDefault();
+                            setSelected(selected === s.id && !wide ? null : s.id);
+                          }}
+                        >
+                          <span className="text">{s.text}</span>
+                          {refs.length > 0 && (
+                            <sup className="fn">
+                              {refs.map((r) => notes.get(r)!.n).join(",")}
+                            </sup>
+                          )}
+                          {(look.key === "checking" || look.key === "confirmed") && (
+                            <span className="inline-tag" aria-hidden="true">
+                              <Mark kind={markOf(look.key)} />
+                              {look.key === "checking" ? "Checking" : "Confirmed"}
+                            </span>
+                          )}
+                          {s.decision?.decision === "rejected" && (
+                            <span className="inline-tag rejected" aria-hidden="true">
+                              Rejected
+                            </span>
+                          )}
+                          <span className="badge">
+                            {" "}
+                            ({look.review && <>Please review: </>}
+                            {look.label}
+                            {s.decision?.decision === "rejected" && " · You rejected this"})
+                          </span>
+                        </span>
+                      )}
+                      {!wide && selected === s.id && editing !== s.id && inspector}
+                    </li>
+                  );
+                })}
+              </ol>
+            </div>
+            <Legend />
+            {notes.size > 0 && (
+              <ol className="footnotes" aria-label="Footnotes: the passages found">
+                {[...notes].map(([id, { n, against }]) => (
+                  <li key={id} className={against ? "against" : ""}>
+                    <span className="fn-n">{n}</span>
+                    <code className="keycap">{id}</code>
+                    {titleOf(id)}
+                    {against && <span className="fn-note"> · says otherwise</span>}
+                  </li>
+                ))}
+              </ol>
+            )}
+            <div className="draft-actions">
+              {editing === "new" ? (
+                <>
                   <Editor
-                    start={s.text}
+                    start=""
                     busy={busy}
-                    onSave={(text) => (text === s.text ? setEditing(null) : edit(s.id, text))}
+                    onSave={(text) => append(text, parted && newPart)}
                     onCancel={() => setEditing(null)}
                   />
-                ) : (
-                  <button
-                    className="words"
-                    aria-expanded={selected === s.id}
-                    onClick={() => setSelected(selected === s.id && !wide ? null : s.id)}
-                  >
-                    <span className="text">{s.text}</span>
-                    <span className="badge">
-                      <span aria-hidden="true">{view.mark}</span>{" "}
-                      {view.review && <strong>Please review: </strong>}
-                      {view.label}
-                      {s.decision?.decision === "rejected" && " · You rejected this"}
-                    </span>
+                  {parted && shape && (
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={newPart}
+                        onChange={(e) => setNewPart(e.target.checked)}
+                      />
+                      Start a new {shape.part_label}
+                    </label>
+                  )}
+                </>
+              ) : (
+                <button className="button" onClick={() => setEditing("new")}>
+                  Add a sentence
+                </button>
+              )}
+              {removed && (
+                <p className="quiet undo" role="status">
+                  Sentence deleted.{" "}
+                  <button className="link" onClick={restore} disabled={busy}>
+                    Undo
                   </button>
-                )}
-                {!wide && selected === s.id && editing !== s.id && inspector}
-              </li>
-            );
-          })}
-        </ol>
-        {editing === "new" ? (
-          <>
-            <Editor
-              start=""
-              busy={busy}
-              onSave={(text) => append(text, parted && newPart)}
-              onCancel={() => setEditing(null)}
-            />
-            {parted && shape && (
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={newPart}
-                  onChange={(e) => setNewPart(e.target.checked)}
-                />
-                Start a new {shape.part_label}
-              </label>
-            )}
+                </p>
+              )}
+            </div>
+            <details className="about">
+              <summary>How far to trust the checks</summary>
+              <p>
+                A small language model on this computer compares each sentence with your sources,
+                and code checks numbers, quotations and who wrote the source. It sometimes flags
+                sentences that are true and can miss ones that aren't. Read the passages before you
+                decide. <a href="#/how">How it was measured</a>
+              </p>
+            </details>
           </>
-        ) : (
-          <button className="button small" onClick={() => setEditing("new")}>
-            Add a sentence
-          </button>
         )}
-        {removed && (
-          <p className="quiet undo" role="status">
-            Sentence deleted.{" "}
-            <button className="link" onClick={restore} disabled={busy}>
-              Undo
-            </button>
-          </p>
-        )}
-        <details className="about">
-          <summary>How far to trust the checks</summary>
-          <p>
-            A small language model on this computer compares each sentence with your sources, and
-            code checks numbers, quotations and who wrote the source. It sometimes flags sentences
-            that are true and can miss ones that aren't. Read the passages before you decide.
-          </p>
-        </details>
       </section>
-      {wide && (
-        <aside className="side" aria-label="Evidence">
-          {inspector ?? (
-            <p className="quiet">Choose a sentence to see the passages behind it.</p>
-          )}
+      {wide && view === "review" && (
+        <aside className="evidence-panel" aria-label="Evidence">
+          {inspector ?? <p className="quiet">Choose a sentence to see the passages behind it.</p>}
         </aside>
       )}
     </div>
+  );
+}
+
+function Legend() {
+  const items: [string, string][] = [
+    ["critical", "A source says otherwise"],
+    ["warning", "No support found"],
+    ["review", "Worded differently"],
+    ["confirm", "Needs your confirmation"],
+  ];
+  return (
+    <p className="legend" aria-hidden="true">
+      {items.map(([key, name]) => (
+        <span key={key} className={`legend-item is-${key}`}>
+          <span className="legend-line" />
+          {name}
+        </span>
+      ))}
+      <span className="legend-item">
+        <sup className="fn">1</sup> passage that the checker found
+      </span>
+    </p>
+  );
+}
+
+/** The post as it will be published, part by part. */
+function Posted({ draft }: { draft: Draft }) {
+  const shape = draft.length.shape;
+  const parts = shape?.max_parts ? partsOf(draft) : [draft.sentences];
+  return (
+    <ol className="posted" aria-label="As posted">
+      {parts.map((part, i) => (
+        <li key={i}>
+          {shape?.max_parts && (
+            <span className="posted-label">
+              {shape.part_label === "post" ? `${i + 1}/${parts.length}` : `${capital(shape.part_label)} ${i + 1}`}
+            </span>
+          )}
+          <p>{joined(part)}</p>
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -239,10 +375,12 @@ function FlagList({
   sentences,
   selected,
   onSelect,
+  partOf,
 }: {
   sentences: Sentence[];
   selected: number | null;
   onSelect: (id: number) => void;
+  partOf: ((s: Sentence) => string) | null;
 }) {
   const [chosen, setChosen] = useState<Level | "all">("all");
   const flags = openFlags(sentences);
@@ -255,8 +393,13 @@ function FlagList({
   const item = (s: Sentence) => (
     <li key={s.id} className={`is-${levelOf(s)}`}>
       <button className="flag" aria-current={selected === s.id} onClick={() => onSelect(s.id)}>
-        <span aria-hidden="true">{LEVELS[levelOf(s)].mark}</span> {s.check!.warning!.label}:{" "}
+        <Mark kind={levelOf(s) as MarkKind} />
+        <span className="flag-kind">
+          {s.check!.warning!.label}
+          <span className="sr">: </span>
+        </span>
         <span className="flag-text">{s.text}</span>
+        {partOf && <span className="flag-where">{partOf(s)}</span>}
       </button>
     </li>
   );
@@ -264,23 +407,26 @@ function FlagList({
   const personal = visible.filter((s) => levelOf(s) === "confirm");
   return (
     <section className="flags" aria-label="Flags to review">
-      <div className="filters" role="group" aria-label="Show flags">
-        <button className="chip" aria-pressed={shown === "all"} onClick={() => setChosen("all")}>
-          All ({flags.length})
-        </button>
-        {(Object.keys(LEVELS) as Level[])
-          .filter((level) => counts.has(level))
-          .map((level) => (
-            <button
-              key={level}
-              className={`chip is-${level}`}
-              aria-pressed={shown === level}
-              onClick={() => setChosen(level)}
-            >
-              <span aria-hidden="true">{LEVELS[level].mark}</span> {LEVELS[level].name} (
-              {counts.get(level)})
-            </button>
-          ))}
+      <div className="flags-head">
+        <h3 className="flags-title">To review, most urgent first</h3>
+        <div className="filters" role="group" aria-label="Show flags">
+          <button className="chip" aria-pressed={shown === "all"} onClick={() => setChosen("all")}>
+            All <span className="n">({flags.length})</span>
+          </button>
+          {(Object.keys(LEVELS) as Level[])
+            .filter((level) => counts.has(level))
+            .map((level) => (
+              <button
+                key={level}
+                className={`chip is-${level}`}
+                aria-pressed={shown === level}
+                onClick={() => setChosen(level)}
+              >
+                <Mark kind={level} />
+                {LEVELS[level].name} <span className="n">({counts.get(level)})</span>
+              </button>
+            ))}
+        </div>
       </div>
       {asked.length > 0 && (
         <ol className="flag-list" aria-label="Flags">
@@ -317,7 +463,7 @@ function PartLabel({
     : `${plural(text.split(/\s+/).filter(Boolean).length, "word")} of ${shape.part_max_words}`;
   return (
     <span className={long ? "part-label length-off" : "part-label"}>
-      {shape.part_label.charAt(0).toUpperCase() + shape.part_label.slice(1)} {number} of {of} · {size}
+      {capital(shape.part_label)} {number} of {of} · {size}
     </span>
   );
 }
@@ -364,6 +510,42 @@ function Editor({
   );
 }
 
+/** The share of sentences in each state, as one bar. Each state is the API's own. */
+function Tally({ sentences }: { sentences: Sentence[] }) {
+  const order = ["supported", "confirmed", "is-critical", "is-warning", "is-review", "is-confirm", "not_checked", "checking"];
+  const names: Record<string, string> = {
+    supported: "supported",
+    confirmed: "confirmed by you",
+    "is-critical": "contradicted by a source",
+    "is-warning": "no support found",
+    "is-review": "quick check",
+    "is-confirm": "need your confirmation",
+    not_checked: "opinion",
+    checking: "being checked",
+  };
+  const counts = new Map<string, number>();
+  for (const s of sentences) counts.set(viewOf(s).key, (counts.get(viewOf(s).key) ?? 0) + 1);
+  const shown = order.filter((k) => counts.has(k));
+  const description = shown.map((k) => `${counts.get(k)} ${names[k]}`).join(", ");
+  return (
+    <div className="tally">
+      <div className="tally-bar" role="img" aria-label={`Sentences: ${description}`}>
+        {shown.map((k) => (
+          <i key={k} className={`tally-${k}`} style={{ flexGrow: counts.get(k) }} />
+        ))}
+      </div>
+      <p className="tally-legend" aria-hidden="true">
+        {shown.map((k) => (
+          <span key={k}>
+            <span className={`swatch tally-${k}`} />
+            <b>{counts.get(k)}</b> {names[k]}
+          </span>
+        ))}
+      </p>
+    </div>
+  );
+}
+
 function Readiness({
   draft,
   onCheckAgain,
@@ -407,6 +589,7 @@ function Readiness({
     : shape?.max_chars
       ? ` · ${length.chars.toLocaleString()} of ${shape.max_chars.toLocaleString()} characters`
       : "";
+  const worst = openFlags(sentences)[0]?.check?.warning?.level;
 
   async function copy() {
     try {
@@ -419,38 +602,45 @@ function Readiness({
   }
 
   return (
-    <div className={ready ? "readiness ready" : "readiness"}>
-      <div className="ready-text" role="status">
-        <strong>{ready ? "Ready for your final read" : "Not ready yet"}</strong>
-        {todo.length > 0 && <span>: {todo.join("; ")}</span>}
-        <p className={length.status === "within_limits" ? "quiet" : "length-off"}>
-          {plural(words, "word")} ({range}){extra}
-        </p>
-      </div>
-      <div className="actions">
-        {problems.includes("checks_incomplete") && (
-          <button className="button" onClick={onCheckAgain} disabled={busy}>
-            Check again
-          </button>
-        )}
-        {asking ? (
-          <>
-            <button className="button primary" onClick={copy}>
-              Copy anyway
+    <div className={ready ? "readiness ready" : `readiness${worst ? ` worst-${worst}` : ""}`}>
+      <div className="ready-row">
+        <Mark kind={ready ? "supported" : ((worst ?? "warning") as MarkKind)} />
+        <div className="ready-text" role="status">
+          <strong>{ready ? "Ready for your final read" : "Not ready yet"}</strong>
+          {todo.length > 0 && <span>: {todo.join("; ")}</span>}
+          <p className={length.status === "within_limits" ? "quiet" : "length-off"}>
+            {plural(words, "word")} ({range}){extra}
+          </p>
+        </div>
+        <div className="actions">
+          {problems.includes("checks_incomplete") && (
+            <button className="button" onClick={onCheckAgain} disabled={busy}>
+              Check again
             </button>
-            <button className="button" onClick={() => setAsking(false)}>
-              Cancel
+          )}
+          {asking ? (
+            <>
+              <button className="button primary" onClick={copy}>
+                Copy anyway
+              </button>
+              <button className="button" onClick={() => setAsking(false)}>
+                Cancel
+              </button>
+            </>
+          ) : (
+            <button
+              className={ready ? "button primary" : "button"}
+              onClick={() => (ready ? copy() : setAsking(true))}
+            >
+              Copy post
             </button>
-          </>
-        ) : (
-          <button className="button primary" onClick={() => (ready ? copy() : setAsking(true))}>
-            Copy post
-          </button>
-        )}
+          )}
+        </div>
       </div>
+      <Tally sentences={sentences} />
       {asking && (
         <p className="ask" role="alert">
-          This draft isn't ready: {todo.join("; ")}.
+          This draft isn't ready: {todo.join("; ")}. Nothing flagged counts as supported.
         </p>
       )}
       {copied && (
