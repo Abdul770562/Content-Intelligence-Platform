@@ -9,7 +9,7 @@ targets or interpretation rules.
 | | |
 |---|---|
 | Application commit (frozen) | `6e745dde81ea48b4acd3576aa0af5c715a0d825c` |
-| Runner commit | Runner commit: `pending` |
+| Runner commit | Runner commit: `7e1e9753d2a1a95f2987d2ddfb033b4188c93088` |
 | Registration commit | the commit that records the runner commit above; given to the runner as `--registration` |
 | Benchmark | `evals/locked/`, locked on 2026-12-20; manifest SHA-256 `ddc9f30b26d7715350d2ab28566a3def76c2a794a193da306b052cb451136af4` (as recorded in `LOCKED.md`) |
 | Runner | `evals/phase5/run.py`; tests `evals/phase5/test_phase5.py` (mocked benchmark only) |
