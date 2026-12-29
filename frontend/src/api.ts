@@ -1,6 +1,7 @@
 import type {
   Draft,
   Evidence,
+  Niche,
   Ownership,
   Platform,
   Run,
@@ -69,6 +70,10 @@ export const api = {
   removeSample: (id: number) => request<Voice>("DELETE", `/voice/samples/${id}`),
   learnVoice: () => request<Voice>("POST", "/voice/profile"),
   saveVoice: (traits: Trait[]) => request<Voice>("PUT", "/voice/profile", { traits }),
+  niche: () => request<Niche>("GET", "/niche"),
+  learnNiche: () => request<Niche>("POST", "/niche/profile"),
+  saveNiche: (label: string, terms: string[]) =>
+    request<Niche>("PUT", "/niche/profile", { label, terms }),
   run: (id: number) => request<Run>("GET", `/runs/${id}`),
   steps: (id: number, after: number) => request<Step[]>("GET", `/runs/${id}/steps?after=${after}`),
   cancel: (id: number) => request<Run>("POST", `/runs/${id}/cancel`),

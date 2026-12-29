@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy.exc import NoResultFound
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from groundwork import niche
 from groundwork.agent.records import (
     AuthorDecision,
     DraftProblem,
@@ -25,13 +26,15 @@ from groundwork.agent.records import (
     check_length,
     draft_problems,
 )
-from groundwork.brief import Brief, Goal
+from groundwork.brief import Brief, Goal, tone_notes
 from groundwork.config import Shape, WordLimits
 from groundwork.db import Conflict, Database, DraftEdit
+from groundwork.emoji import Preference
 from groundwork.ingest import MAX_CHARS, MAX_FILE_BYTES, IngestError
 from groundwork.llm import ChatModel, ModelError
 from groundwork.media import MEDIA_TYPES, MediaReader
-from groundwork.platforms import PLATFORMS
+from groundwork.niche import NicheProfile
+from groundwork.platforms import PLATFORMS, EmojiLimits
 from groundwork.service import Worker
 from groundwork.sources import EvidenceUnit, Ownership, Source
 from groundwork.textcheck import name_hints
@@ -71,6 +74,8 @@ class RunRequest(BaseModel):
     tone: Wish = ""  # comes before the voice profile
     hashtags: bool = False
     use_voice: bool = False  # write in the author's voice profile
+    use_niche: bool = False  # use the author's niche profile for word choice (D-044)
+    emoji: Preference = "match_voice"  # follows the voice's measured habit, else "few"
     min_parts: int | None = Field(default=None, ge=1, le=20)  # posts or slides asked for
     max_parts: int | None = Field(default=None, ge=1, le=20)
 
@@ -84,6 +89,10 @@ class BriefView(BaseModel):
     tone: str
     hashtags: bool
     voice: bool
+    niche: bool = False
+    emoji: Preference = "match_voice"
+    emoji_level: str = "few"  # what the preference meant for this run
+    tone_notes: list[str] = Field(default_factory=list)  # how conflicting wishes were settled
     min_parts: int | None = None
     max_parts: int | None = None
 
@@ -155,6 +164,7 @@ class FormatView(BaseModel):
     words: WordLimits
     shape: Shape
     max_hashtags: int
+    emoji_limits: EmojiLimits
 
 
 class PlatformView(BaseModel):
@@ -179,6 +189,24 @@ class Voice(BaseModel):
 
 class ProfileUpdate(BaseModel):
     traits: list[Trait] = Field(max_length=40)
+
+
+class Niche(BaseModel):
+    """What the author writes about, learnt from their samples (D-044). Never evidence.
+    `stale`: the samples changed since; `to_confirm`: what the author should look at."""
+
+    profile: NicheProfile | None
+    stale: bool
+    complete: bool
+    to_confirm: list[str]
+
+
+Term = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+
+
+class NicheUpdate(BaseModel):
+    label: Annotated[str, StringConstraints(strip_whitespace=True, max_length=60)] = ""
+    terms: list[Term] = Field(default_factory=list, max_length=niche.MAX_TERMS)
 
 
 class Health(BaseModel):
@@ -295,6 +323,9 @@ def start_run(request: Request, body: RunRequest) -> RunCreated:
     voice = None
     if body.use_voice and not (voice := _db(request).voice()):
         raise HTTPException(409, "There is no voice profile yet. Learn it from your writing first.")
+    subject = None
+    if body.use_niche and not (subject := _db(request).niche()):
+        raise HTTPException(409, "There is no niche profile yet. Learn it from your writing first.")
     try:
         brief = Brief(
             platform=body.platform,
@@ -304,6 +335,8 @@ def start_run(request: Request, body: RunRequest) -> RunCreated:
             tone=body.tone,
             hashtags=body.hashtags,
             voice=voice,
+            niche=subject,
+            emoji=body.emoji,
             min_parts=body.min_parts,
             max_parts=body.max_parts,
         )
@@ -346,6 +379,10 @@ def get_run(request: Request, run_id: int) -> RunStatus:
             label=run.brief.label,
             hashtags=run.brief.hashtags,
             voice=run.brief.voice is not None,
+            niche=run.brief.niche is not None,
+            emoji=run.brief.emoji,
+            emoji_level=run.brief.emoji_level,
+            tone_notes=tone_notes(run.brief.tone, run.brief.voice),
         ),
     )
 
@@ -498,6 +535,51 @@ def edit_voice(request: Request, body: ProfileUpdate) -> Voice:
         raise HTTPException(409, "There is no voice profile yet. Learn it from your writing first.")
     db.save_voice(edited(profile, body.traits))
     return get_voice(request)
+
+
+# --- the author's niche (D-044)
+
+
+def _niche_view(db: Database) -> Niche:
+    profile = db.niche()
+    stale = profile is not None and profile.sample_key != sample_key(db.samples())
+    return Niche(
+        profile=profile,
+        stale=stale,
+        complete=bool(profile and profile.complete),
+        to_confirm=profile.to_confirm if profile else [],
+    )
+
+
+@router.get("/niche")
+def get_niche(request: Request) -> Niche:
+    return _niche_view(_db(request))
+
+
+@router.post("/niche/profile")
+async def learn_niche(request: Request) -> Niche:
+    """Learn the niche from the author's samples only, never from a run's sources. What the
+    author wrote in the profile stays."""
+    db = _db(request)
+    model = request.app.state.model
+    try:
+        profile = await run_in_threadpool(niche.learn, db.samples(), model, 120, db.niche())
+    except NotEnough as error:
+        raise HTTPException(422, str(error)) from error
+    except ModelError as error:
+        raise HTTPException(503, f"The local model couldn't read your samples: {error}") from error
+    db.save_niche(profile)
+    return _niche_view(db)
+
+
+@router.put("/niche/profile")
+def edit_niche(request: Request, body: NicheUpdate) -> Niche:
+    """The author's label and terms. New or changed ones count as theirs."""
+    db = _db(request)
+    profile = db.niche() or NicheProfile()
+    texts = [s.text for s in db.samples()]
+    db.save_niche(niche.edited(profile, body.label or None, body.terms, texts))
+    return _niche_view(db)
 
 
 # --- application

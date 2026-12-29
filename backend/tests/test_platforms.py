@@ -31,11 +31,13 @@ FACTS = [
 ]
 
 
-def voice(*instructions, emojis=False):
+def voice(*instructions, emojis=False, none=False):
     traits = [Trait(aspect="other", instruction=i, basis="observed") for i in instructions]
     if emojis:
         traits.append(Trait(aspect="emojis", instruction="Use an emoji now and then.",
                             basis="measured"))  # fmt: skip
+    if none:
+        traits.append(Trait(aspect="emojis", instruction="No emojis.", basis="measured"))
     return VoiceProfile(traits=traits, samples=3, words=400, limited=False, sample_key="k")
 
 
@@ -233,11 +235,16 @@ def test_a_hashtag_that_no_source_backs_needs_the_author():
 @pytest.mark.parametrize(
     ("brief", "kept"),
     [
-        (Brief(), "We built it in the workshop."),
-        (Brief(platform="instagram", format="caption"), "We built it in the workshop. 👇"),
-        (Brief(platform="instagram", format="caption", voice=PLAIN),
-         "We built it in the workshop."),  # the voice has no emojis
-        (Brief(voice=voice("Short.", emojis=True)), "We built it in the workshop. 👇"),
+        (Brief(emoji="none"), "We built it in the workshop."),
+        # D-044: the writer's emojis always go; code places neutral ones after the run.
+        (Brief(), "We built it in the workshop."),  # match_voice, nothing measured: none
+        (Brief(platform="instagram", format="caption"), "We built it in the workshop."),
+        (Brief(platform="instagram", format="caption", voice=voice("Short.", emojis=False,
+                                                                     none=True)),
+         "We built it in the workshop."),  # the voice measured no emojis
+        (Brief(voice=voice("Short.", emojis=True)), "We built it in the workshop. 🛠"),
+        (Brief(emoji="few"), "We built it in the workshop. 🛠"),
+        (Brief(emoji="expressive"), "👉 We built it in the workshop. 🛠"),
     ],
 )  # fmt: skip
 def test_only_emojis_that_say_nothing_and_only_where_they_belong(store, brief, kept):

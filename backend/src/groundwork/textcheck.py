@@ -1,7 +1,7 @@
 """Plain text checks that need no model."""
 
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Collection, Iterable
 from difflib import SequenceMatcher
 from typing import NamedTuple
 
@@ -1077,20 +1077,79 @@ def hashtag_words(tag: str) -> list[str]:
 
 # Emojis and pictographs. A few that only point or mark a list are allowed; any other can say
 # something: a trophy that nobody won, a heart that nobody felt.
-_EMOJI = re.compile(
-    "[\U0001f000-\U0001faff\u2600-\u27bf\u2b00-\u2bff\u2190-\u21ff\u2300-\u23ff]\ufe0f?"
+#
+# Counting convention (D-044): one emoji is one whole sequence as a reader sees it. A keycap
+# ("1️⃣"), a flag (two regional indicators, or a black flag with tag characters), a base with
+# its variation selector and skin-tone modifier, and bases joined by zero-width joiners
+# ("👩‍💻", "👨‍👩‍👧") each count once. A bare arrow, ©, ® or ™ is text, not an emoji, unless a
+# variation selector asks for the emoji form.
+_EMOJI_BASE = (
+    "(?:[\U0001f000-\U0001faff\u2600-\u27bf\u2b00-\u2bff\u2300-\u23ff]"
+    "|[\u2190-\u21ff\u00a9\u00ae\u203c\u2049\u2122\u2139]\ufe0f)"
 )
+_EMOJI_ATOM = f"{_EMOJI_BASE}\ufe0f?[\U0001f3fb-\U0001f3ff]?"
+_EMOJI = re.compile(
+    "[0-9#*]\ufe0f?\u20e3"  # keycap
+    "|[\U0001f1e6-\U0001f1ff]{2}"  # flag
+    f"|{_EMOJI_ATOM}(?:\u200d{_EMOJI_ATOM})*[\U000e0020-\U000e007f]*"
+)
+_ARROWS = re.compile("[\u2190-\u21ff]")  # the writer's arrows were always taken out
 NEUTRAL_EMOJIS = frozenset("👇👉➡💡📌🔍📚🧵✍👋🛠⚙")
 
 
+def _plain(emoji: str) -> str:
+    """The same emoji with or without its variation selector compares equal."""
+    return emoji.replace("\ufe0f", "")
+
+
 def emojis(text: str) -> list[str]:
-    return [m.group().rstrip("\ufe0f") for m in _EMOJI.finditer(text)]
+    """Every emoji of the text, one entry per sequence, without variation selectors."""
+    return [_plain(m.group()) for m in _EMOJI.finditer(text)]
+
+
+def count_emojis(text: str) -> int:
+    return len(_EMOJI.findall(text))
+
+
+def _tidy(text: str) -> str:
+    return re.sub(r"\s+([.,!?;:])", r"\1", " ".join(text.split()))
 
 
 def without_emojis(text: str, keep: frozenset[str] = frozenset()) -> str:
-    """The text without emojis, except those in `keep`."""
-    kept = _EMOJI.sub(lambda m: m.group() if m.group().rstrip("\ufe0f") in keep else "", text)
-    return re.sub(r"\s+([.,!?;:])", r"\1", " ".join(kept.split()))
+    """The text without emojis, except those in `keep`, and without arrows."""
+    kept = _EMOJI.sub(lambda m: m.group() if _plain(m.group()) in keep else "", text)
+    return _tidy(_ARROWS.sub("", kept))
+
+
+def remove_emojis(text: str, drop: Collection[str]) -> str:
+    """The text without these emojis (each as `emojis` gives it); nothing else changes."""
+    if not drop:
+        return text
+    return _tidy(_EMOJI.sub(lambda m: "" if _plain(m.group()) in drop else m.group(), text))
+
+
+def filter_emojis(text: str, keep: Callable[[str], bool]) -> tuple[str, list[str]]:
+    """The text without the emojis for which `keep` says no, asked in reading order, and the
+    emojis taken out. Text from which nothing is taken is returned unchanged."""
+    dropped: list[str] = []
+
+    def one(match: re.Match[str]) -> str:
+        found = _plain(match.group())
+        if keep(found):
+            return match.group()
+        dropped.append(found)
+        return ""
+
+    new = _EMOJI.sub(one, text)
+    return (_tidy(new) if dropped else text), dropped
+
+
+def for_checking(text: str) -> str:
+    """The text that verification compares with the sources: without emojis, which are
+    decoration and never a claim (D-044). Text without an emoji is returned unchanged."""
+    if not _EMOJI.search(text):
+        return text
+    return _tidy(_EMOJI.sub("", text))
 
 
 # Wording that marks text as machine-made, and says nothing.

@@ -33,7 +33,7 @@ Groundwork is for creators, influencers and professionals who publish under thei
 | Area | Plan |
 |---|---|
 | Input | Text, PDF, DOCX, images and audio |
-| Output | LinkedIn post, X post or thread, Instagram caption or carousel text; optionally in the author's voice, learnt from their own writing (built, see [progress](progress.md)) |
+| Output | LinkedIn post, X post or thread, Instagram caption or carousel text; optionally in the author's voice and with their niche's words, both learnt from their own writing, and emojis placed by code to a chosen level (built, not evaluated by the owner; see [progress](progress.md)) |
 | Agent | One autonomous agent that chooses its tools, with limits on steps, time and permissions |
 | Trust | Source links, claim verification, first-person protection |
 | Transparency | A record of every agent action, tool call, piece of evidence and verification result |

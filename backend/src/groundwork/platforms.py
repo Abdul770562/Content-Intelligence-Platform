@@ -12,6 +12,21 @@ from pydantic import BaseModel, ConfigDict
 from groundwork.config import Shape, WordLimits
 
 
+class EmojiLimits(BaseModel):
+    """The most emojis a draft of this form may keep, whatever the writer gave (D-044).
+
+    `post` counts the whole draft, `part` each post of a thread or each slide. None is no limit
+    of that kind. `few_*` are the limits for the "few" preference; "expressive" uses the others.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    post: int | None = None
+    part: int | None = None
+    few_post: int | None = None
+    few_part: int | None = None
+
+
 class Format(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -21,7 +36,7 @@ class Format(BaseModel):
     shape: Shape  # always applies
     structure: str  # what the writer is told about the form
     max_hashtags: int
-    emojis: bool  # whether a few neutral ones are usual, when no voice profile says otherwise
+    emoji_limits: EmojiLimits
 
 
 class Platform(BaseModel):
@@ -52,7 +67,7 @@ PLATFORMS = {
                     shape=Shape(max_chars=3_000),
                     structure="One post of two to five short paragraphs.",
                     max_hashtags=5,
-                    emojis=False,
+                    emoji_limits=EmojiLimits(post=3, few_post=1),
                 )
             ],
         ),
@@ -68,7 +83,7 @@ PLATFORMS = {
                     structure="One post of at most 280 characters, hashtags included: one "
                     "paragraph of one to three sentences that make one point.",
                     max_hashtags=2,
-                    emojis=False,
+                    emoji_limits=EmojiLimits(post=2, few_post=1),
                 ),
                 Format(
                     key="thread",
@@ -79,7 +94,7 @@ PLATFORMS = {
                     "270 characters and can be read on its own. The first post makes the reader "
                     "want the rest.",
                     max_hashtags=2,
-                    emojis=False,
+                    emoji_limits=EmojiLimits(part=2, few_part=1, few_post=2),
                 ),
             ],
         ),
@@ -95,7 +110,7 @@ PLATFORMS = {
                     structure="A caption of three to six short paragraphs. Only its first line "
                     "shows before 'more', so that line has to carry the post.",
                     max_hashtags=10,
-                    emojis=True,
+                    emoji_limits=EmojiLimits(post=8, few_post=3),
                 ),
                 Format(
                     key="carousel",
@@ -106,7 +121,9 @@ PLATFORMS = {
                     "slide of at most 45 words with one thought. The first slide is the hook, "
                     "the last one sums up or asks.",
                     max_hashtags=10,
-                    emojis=True,
+                    # The carousel has no caption here; a caption is its own draft, with the
+                    # caption's limit.
+                    emoji_limits=EmojiLimits(post=8, part=2, few_post=3, few_part=1),
                 ),
             ],
         ),

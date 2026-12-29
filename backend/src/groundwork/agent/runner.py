@@ -8,6 +8,7 @@ from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
+from groundwork import emoji
 from groundwork.agent.records import RunRecord, Step, StepStatus
 from groundwork.agent.tools import LimitUsedUp, Refused, Toolbox
 from groundwork.brief import Brief, for_agent
@@ -139,6 +140,9 @@ def run_agent(
             record.open_issues = toolbox.finished.open_issues
 
     record.draft = toolbox.draft
+    # Emojis are placed by code once the agent is done, so it never sees them (D-044).
+    brief = record.brief
+    emoji.decorate(record.draft, brief.emoji_level, brief.format_spec.emoji_limits, brief.shape)
     record.seconds = round(clock() - started, 3)
     return record
 

@@ -50,6 +50,7 @@ from groundwork.context import location_header
 from groundwork.ingest import Extracted, IngestError, extract, extract_text, sha256
 from groundwork.injection import Batch, InjectionError
 from groundwork.media import IMAGE_READING, IMAGES, MediaReader, prepare_image
+from groundwork.niche import NicheProfile
 from groundwork.notes import PROMPT_VERSION, SectionNotes
 from groundwork.sources import EvidenceUnit, Ownership, Source
 from groundwork.textcheck import count_words, mark_instructions
@@ -260,6 +261,14 @@ class VoiceProfileRow(Base):
     """The one voice profile of this computer's author."""
 
     __tablename__ = "voice_profile"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    profile: Mapped[dict[str, Any]] = mapped_column(JSON)
+
+
+class NicheProfileRow(Base):
+    """The one niche profile of this computer's author (D-044). Never evidence."""
+
+    __tablename__ = "niche_profile"
     id: Mapped[int] = mapped_column(primary_key=True)
     profile: Mapped[dict[str, Any]] = mapped_column(JSON)
 
@@ -724,6 +733,15 @@ class Database:
     def save_voice(self, profile: VoiceProfile) -> None:
         with Session(self.engine) as session, session.begin():
             session.merge(VoiceProfileRow(id=1, profile=profile.model_dump(mode="json")))
+
+    def niche(self) -> NicheProfile | None:
+        with Session(self.engine) as session:
+            row = session.get(NicheProfileRow, 1)
+            return NicheProfile.model_validate(row.profile) if row else None
+
+    def save_niche(self, profile: NicheProfile) -> None:
+        with Session(self.engine) as session, session.begin():
+            session.merge(NicheProfileRow(id=1, profile=profile.model_dump(mode="json")))
 
     # --- drafts
 

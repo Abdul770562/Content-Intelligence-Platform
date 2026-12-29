@@ -58,6 +58,7 @@ from groundwork.textcheck import (
     denies_what_is_unknown,
     earlier_figures,
     feelings,
+    for_checking,
     hashtag_words,
     hashtags,
     inferred_from_looks,
@@ -421,7 +422,19 @@ class Verifier:
         "the first weekend" to mean.
 
         The model's raw answers go with the check, for its private record only (D-043).
+
+        Emojis are decoration and never reach a check (D-044): the sentence and the text before
+        it are compared without them, so a draft's emoji preference can't change what is
+        checked or how. Text without an emoji is passed on exactly as it is.
         """
+        plain = for_checking(sentence.text)
+        if not plain.strip():
+            return SentenceCheck(
+                status="not_checked", reasons=["Only emojis: decoration, no statement."]
+            )
+        if plain != sentence.text:
+            sentence = sentence.model_copy(update={"text": plain})
+        before = [for_checking(text) for text in before]
         with recording_answers() as answers:
             check = self._check_once(sentence, retrieved, timeout_s, against, before)
         if check is None or not answers:

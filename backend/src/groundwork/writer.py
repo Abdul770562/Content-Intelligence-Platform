@@ -19,6 +19,8 @@ from groundwork.context import WRITER_CONTEXT_CHARS, attach
 from groundwork.evidence import EvidenceStore
 from groundwork.ingest import sentences
 from groundwork.llm import JsonModel
+from groundwork.niche import borrowed
+from groundwork.niche import hashtag_words as niche_words
 from groundwork.sources import EvidenceUnit
 from groundwork.spotlight import mark
 from groundwork.textcheck import (
@@ -182,7 +184,12 @@ class Writer:
         listed = "\n".join(f"{number}: {problem}" for number, problem in problems.items())
         task.append(f"Flagged sentences and their problems:\n{listed}")
         answer = self._ask(REPAIR_PROMPT, material, task, Fixes, timeout_s)
-        return {f.number: _as_sentences(f, material, brief) for f in answer.sentences}
+        # A fix that borrows from the niche is left out, so the sentence stays as it was (D-044).
+        return {
+            f.number: _as_sentences(f, material, brief)
+            for f in answer.sentences
+            if not (brief.niche and borrowed(f.text, material.text, brief.niche))
+        }
 
     def extend(
         self,
@@ -327,9 +334,12 @@ def _numbered(draft: Mapping[int, Sentence]) -> str:
 
 
 def _hashtags(tags: list[str], brief: Brief, material: Material) -> str:
-    """One line of hashtags. Each must be made of words that the passages use; the checker
-    looks at them again, because the author can change them."""
+    """One line of hashtags. Each must be made of words that the passages use, or the author's
+    niche terms (D-044); the checker looks at them again with the sources only, so one made of
+    niche words goes to the author for confirmation."""
     known = {w.lower() for w in re.findall(r"\w+", material.text)}
+    if brief.niche:
+        known |= niche_words(brief.niche)
     found: dict[str, str] = {}
     for tag in tags:
         tag = re.sub(r"[^\w]", "", tag.lstrip("#"))
@@ -349,6 +359,8 @@ def _as_sentences(
     for text in sentences(cleaned):
         if count_words(text) < 2 or is_instruction(text):  # "(thought)", "Do not claim that…"
             continue
+        if brief and brief.niche and borrowed(text, material.text, brief.niche):
+            continue  # it says something only because the niche profile does (D-044)
         if is_first_person(text):
             kind = "experience"
         elif written.kind == "thought" and not ids and text.endswith("?"):

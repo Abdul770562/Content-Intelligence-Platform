@@ -1,16 +1,22 @@
 """What the author wants of one post beyond its subject: platform, form, readers and voice.
 
-The brief shapes how a post is written, never what it may claim. The agent and the writer see
-it; the checker doesn't, so a voice or a platform can't make a sentence count as supported.
+The brief shapes how a post is written, never what it may claim. The writer sees all of it;
+the agent sees the platform, form, goal and readers, never the voice, tone, niche or emojis,
+so that they can't steer what it searches (D-044); the checker sees none of it, so nothing
+here can make a sentence count as supported.
 """
 
+import re
 from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
+from groundwork import emoji, niche
 from groundwork.config import Shape, WordLimits
+from groundwork.emoji import Level, Preference
+from groundwork.niche import NicheProfile
 from groundwork.platforms import Format, Platform, find, guide
-from groundwork.textcheck import NEUTRAL_EMOJIS, without_emojis, without_hashtags
+from groundwork.textcheck import without_emojis, without_hashtags
 from groundwork.voice import VoiceProfile
 
 Goal = Literal["", "story", "explain", "announce", "discuss"]
@@ -31,6 +37,8 @@ class Brief(BaseModel):
     tone: Wish = ""  # the author's wishes for this post, before the voice profile
     hashtags: bool = False
     voice: VoiceProfile | None = None  # a copy, so that later changes don't rewrite this run
+    niche: NicheProfile | None = None  # a copy too; None when the author didn't ask for it
+    emoji: Preference = emoji.DEFAULT
     # The number of posts or slides the author asks for, within what the form allows.
     min_parts: int | None = Field(default=None, ge=1, le=20)
     max_parts: int | None = Field(default=None, ge=1, le=20)
@@ -80,16 +88,58 @@ class Brief(BaseModel):
         return f"{name} {spec.label.lower()}" if spec.label != "Post" else f"{name} post"
 
     @property
-    def emojis(self) -> frozenset[str]:
-        """The emojis that may appear. None, unless the voice or the platform uses them."""
-        used = self.voice.uses_emojis if self.voice else self.format_spec.emojis
-        return NEUTRAL_EMOJIS if used else frozenset()
+    def emoji_level(self) -> Level:
+        """The preference for this draft; `match_voice` follows the voice's measured habit."""
+        return emoji.level(self.emoji, self.voice.emoji_habit if self.voice else None)
+
+    @property
+    def emoji_caps(self) -> tuple[int | None, int | None]:
+        """The most emojis in the whole draft and in each post or slide."""
+        return emoji.limits(self.emoji_level, self.format_spec.emoji_limits)
 
 
 def clean(text: str, brief: Brief) -> str:
-    """A sentence as the writer may give it: hashtags only in their own line, and only emojis
-    that point or mark. Others can say what nobody wrote: a trophy, a heart."""
-    return without_emojis(without_hashtags(text), brief.emojis)
+    """A sentence as the writer may give it: hashtags only in their own line, and no emojis.
+    Code places emojis after the agent has finished (`emoji.decorate`, D-044)."""
+    return without_emojis(without_hashtags(text))
+
+
+# Tone wishes that pull against each other, or against the voice (D-044).
+_OPPOSITES = [
+    (r"formal", r"casual|informal|chatty|relaxed|conversational|laid-back"),
+    (r"serious|sober", r"playful|funny|humou?rous|light-?hearted|witty|jokey"),
+    (r"concise|brief|short|punchy", r"detailed|thorough|in-depth|long-?form|elaborate"),
+    (r"enthusiastic|excited|energetic|upbeat", r"calm|measured|understated|reserved|low-key"),
+]
+
+
+def _side(pattern: str, text: str) -> str:
+    found = re.search(rf"(?<![\w-])(?:{pattern})(?![\w-])", text, re.IGNORECASE)
+    return found.group().lower() if found else ""
+
+
+def tone_notes(tone: str, voice: VoiceProfile | None) -> list[str]:
+    """How conflicting wishes are settled, for the writer and the author to see."""
+    notes = []
+    styles = " ".join(
+        t.instruction for t in (voice.traits if voice else []) if t.aspect in ("formality", "tone")
+    )
+    for one, other in _OPPOSITES:
+        a, b = _side(one, tone), _side(other, tone)
+        if a and b:
+            notes.append(
+                f"The wishes '{a}' and '{b}' pull against each other: balance them and lean "
+                "to neither."
+            )
+            continue
+        wish = a or b
+        against = _side(other if a else one, styles) if wish else ""
+        if wish and against:
+            notes.append(
+                f"For this post the wish '{wish}' replaces the voice's '{against}'; every other "
+                "voice trait stays."
+            )
+    return notes
 
 
 def _structure(brief: Brief) -> str:
@@ -113,10 +163,6 @@ def for_agent(brief: Brief) -> str:
         lines.append(f"Goal of the post: {GOALS[brief.goal]}.")
     if brief.audience:
         lines.append(f"Readers: {brief.audience}")
-    if brief.tone:
-        lines.append(f"Wishes for the tone: {brief.tone}")
-    if brief.voice:
-        lines.append("The writer will also follow the author's voice profile.")
     return "\n".join(lines)
 
 
@@ -133,24 +179,29 @@ def for_writer(brief: Brief, short: bool = False) -> str:
     if brief.tone:
         wishes.append(f"Tone: {brief.tone}")
     if wishes:
+        notes = tone_notes(brief.tone, brief.voice)
+        if brief.tone and brief.voice:
+            notes.append(
+                "Where a wish and a voice trait disagree, follow the wish for this post only and "
+                "keep every other voice trait."
+            )
         parts.append(
-            "The author's wishes for this post. They come before the voice and the platform:\n"
-            + "\n".join(wishes)
+            "The author's wishes for this post. They come before the voice and the platform, "
+            "and change how it reads, never what it says:\n" + "\n".join(wishes + notes)
         )
     if brief.hashtags:
+        terms = " or one of the author's subject words" if brief.niche else ""
         parts.append(
             f"Hashtags: up to {brief.format_spec.max_hashtags} in `hashtags`, each made of a name "
-            "or term that the passages use. Never in the sentences."
+            f"or term that the passages use{terms}. Never in the sentences."
         )
     else:
         parts.append("No hashtags.")
-    if brief.emojis:
-        allowed = " ".join(sorted(brief.emojis))
-        parts.append(f"Emojis: at most one now and then, only these: {allowed}")
-    else:
-        parts.append("No emojis.")
+    parts.append("No emojis: code adds any after writing.")
     if brief.voice:
         parts.append(voice_text(brief.voice))
+    if brief.niche:
+        parts.append(niche.for_writer(brief.niche))
     return "\n\n".join(parts)
 
 
@@ -167,5 +218,7 @@ def voice_text(voice: VoiceProfile) -> str:
     # The quotes stay in the profile for the author to see. Shown to the writer, they lent
     # it their situations ("I had exactly that week") in live runs.
     for trait in voice.traits:
+        if trait.aspect == "emojis":  # the emoji preference says this (D-044)
+            continue
         lines.append(f"- {trait.instruction}{_BASES[trait.basis]}")
     return "\n".join(lines)

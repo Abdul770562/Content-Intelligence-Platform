@@ -42,6 +42,8 @@ Aspect = (
     ]
 )  # fmt: skip
 Basis = Literal["measured", "observed", "tentative", "author"]
+EmojiStyle = Literal["none", "few", "expressive"]
+EXPRESSIVE_PER_100_WORDS = 2.0  # emojis per 100 words, in samples that use them
 
 
 class Sample(BaseModel):
@@ -69,13 +71,22 @@ class VoiceProfile(BaseModel):
     limited: bool  # too few samples to tell habit from chance
     sample_key: str  # which samples it was learnt from
     learnt_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    # How many emojis the samples use, measured by code (D-044); None if the samples can't
+    # tell: fewer than two, or used in some but not most of them. Older profiles have none.
+    emoji_style: EmojiStyle | None = None
 
     @property
-    def uses_emojis(self) -> bool:
-        return any(
-            t.aspect == "emojis" and not t.instruction.lower().startswith("no emoji")
-            for t in self.traits
-        )
+    def emoji_habit(self) -> EmojiStyle | None:
+        """The emoji habit that `match_voice` follows. The author's own instruction about
+        emojis wins; otherwise what code measured, never a model's reading."""
+        trait = next((t for t in self.traits if t.aspect == "emojis"), None)
+        if trait and trait.basis == "author":
+            return "none" if trait.instruction.lower().startswith("no emoji") else "few"
+        if self.emoji_style:
+            return self.emoji_style
+        if trait and trait.basis == "measured":
+            return "none" if trait.instruction.lower().startswith("no emoji") else "few"
+        return None
 
 
 class ReadTrait(BaseModel):
@@ -145,7 +156,22 @@ def learn(
         words=words,
         limited=len(texts) < RELIABLE_SAMPLES,
         sample_key=sample_key(samples),
+        emoji_style=emoji_style(texts),
     )
+
+
+def emoji_style(texts: list[str]) -> EmojiStyle | None:
+    """None from one sample, or when emojis are in some samples but not most (D-044)."""
+    if len(texts) < 2:
+        return None
+    counts = [len(emojis(t)) for t in texts]
+    having = sum(c > 0 for c in counts)
+    if having == 0:
+        return "none"
+    if having / len(texts) < _USUAL:
+        return None
+    rate = 100 * sum(counts) / max(1, sum(count_words(t) for t in texts))
+    return "expressive" if rate >= EXPRESSIVE_PER_100_WORDS else "few"
 
 
 def edited(profile: VoiceProfile, traits: list[Trait]) -> VoiceProfile:

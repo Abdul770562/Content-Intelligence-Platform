@@ -61,7 +61,13 @@ export interface BriefView {
   tone: string;
   hashtags: boolean;
   voice: boolean;
+  niche?: boolean;
+  emoji?: EmojiPreference;
+  emoji_level?: string;
+  tone_notes?: string[];
 }
+
+export type EmojiPreference = "none" | "few" | "expressive" | "match_voice";
 
 export type Goal = "" | "story" | "explain" | "announce" | "discuss";
 
@@ -91,6 +97,8 @@ export interface RunOptions {
   tone: string;
   hashtags: boolean;
   use_voice: boolean;
+  use_niche: boolean;
+  emoji: EmojiPreference;
   min_parts?: number | null;
   max_parts?: number | null;
 }
@@ -109,6 +117,20 @@ export interface Voice {
   samples: { id: number; title: string; words: number }[];
   profile: { traits: Trait[]; samples: number; words: number; limited: boolean } | null;
   stale: boolean;
+}
+
+export interface NicheItem {
+  text: string;
+  basis: "observed" | "tentative" | "author";
+  examples: string[];
+  samples: number;
+}
+
+export interface Niche {
+  profile: { label: NicheItem | null; terms: NicheItem[]; samples: number } | null;
+  stale: boolean;
+  complete: boolean;
+  to_confirm: string[];
 }
 
 export interface Step {

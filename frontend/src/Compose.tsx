@@ -3,8 +3,16 @@ import { AddSource } from "./AddSource";
 import { api, message } from "./api";
 import { recentRuns, remember } from "./recent";
 import { plural } from "./status";
-import type { Goal, Platform, Source, Voice } from "./types";
+import { NichePanel } from "./NichePanel";
+import type { EmojiPreference, Goal, Niche, Platform, Source, Voice } from "./types";
 import { VoicePanel } from "./VoicePanel";
+
+const EMOJIS: [EmojiPreference, string][] = [
+  ["match_voice", "Like my writing (none if not measured)"],
+  ["none", "None"],
+  ["few", "A few, neutral ones"],
+  ["expressive", "Expressive"],
+];
 
 const GOALS: [Goal, string][] = [
   ["", "Let the agent decide"],
@@ -31,6 +39,9 @@ export function Compose({ ready }: { ready: boolean }) {
   const [hashtags, setHashtags] = useState(false);
   const [voice, setVoice] = useState<Voice | null>(null);
   const [useVoice, setUseVoice] = useState(false);
+  const [niche, setNiche] = useState<Niche | null>(null);
+  const [useNiche, setUseNiche] = useState(false);
+  const [emoji, setEmoji] = useState<EmojiPreference>("match_voice");
   const [fewest, setFewest] = useState("");
   const [most, setMost] = useState("");
   const [starting, setStarting] = useState(false);
@@ -58,6 +69,7 @@ export function Compose({ ready }: { ready: boolean }) {
   }
   const shape = formats.find((f) => f.key === format)?.shape;
   const hasVoice = !!voice?.profile;
+  const hasNiche = !!niche?.profile && (!!niche.profile.label || !!niche.profile.terms.length);
 
   const added = (source: Source) => {
     setSources((old) => [...(old ?? []).filter((s) => s.id !== source.id), source]);
@@ -103,6 +115,8 @@ export function Compose({ ready }: { ready: boolean }) {
         tone: tone.trim(),
         hashtags,
         use_voice: useVoice && hasVoice,
+        use_niche: useNiche && hasNiche,
+        emoji,
         ...(shape?.max_parts && { min_parts: fewParts, max_parts: manyParts }),
       });
       remember({ id, objective: objective.trim() });
@@ -158,6 +172,17 @@ export function Compose({ ready }: { ready: boolean }) {
           onChange={(v) => {
             setVoice(v);
             if (!v.profile) setUseVoice(false);
+          }}
+        />
+      </section>
+
+      <section aria-label="Your niche">
+        <NichePanel
+          ready={ready}
+          hasSamples={!!voice?.samples.length}
+          onChange={(n) => {
+            setNiche(n);
+            if (!n.profile) setUseNiche(false);
           }}
         />
       </section>
@@ -235,6 +260,26 @@ export function Compose({ ready }: { ready: boolean }) {
             />
             Write in my voice
             {!hasVoice && <span className="quiet"> (learn it above first)</span>}
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={useNiche && hasNiche}
+              disabled={!hasNiche}
+              onChange={(e) => setUseNiche(e.target.checked)}
+            />
+            Use my niche's words
+            {!hasNiche && <span className="quiet"> (learn it above first)</span>}
+          </label>
+          <label className="field">
+            <span>Emojis</span>
+            <select value={emoji} onChange={(e) => setEmoji(e.target.value as EmojiPreference)}>
+              {EMOJIS.map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
           </label>
           <label className="check">
             <input

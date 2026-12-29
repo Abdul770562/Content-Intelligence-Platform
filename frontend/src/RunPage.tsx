@@ -121,7 +121,14 @@ export function RunPage({ id }: { id: number }) {
         <p className="quiet">
           Objective · {run.brief.label}
           {run.brief.voice ? " · in your voice" : ""}
+          {run.brief.niche ? " · your niche's words" : ""}
+          {run.brief.emoji_level ? ` · emojis: ${run.brief.emoji_level}` : ""}
         </p>
+        {run.brief.tone_notes?.map((note) => (
+          <p key={note} className="quiet">
+            {note}
+          </p>
+        ))}
         <h1>{run.objective}</h1>
       </header>
       {error && (

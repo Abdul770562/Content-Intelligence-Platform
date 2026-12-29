@@ -10,6 +10,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
+from groundwork import emoji
 from groundwork.agent.records import LengthCheck, Revision, Sentence, SentenceCheck, check_length
 from groundwork.brief import Brief
 from groundwork.config import Limits, WordLimits
@@ -256,6 +257,7 @@ class Toolbox:
         self._wanted = asked._replace(min_words=low, max_words=high)
         self._sentences: dict[int, Sentence] = {}  # numbers stay the same when one is removed
         self._checks: dict[int, SentenceCheck | None] = {}
+        self._emojis_removed: list[str] = []  # by code since the last step (D-044)
         self._attempts: dict[int, int] = {}
         # Failed automatic repairs (D-041), by sentence object, so that the count follows a
         # sentence when a repair numbers the draft again. Only this run's drafts are in it.
@@ -384,7 +386,29 @@ class Toolbox:
 
     def run(self, name: str, args: _Args) -> dict[str, Any]:
         self.revision, self.repaired = None, []
-        return self._tools[name][1](args)
+        result = self._tools[name][1](args)
+        self._enforce_emojis()
+        if self._emojis_removed:
+            result = {**result, "emojis_removed": self._emojis_removed}
+            self._emojis_removed = []
+        return result
+
+    def _enforce_emojis(self) -> None:
+        """No emojis while the agent works (D-044): code places them after it has finished, so
+        the agent never learns the author's preference. Checks stay valid; they never see them."""
+        numbers = list(self._sentences)
+        removed = emoji.enforce(
+            [self._sentences[n] for n in numbers],
+            [self._checks.get(n) for n in numbers],
+            lambda _: "",
+            "none",
+            self._brief.format_spec.emoji_limits,
+            in_parts=False,
+        )
+        self._emojis_removed += [
+            f"{numbers[i]}: {e} (emojis are placed by code after the draft is finished)"
+            for i, e, _ in removed
+        ]
 
     def _list_sources(self, _: ListSources) -> dict[str, Any]:
         return {
@@ -1189,6 +1213,7 @@ class Toolbox:
 
     def _draft_result(self, note: str = "") -> dict[str, Any]:
         """The current draft with its findings, and the passages the findings rest on."""
+        self._enforce_emojis()
         entries = []
         evidence: list[str] = []
         flagged = []
