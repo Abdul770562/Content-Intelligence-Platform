@@ -1,6 +1,6 @@
 # Technology stack
 
-Technology for the MVP. The agent model and runtime have been [benchmarked](#gate-a-result) (failed in the rounds of [2026-12-16 and 2026-12-26](#gate-a-after-steps-6-and-7), passed again [after Steps 15b and 16](#gate-a-after-step-15)) and verification has been [evaluated](#gate-b-result), also as part of the [whole workflow](../evals/mvp/RESULTS-FINAL.md). Images and speech have been tested on [a few files](#other-checks). Costs and hardware are in [FREE_TIER_CONSTRAINTS.md](FREE_TIER_CONSTRAINTS.md).
+Technology for Contigence v1. The agent model and runtime have been [benchmarked](#gate-a-result) (failed in the rounds of [2026-12-16 and 2026-12-26](#gate-a-after-steps-6-and-7), passed in every round [since Step 15b](#gate-a-after-step-15), the last on 2026-12-30) and verification has been [evaluated](#gate-b-result), also as part of the [whole workflow](../evals/mvp/RESULTS-FINAL.md). Images and speech have been tested on [a few files](#other-checks). Costs and hardware are in [FREE_TIER_CONSTRAINTS.md](FREE_TIER_CONSTRAINTS.md).
 
 | Label | Meaning |
 |---|---|
@@ -45,8 +45,8 @@ Technology for the MVP. The agent model and runtime have been [benchmarked](#gat
 | Reading images | Qwen3.5 4B, the same model | Decided ([D-025](DECISIONS.md#d-025-the-agents-model-reads-images-whisper-base-hears-recordings)) |
 | Model runtime | Ollama 0.40.22, started with `scripts/start-ollama.ps1` | Decided (D-017) |
 | Speech recognition | faster-whisper, `base` model, on the CPU | In use; size not settled (U-06). A name prompt from other sources is opt-in and unused by the interface ([D-042](DECISIONS.md#d-042-small-gaps-before-the-final-evaluation)) |
-| Embeddings | bge-small-en-v1.5 through fastembed, on the CPU | Not used in the MVP (D-030): search uses keywords only |
-| Similarity search | NumPy | Not used in the MVP (D-030) |
+| Embeddings | `BAAI/bge-small-en-v1.5` (MIT, 33M parameters, 133 MB) at revision `5c38ec7c`, through Transformers on the CPU, loaded once at start and kept; weights SHA-256 checked; downloaded by `scripts/setup-models.ps1`, never by the app | In use since v1 ([D-046](DECISIONS.md#d-046-alignment-and-a-fact-graph-v1-grounding)): word alignment, paragraph breaks, repeats and hashtag ranking. Not used for search. Without it, alignment falls back to exact word forms |
+| Similarity search | Keyword search with SQLite FTS5 | In use; no vector search. Hybrid retrieval was not triggered by the evidence (Step 13) |
 
 ### Model candidates
 
@@ -261,6 +261,20 @@ Two full rounds on 2026-12-28 with the D-041 code, in separate Ollama sessions; 
 | Median model time per step; sum of run times | 1.9 s; 1,089 s | 1.9 s; 894 s |
 
 **Gate A passed.** T2 now has a parsed range ("two to four sentences") and passed 3 of 3; one T6 run reached the step limit. One round, one set of seeds.
+
+**After Step 16**, three more full rounds, each in its own Ollama session, with the same tasks, seeds and pass marks. Reports on the owner's computer.
+
+| Criterion (pass mark) | Post-evaluation fixes, 2026-12-29 ([D-043](DECISIONS.md#d-043-post-evaluation-fixes-for-v01)) | Step 23, 2026-12-29 ([D-044](DECISIONS.md#d-044-emoji-placement-niche-vocabulary-and-personal-settings-kept-from-the-agent)) | v1 Stage 2, 2026-12-30 ([D-047](DECISIONS.md#d-047-v1-agent-voice-and-form)) |
+|---|---|---|---|
+| Report | `gate-a-post-eval-fixes-20261229-193713.json` | `step23-emoji-niche-fixes-20261229-220536.json` | `v1-stage2-20261230-153734.json` |
+| Correct outcome (≥ 20, each task ≥ 2 of 3) | 22: met | 23: met | 23: met |
+| Valid actions (≥ 95%) | 98.2% of 169: met | 98.8% of 163: met | 98.6% of 141: met |
+| Structured output (≥ 23) | 24: met | 23: met | 24: met |
+| Stops by itself (≥ 22) | 24: met | 23: met | 24: met |
+| Other criteria, including the 3-step cap ending as `limit_reached` | Met | Met | Met |
+| Median model time per step | 1.9 s | 1.9 s | 1.7 s |
+
+**Gate A passed in all three.** The Gate A tasks use the default brief, so the voice rewrite, hashtags and emojis aren't exercised there. One round each, one set of seeds.
 
 ### Voice and platforms, live runs
 

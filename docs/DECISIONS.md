@@ -32,10 +32,16 @@ Don't rewrite an accepted decision; add a new one that replaces it. Library comp
 | D-022 | A second look before a flag | Accepted for the MVP with its known limits; Gate B stays inconclusive until the labels are checked |
 | D-023 | A small interface without extra tooling | Accepted |
 | D-024 | A claim that its source takes back isn't support | Accepted |
-| D-025 to D-031 | Images and recordings, checking rules, frozen settings and follow-up questions | In use; D-031 ended the freeze of D-030 |
-| D-032 | Second checker model after the MVP; release postponed | Partly superseded: D-036 reversed the "one model checks" part; the release stays postponed |
-| D-033 | Writing gets its own model call | In use; the owner's manual tests are pending |
-| D-034 | Author voice and platform formats brought forward | In use; Gate A passed with it after Steps 15b and 16 (2026-12-28); Gate B not rerun; the owner's browser tests are pending |
+| D-025 | The agent's model reads images; Whisper base hears recordings | In use; D-028 replaced its "always ask the author" part |
+| D-026 | Three wording rules from the first real files | In use |
+| D-027 | Three more wording rules and one false conflict less | In use |
+| D-028 | Sentences about an image are compared with the image | In use |
+| D-029 | Fixes from the development evaluation | In use |
+| D-030 | Settings frozen for the final evaluation | Ended: D-031 lifted the freeze, and D-033 and D-036 changed the writer and the checker |
+| D-031 | Short follow-up questions before a sentence is accepted | In use; since D-048 the *other sources* and *context* questions are skipped when a code check has already flagged the sentence |
+| D-032 | Second checker model after the MVP; release postponed | Superseded: D-036 reversed the "one model checks" part, and v1 was released on 2026-12-30 |
+| D-033 | Writing gets its own model call | In use; exercised in the owner's manual tests R1–R7 (2026-12-30) |
+| D-034 | Author voice and platform formats brought forward | In use; Gate A passed with it after Steps 15b and 16 (2026-12-28); Gate B not rerun; exercised in the owner's manual tests R1–R7, and the voice is applied as a rewrite since D-047 |
 | D-035 | Contextual chunks | Built; notes and windows off, headers on every source off; location headers on PDF passages on by default since D-042 |
 | D-036 | Independent verifier (MiniCheck-Flan-T5-Large) | In use; `verifier_clears` is the default |
 | D-037 | Claim decomposition, kept off | Built; `GROUNDWORK_DECOMPOSE` stays `false` |
@@ -46,7 +52,7 @@ Don't rewrite an accepted decision; add a new one that replaces it. Library comp
 | D-042 | Small gaps before the final evaluation | In use: length parser, times of day, rechecks after edits, model setup script, PDF location headers on; names for recordings opt-in and unused by the interface |
 | D-043 | Post-evaluation fixes for v0.1 | In use: quote matching without Markdown and raw judge answers in the private record, finishing with flags, one lengthening; not re-measured on the locked set |
 | D-044 | Emoji placement, niche vocabulary and personal settings kept from the agent | In use (Step 23): emojis placed by code after the run, niche terms only where the passages use them; not evaluated by the owner |
-| D-045 | Contigence interface: sidebar shell and galley review | In use: new interface and name; two read-only endpoints; drawn marks instead of emoji; not tested by the owner |
+| D-045 | Contigence interface: sidebar shell and galley review | In use: new interface and name; two read-only endpoints; drawn marks instead of emoji; used by the owner in the manual tests R1–R7 (2026-12-30) |
 | D-046 | Alignment and a fact graph (v1 grounding) | In use: dev replay unchanged (recall 88/89, false flags 10/75, exact 142/164); not run on the locked set |
 | D-047 | v1 agent, voice and form | In use: dev replay unchanged; one Gate A round passed every criterion (23/24) |
 | D-048 | Fewer repeated model questions (v1 speed) | In use: dev replay unchanged; median draft 216 s of agent time in the final rerun, from 369 s |

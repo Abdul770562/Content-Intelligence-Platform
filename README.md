@@ -1,78 +1,172 @@
 # Contigence
 
+**An evidence-grounded writing agent: posts from your own sources, with every sentence checked against them.**
+
 *Formerly Groundwork. The code keeps that name internally: the Python package `groundwork`, the `GROUNDWORK_*` settings, data paths, tags and all evaluation records.*
 
-Turn your own notes, documents, images and recordings into publishable content, without invented facts or made-up personal experiences.
+[![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
+[![Python 3.12](https://img.shields.io/badge/python-3.12-3776ab)](backend/pyproject.toml)
+[![Runs locally](https://img.shields.io/badge/runs-100%25%20local-2f6f4e)](docs/FREE_TIER_CONSTRAINTS.md)
+[![Tests](https://img.shields.io/badge/tests-1%2C453%20backend%20%C2%B7%2020%20browser%20passing-2ea44f)](#development)
 
-> **Status: early development, not ready for release.** The agent reads text, PDF and DOCX files, images and English recordings, decides what a post should be about, has it written in a separate step, has each sentence checked and repairs what fails. You can edit the result and confirm personal claims. This works in the browser on your own computer. Author voice profiles and LinkedIn, X and Instagram formats are built; no person has judged whether drafts sound like their author. Images and recordings have been tested on only a few files; the original is shown or played beside each passage so that you can compare.
->
-> **Agent benchmark (Gate A):** passed on 2026-12-13. With the separate writing step it missed two criteria (2026-12-16), and on 2026-12-26 it missed three and then four ([results](docs/TECH_STACK.md#gate-a-after-steps-6-and-7)). After fixes to the agent's tool calls and the post's length it passed again on 2026-12-28, in two rounds with 22 of 24 tasks and once on the current code with 23 of 24 ([results](docs/TECH_STACK.md#gate-a-after-step-15)). Each round used the same set of seeds.
->
-> **How sentences are checked now:** Qwen3.5 4B judges each sentence against your sources. MiniCheck-Flan-T5-Large, a second model on the CPU, is on by default: when the judge finds a sentence not stated or overstated, but not contradicted, MiniCheck can accept it at a support probability of at least 0.9. A calibration on the development set would have raised that threshold and added false flags, so it stays at 0.9 ([results](evals/dev/BASELINE.md#step-11-clearing-threshold-calibration-and-warning-levels-d-039)). Code checks for numbers, quotations, citations, first-person ownership and contradictions decide last. On a development set of 164 statements, with labels from construction rules or an AI panel that no person has checked, and which was also used while making these changes, the current checker caught 88 of 89 problems and wrongly flagged 10 of 75 correct statements (a replay of recorded model answers, [D-042](docs/DECISIONS.md#d-042-small-gaps-before-the-final-evaluation)). Contextual chunks and checking several facts in a sentence separately were tested there; of these only location headers on PDF passages (page and section) are on, and six hand-written wording rules were removed. Flags have three levels, set by the checker and drawn as distinct shapes as well as colours: a filled disc for "A source says otherwise", a half-filled disc for "No support found" and a ring for "Worded differently — quick check", which is used only when one wording rule objects to a sentence a passage otherwise states. Personal claims that need your confirmation are listed apart. The review page lists open flags most urgent first and can filter them by level. When a source is added, a prompt-injection classifier marks sentences that read as instructions to an AI; like the passages that only tell a writer what to say, they are never used as evidence ([D-040](docs/DECISIONS.md#d-040-injection-classifier-at-ingestion-spotlighting-kept-off)). It misses many such instructions, and it is no guarantee.
->
-> **Checking still makes mistakes.** In the largest [test](evals/verification/gate_b/RESULTS-3.md), on text, it caught 75 of 78 problem statements and wrongly flagged 14 of 96 correct ones. In the smaller [development evaluation](evals/mvp/RESULTS-DEV.md), with all input types except DOCX, it caught 32 of 32 and wrongly flagged 3 of 28, but 3 of 143 sentences in the agent's drafts were misleading without a flag. In the [final evaluation](evals/mvp/RESULTS-FINAL.md), on new material, it caught 31 of 32 and wrongly flagged 7 of 28, but **7 of the agent's 18 drafts had a misleading sentence without a flag**, so the target for agent tasks was missed. [Fixes](evals/mvp/RESULTS-REMEDIATION.md) since then reduced such sentences from 11 to 3 in 24 runs on other new material, but the checker wrongly flagged about one correct statement in four, missed about half of the sentences taken out of their context, and the criteria for these fixes weren't met. Later changes, including the separate writing step, have only been checked on material that was already known. Posts are now longer and keep more details, but **the checker still accepts some invented or exaggerated sentences**. Until this improves, read every sentence yourself before you publish. No person has independently checked the labels of any of these tests. A flag means "please review", not "this is false", and a sentence without a flag can still be wrong. The release is postponed. The next two sections describe the intended product. Current state: [progress.md](progress.md).
->
-> **Final locked evaluation (Phase 5, 2026-12-29): failed 4 of 6 pre-registered targets.** On the synthetic track the checker caught 77 of 82 problems but wrongly flagged 15 of 40 correct statements; on the owner's real documents and recordings it caught 46 of 63 and wrongly flagged 29 of 113. The agent ended 7 of 24 synthetic tasks appropriately (9 runs hit the step limit) and 7 of 9 owner tasks; a plain prompt with the same model managed 2 of 24 and 1 of 9. Labels come from construction rules, not from a person, and samples are small ([results](evals/phase5/RESULTS.md)).
->
-> **v1 changes (2026-12-30), after the owner's seven manual test runs:** wording that is more certain than the source, joins facts the sources keep apart, adds words, or is mostly not the sources' words is flagged; a fact graph of the sources catches one-sided figures and figures from another occasion ([D-046](docs/DECISIONS.md#d-046-alignment-and-a-fact-graph-v1-grounding), [D-049](docs/DECISIONS.md#d-049-the-writers-own-words-hedges-by-clause-spelled-out-hashtags)). A complete draft ends the run, and a first-person request without a source of your own is refused. The voice is a separate rewrite that keeps the facts, with a voice-match score. Paragraphs, hashtags from your sources' key phrases and emojis are placed by code, and repeats are removed ([D-047](docs/DECISIONS.md#d-047-v1-agent-voice-and-form)). Median time to a checked draft fell from over six minutes of agent time to under four ([D-048](docs/DECISIONS.md#d-048-fewer-repeated-model-questions-v1-speed)). **Limits:** the new thresholds were set on the same seven runs that were used to judge the result, and the development replay only shows that nothing got worse there. The voice rewrite changes little in some drafts. Merged claims and single added words ("straightforward") still pass sometimes. A requested sentence count is now enforced as a maximum, and people's names found in the sources never become hashtags ([D-050](docs/DECISIONS.md#d-050-the-asked-length-is-the-last-word-no-person-as-a-hashtag)). Not re-measured on the locked set.
+![A checked LinkedIn draft: every sentence carries footnotes to its passages, flagged sentences are listed by warning level, and the evidence for the selected sentence is open beside the draft](docs/screenshots/review-light.png)
 
-## The problem
+## Why Contigence
 
-AI writing tools are fast, but they can publish invented facts and invented experiences ("Last week a client told me...") under your name. Checking every line by hand removes the time they save.
+AI writing tools are fast, but they can publish invented facts and invented experiences ("Last week a client told me…") under your name. Checking every line by hand takes back the time they save. Contigence starts from what you already have, such as notes, documents, photos and voice recordings, and writes only what those sources say. Each sentence is checked against the sources, and the passage behind it is one click away. Anything that isn't backed is flagged for you to settle. It runs entirely on your own computer, with open models and no paid services.
 
-Contigence is for creators, influencers and professionals who publish under their own name and already have source material.
+## Features
 
-## How it is intended to work
+- **An autonomous agent.** A local model chooses each next step itself: which sources to list, what to search for, what to read, when to write, repair or stop. Code enforces limits on steps, searches, revisions and time.
+- **Every sentence checked.** A judge model, an independent second model (MiniCheck) and code checks compare each sentence with your passages. They cover numbers, quotations, citations, certainty, added words, links between facts and disagreeing sources. Code can only make a result stricter, never more lenient.
+- **Your experiences stay yours.** A sentence with "I" or "we" needs a source marked as yours, or your confirmation. A first-person request with none of your own sources is refused before any model call.
+- **Evidence you can open.** Footnotes come from the checker's own passages. Each opens in its source, at its page, paragraph, image or moment in a recording.
+- **Three warning levels.** *A source says otherwise*, *No support found* and *Worded differently*, plus *Needs your confirmation*. Each has a distinct drawn mark and underline, so the levels don't rely on colour alone.
+- **Your voice, without new facts.** A voice and a niche vocabulary are learnt from samples of your own writing. The voice is applied as a separate rewrite that keeps every figure and quotation, and a voice-match score shows how close the result is.
+- **Platform forms.** LinkedIn posts, X posts and threads, Instagram captions and carousel text, with limits enforced in code. Paragraphs, hashtags made from your sources' key phrases, and optional emojis are all placed by code.
+- **Text, PDF, DOCX, images and recordings.** Text in images is read by the same local model, and English speech is transcribed with timestamps.
+- **A full record.** Every agent step, tool call, piece of evidence and check is stored and shown as a timeline.
+- **Hidden-instruction defence.** A classifier marks sentences in your sources that read as instructions to an AI. Marked sentences and writing orders are never used as evidence.
 
-1. Add sources, and mark each as yours or someone else's.
-2. Say what the content should be about.
-3. An agent investigates your sources, has the content written and each claim checked, and repairs what fails. You can watch each step.
-4. Click a sentence to open the page, image or moment in a recording that supports it.
-5. Edit, confirm or delete anything flagged, then copy the result.
-
-"I" and "we" statements get extra care: they must come from your own material or be confirmed by you. When your sources don't support something, Contigence should say so instead of filling the gap.
-
-## Planned MVP
-
-| Area | Plan |
+| | |
 |---|---|
-| Input | Text, PDF, DOCX, images and audio |
-| Output | LinkedIn post, X post or thread, Instagram caption or carousel text; optionally in the author's voice and with their niche's words, both learnt from their own writing, and emojis placed by code to a chosen level (built, not evaluated by the owner; see [progress](progress.md)) |
-| Agent | One autonomous agent that chooses its tools, with limits on steps, time and permissions |
-| Trust | Source links, claim verification, first-person protection |
-| Transparency | A record of every agent action, tool call, piece of evidence and verification result |
-| Quality | Automated tests and a published evaluation, including failures |
+| ![The evidence panel for one sentence: the passage that backs it, the one that disagrees, ownership tags and the source text opened at the passage](docs/screenshots/evidence-light.png) | ![The voice and niche page: three writing samples and the habits learnt from them, each counted in the samples or quoted from them](docs/screenshots/voice-light.png) |
+| **Evidence panel.** The passages behind a sentence, which one disagrees, and whose source each is | **Voice and niche.** Habits counted in your own samples, editable, never used as evidence |
+| ![The new draft page: sources with ownership, the objective, platform, goal, readers, tone, voice, emojis, hashtags and length](docs/screenshots/new-draft-light.png) | ![A run in progress: the agent's searches appear one by one, with a Stop button](docs/screenshots/live-run-light.png) |
+| **New draft brief.** Choose the sources, say what the post is for, and set the form and length | **Live run.** Watch each step the agent chooses, and stop it at any time |
+| ![A refused request: the objective asks for the author's own experience, but none of the selected sources is marked as theirs](docs/screenshots/refusal-light.png) | ![The How it works page, explaining the five stages and showing the pre-registered evaluation results](docs/screenshots/how-it-works-light.png) |
+| **Refusal with reasons.** No first-person post without a source of your own | **How it works.** The pipeline and the evaluation results, inside the app |
+| ![The agent's timeline after a run: listing sources, reading passages, writing a draft with four sentences flagged, a refused finish and the end of the run](docs/screenshots/timeline-light.png) | ![The draft review in the dark theme](docs/screenshots/review-dark.png) |
+| **Agent timeline.** Every step with its result and time | **Light and dark.** Both themes meet WCAG AA contrast for text |
 
-Not in the MVP: video, publishing to social networks, scheduling, analytics, accounts and web research. The full scope is in the [product specification](docs/PRODUCT_SPEC.md#scope).
+The screenshots were taken with the browser-test server and scripted model replies, so they show the interface, not real model output. More are in [docs/screenshots](docs/screenshots/).
 
-## Planned technology
+**Demo video:** to be added.
 
-Python and FastAPI, with React, TypeScript and Vite for the interface. Open-source models run on your own computer, with no paid services. The agent is a small hand-written loop using Qwen3.5 4B through Ollama. It also reads images. faster-whisper turns recordings into text, and MiniCheck-Flan-T5-Large, through PyTorch and Transformers on the CPU, gives the checker an independent second opinion.
+## How it works
 
-## Run it
-
-Recordings also need the faster-whisper `base` model in the local Hugging Face cache. The independent verifier needs MiniCheck-Flan-T5-Large (`lytang/MiniCheck-Flan-T5-Large`, revision `96eafd01`, about 3.1 GB) in the same cache and about 3.4 GB of free RAM; its weights are checked against a pinned SHA-256. Adding sources needs the injection classifier `protectai/deberta-v3-base-prompt-injection-v2` (revision `89b085cd`, about 750 MB with its tokenizer) in the same cache and about 1.1 GB of free RAM while sources are stored; MiniCheck is released meanwhile. Alignment uses `BAAI/bge-small-en-v1.5` (revision `5c38ec7c`, about 130 MB) from the same cache; without it only exact word forms align. Contigence itself never downloads any of these models; `scripts/setup-models.ps1` downloads the three pinned ones, below. Without MiniCheck, sentences are checked by Qwen and code alone; `GROUNDWORK_VERIFIER_MODE=qwen` skips loading it. Without the classifier, sources can't be added; `GROUNDWORK_INJECTION_CLASSIFIER=false` switches it off.
-
-Needs Windows, [uv](https://docs.astral.sh/uv/), Node.js, and an NVIDIA GPU with Ollama and `qwen3.5:4b`. `start-ollama.ps1` expects the Ollama standalone zip extracted to `%LOCALAPPDATA%\Groundwork\ollama`.
-
-On a fresh computer, in Windows PowerShell from the project folder:
-
-```powershell
-uv sync --project backend                                           # Python packages, once
-powershell -ExecutionPolicy Bypass -File scripts/setup-models.ps1   # MiniCheck, the classifier and bge-small, about 4 GB
-cd frontend
-npm install
-npm run build
-cd ..
-powershell -ExecutionPolicy Bypass -File scripts/start-ollama.ps1   # in a second terminal, keep it open
-uv run --project backend python -m groundwork
+```mermaid
+flowchart LR
+  S["Your sources<br/>text, PDF, DOCX,<br/>images, recordings"] --> I["Ingestion<br/>passages, ownership,<br/>instruction marks, facts"]
+  I --> A["Agent<br/>chooses each step:<br/>search, read, write,<br/>repair, finish"]
+  A --> W["Writer<br/>a separate call that<br/>words the post"]
+  W --> C["Checks<br/>judge, MiniCheck,<br/>code rules"]
+  C -->|flags| A
+  C --> F["Form<br/>voice rewrite, length,<br/>paragraphs, hashtags, emojis"]
+  F --> R["Your review<br/>evidence, edits,<br/>confirmations"]
 ```
 
-`setup-models.ps1` installs no packages. It downloads each model at its pinned revision into the Hugging Face cache that Contigence reads, and reports it ready only when its weights match the pinned SHA-256. A model already cached and matching is left alone, damaged weights are downloaded again, and a download that fails or doesn't match ends with an error and exit code 1; running it again is safe. It doesn't fetch `qwen3.5:4b` (use Ollama) or the faster-whisper `base` model.
+You add sources and mark each one as yours or someone else's. Contigence splits them into numbered passages, marks any sentence that reads like an instruction to an AI, and records the figures each source gives. A local model then works as an agent: it decides what to search for and read, and what the post should say. A separate call to the same model writes the wording. Every sentence is compared with the passages by the model acting as a judge, by MiniCheck as an independent second opinion, and by code rules that can only make a result stricter. The agent sees what was flagged and decides whether to repair it, search further or stop. Code then applies your voice, length, paragraphs, hashtags and emojis, checks every changed sentence again, and shows you the draft with its evidence. The full design is in [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-Then open http://127.0.0.1:8000. Add your notes, files, images or recordings (up to 15 minutes), say what the post should be about and start a draft; it takes a few minutes. Click any sentence to see the evidence behind its result.
+## Results
 
-The interface has a sidebar with an overview of your drafts, a new-draft page, the run and its review, a sources library, your voice and niche, how it works (with the Phase 5 results) and settings, in light and dark. [Screenshots](docs/screenshots/) were taken with scripted model replies, not real output. Defaults for new drafts and the theme are kept in your browser.
+| Measure | Result | Source |
+|---|---|---|
+| Agent tasks ending appropriately, agent vs plain prompt (same model) | Synthetic 7/24 vs 2/24; owner's material 7/9 vs 1/9 | [Phase 5](evals/phase5/RESULTS.md) |
+| Problematic sentences per draft, agent vs plain prompt | Synthetic 0.28 vs 11.96; owner's material 0.00 vs 9.17 | [Phase 5](evals/phase5/RESULTS.md) |
+| Agent benchmark (Gate A), latest round, 2026-12-30 | Passed: 23 of 24 tasks correct, 98.6% valid actions, 24 of 24 structured and stopping by themselves | [TECH_STACK](docs/TECH_STACK.md#gate-a-after-step-15) |
+| Development set, 164 statements (replay) | 88 of 89 problems caught, 10 of 75 correct statements flagged, 142 of 164 exact | [BASELINE](evals/dev/BASELINE.md) |
+| Time to a checked draft (seven manual test runs) | Median 216 s of agent time, down from 369 s | [D-048](docs/DECISIONS.md#d-048-fewer-repeated-model-questions-v1-speed) |
+
+**Evaluation.** The one pre-registered run on a locked test set (Phase 5, 2026-12-29, application commit `6e745dd`) failed: it missed 4 of 6 targets. The checker caught 77 of 82 problems on synthetic material and 46 of 63 on the owner's own documents and recordings. It flagged 15 of 40 and 29 of 113 correct statements. The main cause of the synthetic false flags, quotations with bold Markdown, has since been fixed ([analysis](evals/phase5/ANALYSIS.md), [D-043](docs/DECISIONS.md#d-043-post-evaluation-fixes-for-v01)). The locked set can be run only once, so no later change has been re-measured on it. Labels come from construction rules and an AI panel, and no person has checked them. Samples are small. Details: [RESULTS.md](evals/phase5/RESULTS.md) and [ANALYSIS.md](evals/phase5/ANALYSIS.md). The full build and test history is in [JOURNEY.md](docs/JOURNEY.md).
+
+## Quick start (Windows)
+
+**You need:** Windows 10 or 11; an NVIDIA GPU with at least 8 GB of video memory; 16 GB of RAM; about 15 GB of free disk space; [Git](https://git-scm.com/), [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org/) 22 or later. It was developed with an 8 GB GPU and 16 GB of RAM.
+
+1. **Get the code.**
+
+   ```powershell
+   git clone https://github.com/Abdul770562/Content-Intelligence-Platform.git
+   cd Content-Intelligence-Platform
+   ```
+
+2. **Install Ollama and the language model.** Download `ollama-windows-amd64.zip` (version 0.40.22) from the [Ollama releases](https://github.com/ollama/ollama/releases) and extract it to `%LOCALAPPDATA%\Groundwork\ollama`. Then start it in a second terminal and keep that terminal open:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts/start-ollama.ps1
+   ```
+
+   In the first terminal, download the model (3.3 GB):
+
+   ```powershell
+   & "$env:LOCALAPPDATA\Groundwork\ollama\ollama.exe" pull qwen3.5:4b
+   ```
+
+3. **Install the Python packages and the checking models.**
+
+   ```powershell
+   uv sync --project backend
+   powershell -ExecutionPolicy Bypass -File scripts/setup-models.ps1
+   uv run --project backend python -c "from faster_whisper import download_model; download_model('base')"
+   ```
+
+   `setup-models.ps1` downloads MiniCheck-Flan-T5-Large, the injection classifier and bge-small-en-v1.5, about 4 GB, at pinned revisions. It accepts each model only if its weights match the pinned SHA-256, and it is safe to run again. The last line fetches the speech model for recordings (about 140 MB).
+
+4. **Build the interface.**
+
+   ```powershell
+   cd frontend
+   npm install
+   npm run build
+   cd ..
+   ```
+
+5. **Start Contigence.**
+
+   ```powershell
+   uv run --project backend python -m groundwork
+   ```
+
+   Open **http://127.0.0.1:8000**. The server listens on this computer only.
+
+The application itself never downloads anything; models load only from the local caches. To check sentences with Qwen and code alone, set `GROUNDWORK_VERIFIER_MODE=qwen`. The data, meaning the database and your original files, is kept in `data/`, which Git ignores.
+
+## Usage
+
+1. **Add sources** on the New draft page or under Sources: paste text, or upload PDF, DOCX, image or audio files (recordings up to 15 minutes). Mark each one as *I did* (yours) or *Someone else*.
+2. **Say what the post should do**, for whom, and on which platform and form. Optionally set the tone, your voice, emojis, hashtags and a word range.
+3. **Write the draft** and watch the agent's steps. A run usually takes a few minutes, and you can stop it at any time.
+4. **Review the flags.** They are listed most urgent first. Click a sentence to see the passages that back it or disagree, and open them in their source.
+5. **Edit, confirm or delete**, then copy the post. Every edit is checked again, and you can confirm a claim about yourself; a fact about the world needs a source.
+
+To learn your voice, add three or more samples of your own writing under **Voice and niche** and choose *Learn my voice*.
+
+## Tech stack
+
+| Component | Choice | Why |
+|---|---|---|
+| Agent, writer and judge model | Qwen3.5 4B through Ollama 0.40.22 | Strong multi-turn tool use for its size, reads images, and fits an 8 GB GPU with a 16K context ([D-017](docs/DECISIONS.md#d-017-qwen35-4b-on-ollama-with-built-in-tool-calling)) |
+| Independent verifier | MiniCheck-Flan-T5-Large, on the CPU | Built to answer the question this project asks (is this sentence supported by this document?), from another model family, and needs no graphics memory ([D-036](docs/DECISIONS.md#d-036-independent-verifier-minicheck-flan-t5-large)) |
+| Injection classifier | protectai/deberta-v3-base-prompt-injection-v2 | Permissive licence, not gated; runs only while sources are stored ([D-040](docs/DECISIONS.md#d-040-injection-classifier-at-ingestion-spotlighting-kept-off)) |
+| Embeddings | BAAI/bge-small-en-v1.5 | Small (133 MB) and fast on the CPU; used for word alignment, paragraph breaks, repeats and hashtags ([D-046](docs/DECISIONS.md#d-046-alignment-and-a-fact-graph-v1-grounding)) |
+| Speech recognition | faster-whisper `base`, on the CPU | About 20 times faster than real time, and leaves the GPU to the language model |
+| Agent loop | Hand-written, no framework | Full control of limits, permissions and the trace; the runner is about 400 lines ([D-016](docs/DECISIONS.md#d-016-hand-written-agent-loop)) |
+| Backend | Python 3.12, FastAPI, Pydantic, SQLAlchemy | The AI and document libraries are in Python; typed boundaries |
+| Storage and search | SQLite with FTS5 | One file, no server, keyword search built in ([D-011](docs/DECISIONS.md#d-011-sqlite-and-one-process)) |
+| Documents | pypdfium2, python-docx | Permissive licences (PyMuPDF is AGPL) |
+| Frontend | React 19, TypeScript, Vite, plain CSS | No UI or router library; hash routing by hand ([D-045](docs/DECISIONS.md#d-045-contigence-interface-sidebar-shell-and-galley-review)) |
+| Tests | pytest, Ruff, Playwright with the installed Edge | Offline tests with recorded model replies; no browser download |
+
+The choices and the alternatives considered are in [TECH_STACK.md](docs/TECH_STACK.md).
+
+## Known limitations
+
+- **The checker still accepts some invented or exaggerated sentences**, and it flags some correct ones. Read every sentence before you publish. A flag means "please review", not "this is false".
+- **The pre-registered evaluation failed 4 of 6 targets.** Later fixes have been measured only on development material, so they are not proven on new data.
+- **One language and one platform.** English only, on Windows with an NVIDIA GPU. Video isn't supported.
+- **A 4B model drives the agent.** Runs sometimes end at the step limit, and a draft takes a few minutes.
+- **Voice is form only.** Whether drafts sound like their author has not been judged by a person.
+- **One local user.** There is no login, so the server must not be exposed beyond this computer.
+- **Hashtags lose accented letters.** "Repair café" becomes "#RepairCaf"; the draft flags such a tag for you to confirm or remove.
+
+## Roadmap
+
+- Re-measure the checker on new, unseen test material with labels checked by a person.
+- Reduce false flags on real documents and recordings, and raise recall where values are altered.
+- Hybrid retrieval and a reranker, if retrieval misses grow ([Step 13](progress.md#next-action)).
+- A small verifier trained by distillation (Step 9, deferred).
+- More platforms and languages; a packaged installer.
 
 ## Development
 
@@ -81,34 +175,44 @@ The tests need no model or GPU. The browser tests use the installed Microsoft Ed
 ```powershell
 cd backend
 uv sync
-uv run pytest                      # offline, no model needed
-uv run pytest ../evals             # checks the evaluation material and graders
+uv run pytest                      # 1,453 backend tests, offline
+uv run pytest ../evals             # evaluation material and graders
+uv run ruff check
 cd ../frontend
-npm test                           # builds the interface, then browser tests
+npm test                           # builds the interface, then 20 browser tests
 npm run dev                        # live reload; needs the app running too
 cd ..
-uv run --project backend python evals/gate_a/run.py           # needs Ollama
-uv run --project backend python evals/verification/dev.py     # needs Ollama
-uv run --project backend python evals/mvp/run.py              # needs Ollama
+uv run --project backend python evals/gate_a/run.py           # agent benchmark; needs Ollama
 uv run --project backend python evals/dev/run.py              # development set; needs Ollama and MiniCheck
 ```
 
-The API is described at http://127.0.0.1:8000/docs while the app runs.
+While the app runs, the API is described at <http://127.0.0.1:8000/docs>.
 
 ## Documentation
 
 | Document | Contents |
 |---|---|
-| [Progress](progress.md) | Current state, blockers and next steps |
-| [Product specification](docs/PRODUCT_SPEC.md) | Users, workflow and scope |
-| [Architecture](docs/ARCHITECTURE.md) | Agent, verification and data design |
-| [Technology stack](docs/TECH_STACK.md) | Choices and candidates |
-| [Free-tier constraints](docs/FREE_TIER_CONSTRAINTS.md) | Zero-cost rules and hardware limits |
-| [Roadmap](docs/ROADMAP.md) | 12-day plan, evaluation and risks |
-| [Decisions](docs/DECISIONS.md) | Decisions and open questions |
+| [Architecture](docs/ARCHITECTURE.md) | Components, data flow, agent, verification, storage, API and interface |
+| [Journey](docs/JOURNEY.md) | The build history, every evaluation run and what changed because of it |
+| [Decisions](docs/DECISIONS.md) | Fifty decisions (D-001 to D-050) and the open questions |
+| [Technology stack](docs/TECH_STACK.md) | Choices, candidates and benchmark records |
 | [Code map](docs/CODE_MAP.md) | A guided tour of the code |
+| [Product specification](docs/PRODUCT_SPEC.md) | Users, workflow and scope |
+| [Roadmap](docs/ROADMAP.md) | The original 12-day plan, evaluation and risks |
+| [Free-tier constraints](docs/FREE_TIER_CONSTRAINTS.md) | Zero-cost rules and hardware limits |
+| [Progress](progress.md) | Current state and remaining work |
 | [Claude Code setup](docs/CLAUDE_CODE_SETUP.md) | Development tool record |
 
-## Licence
+## Licences and credits
 
-[MIT](LICENSE)
+Contigence is released under the [MIT licence](LICENSE). The models and assets it uses keep their own licences:
+
+| Component | Licence |
+|---|---|
+| [Qwen3.5 4B](https://huggingface.co/Qwen/Qwen3.5-4B) (Alibaba Qwen team) | Apache-2.0 |
+| [MiniCheck-Flan-T5-Large](https://huggingface.co/lytang/MiniCheck-Flan-T5-Large) (Liyan Tang et al.) | MIT; base model Flan-T5, Apache-2.0 |
+| [deberta-v3-base-prompt-injection-v2](https://huggingface.co/protectai/deberta-v3-base-prompt-injection-v2) (Protect AI) | Apache-2.0; base model DeBERTa v3, MIT |
+| [bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) (BAAI) | MIT |
+| [faster-whisper](https://github.com/SYSTRAN/faster-whisper) `base` (SYSTRAN; Whisper by OpenAI) | MIT |
+| IBM Plex Sans, IBM Plex Mono, Newsreader fonts | SIL Open Font License 1.1 ([files](frontend/public/fonts)) |
+| [unslop](https://heydamir.design/unslop) design skill by Damir Sokolovsky, used to guide the interface design | CC BY 4.0 |

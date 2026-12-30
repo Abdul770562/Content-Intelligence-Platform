@@ -109,9 +109,13 @@ In this order:
 
 Author voice profile learnt from writing samples, editable and switchable per run; formats for LinkedIn, X (post and thread) and Instagram (caption and carousel text), with goal, readers, tone wishes, hashtags and the number of posts or slides ([D-034](DECISIONS.md#d-034-author-voice-and-platform-formats-brought-forward)). Verification is unchanged: the voice and the platform decide how a post reads, never what it may claim.
 
-### Deferred until after the MVP
+### Added after the MVP, in v1
 
-A second small model as the checker ([D-032](DECISIONS.md#d-032-second-checker-model-after-the-mvp-release-postponed)), learning from edits, web research, other platforms, scanned PDFs, slide files, speaker identification, languages other than English, login, public deployment, publishing to social networks and video.
+An independent second checker model, MiniCheck ([D-036](DECISIONS.md#d-036-independent-verifier-minicheck-flan-t5-large)); three warning levels ([D-039](DECISIONS.md#d-039-clearing-threshold-stays-09-three-warning-levels)); an injection classifier at ingestion ([D-040](DECISIONS.md#d-040-injection-classifier-at-ingestion-spotlighting-kept-off)); emoji control and a niche vocabulary ([D-044](DECISIONS.md#d-044-emoji-placement-niche-vocabulary-and-personal-settings-kept-from-the-agent)); the Contigence interface ([D-045](DECISIONS.md#d-045-contigence-interface-sidebar-shell-and-galley-review)); alignment and a fact graph ([D-046](DECISIONS.md#d-046-alignment-and-a-fact-graph-v1-grounding)); the voice as a checked rewrite, hashtags from the sources and paragraphs by code ([D-047](DECISIONS.md#d-047-v1-agent-voice-and-form)).
+
+### Deferred
+
+Learning from edits, web research, platforms beyond LinkedIn, X and Instagram, scanned PDFs, slide files, speaker identification, languages other than English, login, public deployment, publishing to social networks and video.
 
 ### Will not build
 

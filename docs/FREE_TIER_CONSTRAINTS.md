@@ -15,21 +15,24 @@ The owner's rule is no reliance on paid model providers. This project applies it
 
 Internet access is needed to install packages and download models. After that, the app must work offline.
 
-## Planned components
+## Components
 
-Licences and sizes were read from official pages on 2026-12-13 unless noted. Check them again before installing.
+What Contigence v1 uses; every item is free and runs locally. Licences and sizes were read from official pages on 2026-12-13 unless noted. Check them again before installing.
 
 | Need | Candidate | Download | Licence |
 |---|---|---|---|
 | Model runtime | [Ollama](https://docs.ollama.com/windows) 0.40.22, standalone zip | 1.8 GB; at least 4 GB of space | [MIT](https://github.com/ollama/ollama) |
-| Text, tools and images | Qwen3.5 4B, with two fallbacks | 3.3 GB; fallbacks 6.6 and 6.0 GB ([comparison](TECH_STACK.md#model-candidates)) | Apache-2.0 |
-| Speech | [faster-whisper](https://pypi.org/project/faster-whisper/) `base` first; `small` only with the owner's approval | `base` is already on the laptop; `small` 0.49 GB | MIT |
-| Embeddings | [bge-small-en-v1.5](https://qdrant.github.io/fastembed/examples/Supported_Models/) with fastembed | 67 MB (read 2026-12-12) | MIT; fastembed is Apache-2.0 |
+| Text, tools and images | Qwen3.5 4B; two fallbacks were listed and never needed | 3.3 GB; fallbacks 6.6 and 6.0 GB ([comparison](TECH_STACK.md#model-candidates)) | Apache-2.0 |
+| Speech | [faster-whisper](https://pypi.org/project/faster-whisper/) `base`; `small` only with the owner's approval | `base` about 140 MB, fetched once with the command in the README; `small` 0.49 GB | MIT |
+| Embeddings | [bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) through Transformers (D-046) | 133 MB | MIT |
+| Independent verifier | [MiniCheck-Flan-T5-Large](https://huggingface.co/lytang/MiniCheck-Flan-T5-Large) (D-036) | About 3.1 GB | MIT |
+| Injection classifier | [deberta-v3-base-prompt-injection-v2](https://huggingface.co/protectai/deberta-v3-base-prompt-injection-v2) (D-040) | 738 MB | Apache-2.0 |
+| Model libraries | PyTorch (CPU build), Transformers, safetensors, sentencepiece | PyTorch CPU about 580 MB on disk | BSD-3-Clause and Apache-2.0 |
 | PDF | [pypdfium2](https://pypi.org/project/pypdfium2/) | Not checked | BSD-3-Clause and Apache-2.0 |
 | DOCX | [python-docx](https://pypi.org/project/python-docx/) | Not checked | MIT |
 | Database | SQLite | Included with Python | Public domain |
 
-These are candidates. Unresolved choices are listed in [DECISIONS.md](DECISIONS.md#unresolved).
+Unresolved choices are listed in [DECISIONS.md](DECISIONS.md#unresolved). `scripts/setup-models.ps1` downloads the verifier, the classifier and the embedding model at pinned revisions; the app itself never downloads anything.
 
 ## Hardware
 
@@ -63,7 +66,7 @@ Switching to a hosted model or a fixed workflow is not an option on this list.
 
 ## Public deployment
 
-Out of scope for the MVP. The agent needs a GPU-class computer, and no free host has been confirmed to provide one. The MVP is shown through a local demonstration and a recording. Local development must keep working without any hosting even if deployment is added later.
+Out of scope for v1. The agent needs a GPU-class computer, and no free host has been confirmed to provide one. Contigence is shown through a local demonstration and a recording. Local development must keep working without any hosting even if deployment is added later.
 
 ## Safeguards
 

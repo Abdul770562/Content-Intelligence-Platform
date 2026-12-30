@@ -8,7 +8,7 @@ How this repository and its Claude Code tools were set up. Project status is in 
 
 | Item | Value |
 |---|---|
-| Project | Groundwork |
+| Project | Groundwork, named Contigence since 2026-12-30 |
 | GitHub | https://github.com/Abdul770562/Content-Intelligence-Platform (public) |
 | Remote | `origin`, the GitHub URL above, for fetch and push |
 | Branch | `main`, set to track `origin/main` |
@@ -25,7 +25,7 @@ How this repository and its Claude Code tools were set up. Project status is in 
 | Scope | Local: active only in this repository, on this computer |
 | Settings file | `.claude/settings.local.json`, ignored by Git |
 
-No other third-party plugins or skills are installed for this repository.
+No other third-party plugins are installed for this repository. On 2026-12-30, with the owner's approval, the [unslop](https://heydamir.design/unslop) design skill by Damir Sokolovsky (CC BY 4.0) was installed at user level and used for the Contigence interface ([D-045](DECISIONS.md#d-045-contigence-interface-sidebar-shell-and-galley-review)); its credit is in the README.
 
 ## Verification (2026-12-13)
 

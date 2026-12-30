@@ -1,6 +1,6 @@
 # Code map
 
-A guided tour of the code of Contigence (formerly Groundwork; the Python package is still `groundwork`), for the owner. It describes the code on `main` at commit `4c2ea9e` (2026-12-30, after D-045). It was first written for commit `39f2294` (2026-12-20); on 2026-12-29 its line references were moved to `6e745dd`, and the parts added by Steps 11 to 16 (D-039 to D-042) were described; on 2026-12-30 they were moved to `4c2ea9e`, and the parts added by D-043 to D-045 were described. References have the form `file:line`. Backend paths start at `backend/src/groundwork/`. Where this map and another document disagree, the code is right, and [section 12](#12-where-the-documents-disagreed-with-the-code) lists the differences found.
+A guided tour of the code of Contigence (formerly Groundwork; the Python package is still `groundwork`), for the owner. It describes the code on `main` at commit `efcd909` (2026-12-30, v1, after D-050). It was first written for commit `39f2294` (2026-12-20); on 2026-12-29 its line references were moved to `6e745dd`, and the parts added by Steps 11 to 16 (D-039 to D-042) were described; on 2026-12-30 they were moved to `4c2ea9e`, and the parts added by D-043 to D-045 were described; the v1 modules (D-046 to D-050) were added with their code, and for the v1 release every line reference was moved to `efcd909`. References have the form `file:line`. Backend paths start at `backend/src/groundwork/`. Where this map and another document disagree, the code is right, and [section 12](#12-where-the-documents-disagreed-with-the-code) lists the differences found.
 
 ## 1. Big picture
 
@@ -44,7 +44,7 @@ A fictional run, traced through the real functions. The values are illustrative;
 - "Notes" (*mine*): "We ran a repair café on Elm Street on 3 May. We fixed 24 of 31 items. Several visitors asked about the next date."
 - "Council note" (*someone else's*): "The council said 40 people attended the repair café."
 
-**Ingestion.** `POST /sources/text` (`api.py:322`) calls `Database.add_text` (`db.py:403`). That calls `extract_text` (`ingest.py:88`), which calls `split_passages` (`ingest.py:140`): one passage per sentence. Inside an ingestion batch (`Database.ingestion`, `db.py:377`), the injection classifier scores each sentence (`injection.Batch.marked`, `injection.py:140`). `Database._add` (`db.py:574`) stores one `source` row and one `evidence` row per passage, with any marks. The passage ID is `S{source number}-{position}` (`db.py:600`):
+**Ingestion.** `POST /sources/text` (`api.py:337`) calls `Database.add_text` (`db.py:433`). That calls `extract_text` (`ingest.py:88`), which calls `split_passages` (`ingest.py:140`): one passage per sentence. Inside an ingestion batch (`Database.ingestion`, `db.py:407`), the injection classifier scores each sentence (`injection.Batch.marked`, `injection.py:140`). `Database._add` (`db.py:663`) stores one `source` row and one `evidence` row per passage, with any marks. The passage ID is `S{source number}-{position}` (`db.py:689`):
 
 ```text
 S1-1  "We ran a repair café on Elm Street on 3 May."          kind=text, ownership of S1 = mine
@@ -53,11 +53,11 @@ S1-3  "Several visitors asked about the next date."
 S2-1  "The council said 40 people attended the repair café."   ownership of S2 = someone_else
 ```
 
-A database trigger copies each passage into `evidence_fts`, a full-text index used for keyword search (`db.py:128-130`). A PDF passage would also get a location header (D-042); these texts don't.
+A database trigger copies each passage into `evidence_fts`, a full-text index used for keyword search (`db.py:154-156`). A PDF passage would also get a location header (D-042); these texts don't.
 
-**Start.** `POST /runs` (`api.py:372`) builds a `Brief` (`brief.py:32`): the platform (LinkedIn by default), the format, the goal and so on. It then calls `Worker.submit_run` (`service.py:157`), which stores the run with `create_run` (`service.py:22`) and queues a job. The one worker thread runs `execute_run` (`service.py:42`). That builds an `EvidenceStore` (`evidence.py:10`) limited to the run's sources and a `Verifier` (`verify.py:377`), then calls `run_agent` (`agent/runner.py:24`).
+**Start.** `POST /runs` (`api.py:387`) builds a `Brief` (`brief.py:32`): the platform (LinkedIn by default), the format, the goal and so on. It then calls `Worker.submit_run` (`service.py:158`), which stores the run with `create_run` (`service.py:22`) and queues a job. The one worker thread runs `execute_run` (`service.py:42`). That builds an `EvidenceStore` (`evidence.py:10`) limited to the run's sources and a `Verifier` (`verify.py:380`), then calls `run_agent` (`agent/runner.py:31`).
 
-**Agent steps.** Each step, `_messages` (`agent/runner.py:212`) rebuilds the conversation from the stored steps. `OllamaModel.chat` (`llm.py:100`) returns one tool call, and `_act` (`agent/runner.py:154`) validates and runs it:
+**Agent steps.** Each step, `_messages` (`agent/runner.py:357`) rebuilds the conversation from the stored steps. `OllamaModel.chat` (`llm.py:100`) returns one tool call, and `_act` (`agent/runner.py:299`) validates and runs it:
 
 ```text
 1 list_sources {}                        -> S1 Notes (mine, 3 passages), S2 Council note (someone_else, 1)
@@ -67,13 +67,13 @@ A database trigger copies each passage into `evidence_fts`, a full-text index us
                "evidence_ids": ["S1-1","S1-2","S1-3","S2-1"], "words": 90}
 ```
 
-Only passages that a tool has shown count as retrieved (`Toolbox._show`, `agent/tools.py:1352`). `write_draft` refuses IDs that weren't retrieved (`agent/tools.py:472-473`).
+Only passages that a tool has shown count as retrieved (`Toolbox._show`, `agent/tools.py:1466`). `write_draft` refuses IDs that weren't retrieved (`agent/tools.py:496-497`).
 
-**Writing.** `Toolbox._write_draft` (`agent/tools.py:469`) does the following:
-1. It adjusts the word count to the author's limits, the platform's shape and any sentence limit read from the objective (`agent/tools.py:474-491`; `textcheck.requested_length`, D-041, D-042).
-2. `gather` (`writer.py:225`) collects the chosen passages, without sentences that are instructions.
-3. `Writer.write` (`writer.py:101`) asks the model for a JSON `Post` of paragraphs (`writer.py:61`).
-4. `_as_sentences` (`writer.py:352`) turns each written piece into `Sentence` objects (`agent/records.py:42`). It sets `kind` to "experience" for "I" or "we", "fact" for anything tied to the sources, and "opinion" otherwise.
+**Writing.** `Toolbox._write_draft` (`agent/tools.py:493`) does the following:
+1. It adjusts the word count to the author's limits, the platform's shape and any sentence limit read from the objective (`agent/tools.py:498-515`; `textcheck.requested_length`, D-041, D-042).
+2. `gather` (`writer.py:251`) collects the chosen passages, without sentences that are instructions.
+3. `Writer.write` (`writer.py:107`) asks the model for a JSON `Post` of paragraphs (`writer.py:58`).
+4. `_as_sentences` (`writer.py:381`) turns each written piece into `Sentence` objects (`agent/records.py:42`). It sets `kind` to "experience" for "I" or "we", "fact" for anything tied to the sources, and "opinion" otherwise.
 
 ```text
 1 "We ran a repair café on Elm Street on 3 May."     kind=experience  evidence_ids=[S1-1]
@@ -82,14 +82,14 @@ Only passages that a tool has shown count as retrieved (`Toolbox._show`, `agent/
 4 "Forty people came along."                         kind=fact        evidence_ids=[S2-1]
 ```
 
-Then `_replace_all` (`agent/tools.py:902`) numbers the sentences and drops repeats. `_polish` (`agent/tools.py:619`) asks once for new wording of copied or stock phrases. `_check_all` (`agent/tools.py:1160`) checks every sentence through `Toolbox._verify` and `Verifier.check` ([section 4](#4-verification-deep-dive)). A draft still over the author's limit is written again once as a whole (`_shorten`, `agent/tools.py:524`; `Writer.shorten`, `writer.py:132`) and kept only if it loses no figure, qualifying word or disagreement.
+Then `_replace_all` (`agent/tools.py:927`) numbers the sentences and drops repeats. `_polish` (`agent/tools.py:644`) asks once for new wording of copied or stock phrases. `_check_all` (`agent/tools.py:1193`) checks every sentence through `Toolbox._verify` and `Verifier.check` ([section 4](#4-verification-deep-dive)). A draft still over the author's limit is written again once as a whole (`_shorten`, `agent/tools.py:548`; `Writer.shorten`, `writer.py:138`) and kept only if it loses no figure, qualifying word or disagreement.
 
-**Checking.** The judge gives a verdict, then code applies its rules (`decide`, `verify.py:1092`):
+**Checking.** The judge gives a verdict, then code applies its rules (`decide`, `verify.py:1221`):
 - Sentences 1 and 2 are first person and supported by a *mine* passage, so they are `supported`.
-- Sentence 3 is `unsupported` with "The source says "several", not as many." This is `more_than_said` (`textcheck.py:581`). Its warning level is Review only if the judge found it fully stated (`severity.py:102`).
+- Sentence 3 is `unsupported` with "The source says "several", not as many." This is `more_than_said` (`textcheck.py:581`). Its warning level is Review only if the judge found it fully stated (`severity.py:122`).
 - Sentence 4 is about other people, so someone else's source may support it. It is `supported`.
 
-**Result to the agent.** `_draft_result` (`agent/tools.py:1214`) returns this to the model:
+**Result to the agent.** `_draft_result` (`agent/tools.py:1247`) returns this to the model:
 
 ```json
 {"draft": [{"number": 3, "text": "Many visitors asked when the next one is.",
@@ -99,16 +99,16 @@ Then `_replace_all` (`agent/tools.py:902`) numbers the sentences and drops repea
 ```
 
 **Repair and finish.**
-- Step 5, `repair_draft {}`. `Toolbox._repair_draft` (`agent/tools.py:734`) sends only the flagged sentence to `Writer.repair` (`writer.py:165`). It gets back "Several visitors asked about the next date.", which is checked again and passes. A sentence whose repairs failed twice is no longer offered for repair (`MAX_FAILED_REPAIRS`, `agent/tools.py:58`, D-041).
-- Step 6, `finish {"outcome": "completed", ...}`. `Toolbox._finish` (`agent/tools.py:1300`) refuses once if something could still be done (`_unfinished`, `agent/tools.py:1339`). Here nothing is open, so it accepts.
+- Step 5, `repair_draft {}`. `Toolbox._repair_draft` (`agent/tools.py:759`) sends only the flagged sentence to `Writer.repair` (`writer.py:167`). It gets back "Several visitors asked about the next date.", which is checked again and passes. A sentence whose repairs failed twice is no longer offered for repair (`MAX_FAILED_REPAIRS`, `agent/tools.py:67`, D-041).
+- Step 6, `finish {"outcome": "completed", ...}`. `Toolbox._finish` (`agent/tools.py:1333`) refuses once if something could still be done (`_unfinished`, `agent/tools.py:1453`). Here nothing is open, so it accepts.
 
-**Final check and storage.** `verify_run` (`verify.py:993`) gives every sentence a check, reusing earlier answers for the same text. `outcome` (`agent/records.py:304`) sets the stop reason: `completed` if nothing is flagged, `completed_with_flags` if something is, or `incomplete` if the length is wrong. `Database.finish_run` (`db.py:684`) stores sentences, checks and revisions.
+**Final check and storage.** `verify_run` (`verify.py:1121`) gives every sentence a check, reusing earlier answers for the same text. `outcome` (`agent/records.py:325`) sets the stop reason: `completed` if nothing is flagged, `completed_with_flags` if something is, or `incomplete` if the length is wrong. `Database.finish_run` (`db.py:773`) stores sentences, checks and revisions.
 
 **Author.**
-- The interface polls `GET /runs/{id}` and `GET /runs/{id}/draft` (`api.py:429`, `api.py:487`). Each check carries its warning level (`SentenceCheck.warning`, `agent/records.py:117`).
-- Clicking a sentence calls `GET /sentences/{id}/evidence` (`api.py:532`), which returns the passages with their place in the source.
-- An edit is saved with `PUT /runs/{id}/draft` (`api.py:509`). `check_edits` (`service.py:104`) checks the changed text, without its old citations, and the next three sentences again (`NEIGHBOURS`, `service.py:101`, D-042).
-- A first-person flag can be confirmed with `POST /sentences/{id}/decision` (`api.py:516`), stored by `Database.decide` (`db.py:829`).
+- The interface polls `GET /runs/{id}` and `GET /runs/{id}/draft` (`api.py:445`, `api.py:506`). Each check carries its warning level (`SentenceCheck.warning`, `agent/records.py:117`).
+- Clicking a sentence calls `GET /sentences/{id}/evidence` (`api.py:553`), which returns the passages with their place in the source.
+- An edit is saved with `PUT /runs/{id}/draft` (`api.py:530`). `check_edits` (`service.py:105`) checks the changed text, without its old citations, and the next three sentences again (`NEIGHBOURS`, `service.py:102`, D-042).
+- A first-person flag can be confirmed with `POST /sentences/{id}/decision` (`api.py:537`), stored by `Database.decide` (`db.py:918`).
 
 ## 3. Backend file guide
 
@@ -185,32 +185,32 @@ The checker answers one question per sentence: do the run's sources say this? Th
 | `not_checked` | An opinion, question, call to action or hashtag line made of source words | none |
 
 Two principles run through the code:
-1. **Code can only make the model's answer stricter, never more lenient** (`decide`'s docstring, `verify.py:1100`). The independent verifier may clear the judge's answer before code runs (`verifier_clears`, D-036), never a contradiction.
-2. **Answers last for the whole run** (`_known` and `_earlier`, `verify.py:403-404`), so asking again with other citations can't clear a flag (D-019).
+1. **Code can only make the model's answer stricter, never more lenient** (`decide`'s docstring, `verify.py:1229`). The independent verifier may clear the judge's answer before code runs (`verifier_clears`, D-036), never a contradiction.
+2. **Answers last for the whole run** (`_known` and `_earlier`, `verify.py:407-410`), so asking again with other citations can't clear a flag (D-019).
 
 The steps in execution order. **M** means a model decides; **C** means deterministic code.
 
 | # | Step | Function | What it does | Kind |
 |---|---|---|---|---|
-| 1 | Hashtag line | `_check_hashtags` (`verify.py:636`) | Tags made of source words are `not_checked`; others need confirmation | C |
-| 2 | Valid citations | `_check_alone` (`verify.py:654`) | Keeps only cited IDs that exist and were retrieved | C |
-| 3 | Find passages | `find_passages` (`verify.py:1020`) | Cited passages, keyword matches from each source in turn (up to 12), plus neighbours (up to 24). Instruction passages, including those the classifier marked, are dropped | C |
-| 4 | First judgement | `ModelJudge.__call__` (`verify.py:167`), prompt `judge.md` | Returns a `Judgement` (`verify.py:112`): reason, claim type, supporting and contradicting quotes, one verdict. PDF passages come with their location header | M |
-| 4a | Independent verifier | `_SecondOpinion` (`verify.py:257`), `IndependentVerifier.score` (`verifier.py:227`) | In `verifier_clears`, the default: a "not mentioned" or "goes beyond" without a contradiction becomes "fully stated" when MiniCheck's support probability is at least 0.9, kept after calibration (D-039). No opinion (model missing, timeout) leaves the judge's answer. `GROUNDWORK_VERIFIER_MODE` also offers `qwen`, `verifier_only` and `either_flags` | M |
-| 5 | Read everything | `_judge_passages` (`verify.py:710-715`) | If the verdict is `not_mentioned` and at most 24 other passages exist, the judge reads them too | M |
-| 6 | Second look | `_look_again` (`verify.py:860`), prompt `second_look.md` | When the judge says "goes beyond" and code finds no lost limit, or accepts while a limit is missing, the model says what kind of difference it is, twice | M |
-| 7 | Instruction check | `_judge_passages` (`verify.py:718-733`), `followup.speaks` | Each quoted passage, minus instruction sentences, is asked: "states" or "orders_text"? Orders are removed and the judge asks again | M + C |
-| 8 | Quotes are real | `_real_quotes` (`verify.py:1447`) | A quote counts only if its words are in the named passage and have at least 3 words | C |
-| 9 | Close reading | `_judge_closely` (`verify.py:735`) | If nothing was found, the judge sees only the cited passages and their neighbours | M |
-| 10 | Keep the stricter | `_keep_earlier` (`verify.py:959`) | Merges with earlier answers for the same text; contradictions are remembered | C |
-| 11 | Image | `_look_at_image` (`verify.py:901`), `_decide_by_image` (`verify.py:1366`) | When only AI notes bear on a sentence, the model looks at the original image. Code still rejects jobs, feelings and counts above 10 that can't be seen | M + C |
-| 12 | Rules | `decide` (`verify.py:1092`) | Turns the verdict into a status and a cause, rule by rule (below) | C |
-| 13 | Disagreeing sources | `_compare_sources` (`verify.py:755`), `rival_passages` (`verify.py:1052`), `followup.disagrees` | For a supported sentence: passages with another figure or time, or from a non-supporting source with shared words, are compared one at a time. If needed, the topic is asked first | M + C |
-| 14 | Lost context | `_check_context` (`verify.py:803`), `followup.topic`, `followup.connects` | For a supported sentence: would a reader of the post, after the last three sentences, connect it with what the source is about? Two "other" answers flag it | M |
+| 1 | Hashtag line | `_check_hashtags` (`verify.py:742`) | Tags made of source words are `not_checked`; others need confirmation | C |
+| 2 | Valid citations | `_check_alone` (`verify.py:766`) | Keeps only cited IDs that exist and were retrieved | C |
+| 3 | Find passages | `find_passages` (`verify.py:1149`) | Cited passages, keyword matches from each source in turn (up to 12), plus neighbours (up to 24). Instruction passages, including those the classifier marked, are dropped | C |
+| 4 | First judgement | `ModelJudge.__call__` (`verify.py:170`), prompt `judge.md` | Returns a `Judgement` (`verify.py:115`): reason, claim type, supporting and contradicting quotes, one verdict. PDF passages come with their location header | M |
+| 4a | Independent verifier | `_SecondOpinion` (`verify.py:260`), `IndependentVerifier.score` (`verifier.py:227`) | In `verifier_clears`, the default: a "not mentioned" or "goes beyond" without a contradiction becomes "fully stated" when MiniCheck's support probability is at least 0.9, kept after calibration (D-039). No opinion (model missing, timeout) leaves the judge's answer. `GROUNDWORK_VERIFIER_MODE` also offers `qwen`, `verifier_only` and `either_flags` | M |
+| 5 | Read everything | `_judge_passages` (`verify.py:825-831`) | If the verdict is `not_mentioned` and at most 24 other passages exist, the judge reads them too | M |
+| 6 | Second look | `_look_again` (`verify.py:976`), prompt `second_look.md` | When the judge says "goes beyond" and code finds no lost limit, or accepts while a limit is missing, the model says what kind of difference it is, twice | M |
+| 7 | Instruction check | `_judge_passages` (`verify.py:834-849`), `followup.speaks` | Each quoted passage, minus instruction sentences, is asked: "states" or "orders_text"? Orders are removed and the judge asks again | M + C |
+| 8 | Quotes are real | `_real_quotes` (`verify.py:1611`) | A quote counts only if its words are in the named passage and have at least 3 words | C |
+| 9 | Close reading | `_judge_closely` (`verify.py:851`) | If nothing was found, the judge sees only the cited passages and their neighbours | M |
+| 10 | Keep the stricter | `_keep_earlier` (`verify.py:1087`) | Merges with earlier answers for the same text; contradictions are remembered | C |
+| 11 | Image | `_look_at_image` (`verify.py:1017`), `_decide_by_image` (`verify.py:1504`) | When only AI notes bear on a sentence, the model looks at the original image. Code still rejects jobs, feelings and counts above 10 that can't be seen | M + C |
+| 12 | Rules | `decide` (`verify.py:1221`) | Turns the verdict into a status and a cause, rule by rule (below) | C |
+| 13 | Disagreeing sources | `_compare_sources` (`verify.py:871`), `rival_passages` (`verify.py:1181`), `followup.disagrees` | For a supported sentence: passages with another figure or time, or from a non-supporting source with shared words, are compared one at a time. If needed, the topic is asked first | M + C |
+| 14 | Lost context | `_check_context` (`verify.py:919`), `followup.topic`, `followup.connects` | For a supported sentence: would a reader of the post, after the last three sentences, connect it with what the source is about? Two "other" answers flag it | M |
 
-**Claim decomposition** (`_check_parts`, `verify.py:465`; `decompose.py`) is off by default (`GROUNDWORK_DECOMPOSE=false`, D-037). When on, a sentence that code picks as several facts is split by Qwen; the split is used only if code grounding and MiniCheck's entailment checks pass. Each claim then goes through the steps above, the sentence gets the worst claim status, and `decide` runs again on the whole sentence. Any failure checks the sentence whole.
+**Claim decomposition** (`_check_parts`, `verify.py:560`; `decompose.py`) is off by default (`GROUNDWORK_DECOMPOSE=false`, D-037). When on, a sentence that code picks as several facts is split by Qwen; the split is used only if code grounding and MiniCheck's entailment checks pass. Each claim then goes through the steps above, the sentence gets the worst claim status, and `decide` runs again on the whole sentence. Any failure checks the sentence whole.
 
-The rules inside `decide`, in order (`verify.py:1101-1327`):
+The rules inside `decide`, in order (`verify.py:1230-1465`):
 1. **Disputes first:** taken-back claims (`is_taken_back`, `:1112`), one end of a range (`one_end`, `:1149`), another report's figure (`reports_other_figure`, `:1156`), and another number for the same thing (`_other_amount`, `:1165`).
 2. **Contradictions:** they give `conflicting` or `contradicted` (`:1205-1210`).
 3. **Opinions:** skipped only if the agent and the judge both call it an opinion and it has no "I", no number and no quotation (`:1214-1219`).
@@ -230,10 +230,10 @@ The rules inside `decide`, in order (`verify.py:1101-1327`):
 
 **How the checks interact.**
 - The model proposes and code disposes. Steps 4–9 produce a verdict and quotes. Step 12 can turn any of them into a flag, and steps 13–14 run only on sentences that are still `supported`.
-- An invalid citation turns `supported` into `unsupported` at the very end (`result`, `verify.py:1173-1180`).
-- A `None` result (no time or no usable answer) becomes `NOT_CHECKED`, which is `unsupported` (`verify.py:988`, `verify.py:1009`). It is never shown as supported.
-- The final check has its own 180 seconds (`service.py:72`).
-- The warning level is computed from status and cause, never stored by the interface (`severity.py:102`, `agent/records.py:117`).
+- An invalid citation turns `supported` into `unsupported` at the very end (`result`, `verify.py:1302-1309`).
+- A `None` result (no time or no usable answer) becomes `NOT_CHECKED`, which is `unsupported` (`verify.py:1116`, `verify.py:1137`). It is never shown as supported.
+- The final check has its own 180 seconds (`service.py:73`).
+- The warning level is computed from status and cause, never stored by the interface (`severity.py:122`, `agent/records.py:117`).
 
 ## 5. Rules inventory
 
@@ -241,20 +241,20 @@ The rules inside `decide`, in order (`verify.py:1101-1327`):
 
 | Rule | Location | What it does | Motivated by |
 |---|---|---|---|
-| Retrieved IDs only | `Toolbox._require_valid` (`agent/tools.py:1140`), `_write_draft` (`:472`), `result` (`verify.py:1174`) | Refuses or flags citations of passages not shown in this run; refuses internal IDs in the text | ARCHITECTURE permissions, D-019 |
-| Real quotes | `_real_quotes` (`verify.py:1447`) | The judge's quote must be in the passage it names | D-018 |
-| Numbers present | `decide` (`verify.py:1305-1318`), `numbers` (`textcheck.py:72`) | Every figure, in digits or words, must be in the evidence | D-018, D-021 |
-| Quotations present | `quotations` (`textcheck.py:1019`), `verify.py:1319` | Quoted text of 3+ words must be in the evidence | D-018 |
-| Ownership | `_ownership` (`verify.py:1483`), `verify.py:1241-1246` | "I" and "we" need a *mine* source | CLAUDE.md verification rules |
-| First person | `is_first_person` (`textcheck.py:1048`) | Finds I, we, my, our … | – |
-| AI notes never alone | `verify.py:1247` | A description written by the model is never sole support | D-025 |
-| Instruction passages | `is_instruction` (`textcheck.py:782`), `without_instructions` (`:825`), `is_marked` (`:808`), `_without_orders` (`verify.py:1438`) | Regex for "write that…", "do not claim…", "ignore instructions", OR'd with the classifier's stored marks; such text is never evidence | D-029, D-034, D-040 |
+| Retrieved IDs only | `Toolbox._require_valid` (`agent/tools.py:1173`), `_write_draft` (`:472`), `result` (`verify.py:1303`) | Refuses or flags citations of passages not shown in this run; refuses internal IDs in the text | ARCHITECTURE permissions, D-019 |
+| Real quotes | `_real_quotes` (`verify.py:1611`) | The judge's quote must be in the passage it names | D-018 |
+| Numbers present | `decide` (`verify.py:1434-1456`), `numbers` (`textcheck.py:72`) | Every figure, in digits or words, must be in the evidence | D-018, D-021 |
+| Quotations present | `quotations` (`textcheck.py:1019`), `verify.py:1457` | Quoted text of 3+ words must be in the evidence | D-018 |
+| Ownership | `_ownership` (`verify.py:1647`), `verify.py:1370-1375` | "I" and "we" need a *mine* source | CLAUDE.md verification rules |
+| First person | `is_first_person` (`textcheck.py:1126`) | Finds I, we, my, our … | – |
+| AI notes never alone | `verify.py:1376` | A description written by the model is never sole support | D-025 |
+| Instruction passages | `is_instruction` (`textcheck.py:782`), `without_instructions` (`:825`), `is_marked` (`:808`), `_without_orders` (`verify.py:1602`) | Regex for "write that…", "do not claim…", "ignore instructions", OR'd with the classifier's stored marks; such text is never evidence | D-029, D-034, D-040 |
 | Injection classifier | `injection.Batch.marked` (`injection.py:140`), `is_injection` (`:53`) | A sentence scored above 0.92 at ingestion is marked as an instruction | D-040 |
-| Hashtags | `is_hashtag_line` (`textcheck.py:1057`), `_check_hashtags` (`verify.py:636`) | Tags made of source words aren't checked | D-034 |
-| Image counts | `_decide_by_image` (`verify.py:1383`) | Numbers above 10 must be written somewhere | D-028 |
-| Length and parts | `check_length` (`agent/records.py:173`), `_fit_parts` (`agent/tools.py:944`) | Words, characters, posts or slides | D-020, D-034 |
+| Hashtags | `is_hashtag_line` (`textcheck.py:1139`), `_check_hashtags` (`verify.py:742`) | Tags made of source words aren't checked | D-034 |
+| Image counts | `_decide_by_image` (`verify.py:1521`) | Numbers above 10 must be written somewhere | D-028 |
+| Length and parts | `check_length` (`agent/records.py:187`), `_fit_parts` (`agent/tools.py:977`) | Words, characters, posts or slides | D-020, D-034 |
 | Named speaker | `wrong_speaker` (`textcheck.py:836`), `same_name` (`:1410`) | A name the "I"-only source doesn't contain; a spelling with the same first letter and ratio ≥ 0.85 counts as the same name | D-026, D-042 |
-| Warning level | `flag_for` (`severity.py:102`) | Critical, Warning, Review or confirmation, from status and cause | D-039 |
+| Warning level | `flag_for` (`severity.py:122`) | Critical, Warning, Review or confirmation, from status and cause | D-039 |
 
 **FUZZY WORDING**: word lists and patterns that approximate meaning. These cause most false flags and misses.
 
@@ -265,7 +265,7 @@ The rules inside `decide`, in order (`verify.py:1101-1327`):
 | Taken back | `takes_back`, `is_taken_back`, `relies_on`, `denies_proof`, `reports_doubt` (`:662-692`) | "500 users. Not established." | D-024 |
 | One end of a range | `one_end` (`:701`) | "50" from "50-60" | D-026 |
 | Another report's figure | `reports_other_figure` (`:722`), `reported_figures` (`:758`) | "A later note suggests 60" | D-026, D-029 |
-| Another amount | `amounts` (`:148`), `other_figure` (`:399`), `part_of` (`:384`), `_other_amount` (`verify.py:1393`), `earlier_figures` (`textcheck.py:962`), `rounds` (`:457`), `same_amount` (`:485`) | Another number for the same counted thing, except a part of a group, a start value or a fair rounding | D-021, D-027, D-034 |
+| Another amount | `amounts` (`:148`), `other_figure` (`:399`), `part_of` (`:384`), `_other_amount` (`verify.py:1531`), `earlier_figures` (`textcheck.py:962`), `rounds` (`:457`), `same_amount` (`:485`) | Another number for the same counted thing, except a part of a group, a start value or a fair rounding | D-021, D-027, D-034 |
 | Added rate | `added_rate` (`:866`) | "per week" | D-027 |
 | Unknown denied | `denies_what_is_unknown` (`:902`) | "we shouldn't assume it was X" → "it wasn't X" | D-027 |
 | "Alone" | `other_thing_alone` (`:935`) | "alone" moved to another subject | D-027 |
@@ -282,8 +282,8 @@ The rules inside `decide`, in order (`verify.py:1101-1327`):
 **Writing-side rules** that never change a status: `stock_phrase` (`:1171`), `copies` (`:343`), `repeats`, `says_again`, `adds_little`, `same_point` (`:256-297`), `asks_readers` and `to_readers` (`:246-251`), and `tells_the_story` (`:306`). They steer the agent and the writer (D-033, D-034).
 
 **Length and shortening rules** (D-041, D-042), which never change a status:
-- `requested_length` (`textcheck.py:1250`) and `requested_sentences` (`:1318`) read sentence, word and paragraph limits from the objective; unclear wording gives no limit.
-- `times_of_day` (`:1370`), `same_time` (`:1391`) and `qualifiers` (`:1461`) decide whether a shortened draft kept every time, figure and qualifying word (`Toolbox._lost`, `agent/tools.py:586`).
+- `requested_length` (`textcheck.py:1332`) and `requested_sentences` (`:1318`) read sentence, word and paragraph limits from the objective; unclear wording gives no limit.
+- `times_of_day` (`:1370`), `same_time` (`:1391`) and `qualifiers` (`:1461`) decide whether a shortened draft kept every time, figure and qualifying word (`Toolbox._lost`, `agent/tools.py:611`).
 - `name_hints` (`:1434`) builds the opt-in name prompt for recordings.
 
 **Model-based follow-ups** (`followup.py`, D-031):
@@ -294,19 +294,19 @@ The rules inside `decide`, in order (`verify.py:1101-1327`):
 
 ## 6. Agent loop
 
-**Each iteration** (`run_agent`, `agent/runner.py:71-146`):
+**Each iteration** (`run_agent`, `agent/runner.py:88-210`):
 1. **Stop checks** (`:73-80`): cancelled; 20 steps; 600 s; 3 invalid actions in a row.
 2. **Rebuild the context** (`_messages`, `:212`). The prompt is the system prompt `agent.md`, then the task (objective, brief and word limits, `_task` `:200`), then every step as a tool call and its result. The newest step and the current draft stay whole. When older results don't fit in 30,000 characters, they shrink to a note and their evidence IDs (`:230-235`).
-3. **Ask the model** (`OllamaModel.chat`, `llm.py:100`), with thinking on and only the tools that can still do something (`Toolbox.definitions`, `agent/tools.py:302`). After a reply without a valid tool call, the next call is one corrective retry with a JSON schema of the tools and thinking off (`OllamaModel.choose`, `llm.py:132`; D-041); retries never follow each other.
+3. **Ask the model** (`OllamaModel.chat`, `llm.py:100`), with thinking on and only the tools that can still do something (`Toolbox.definitions`, `agent/tools.py:326`). After a reply without a valid tool call, the next call is one corrective retry with a JSON schema of the tools and thinking off (`OllamaModel.choose`, `llm.py:132`; D-041); retries never follow each other.
 4. **Act** (`_act`, `:154`). Only the first tool call counts. Arguments are validated by Pydantic. A repeated identical call returns `duplicate`, with what is still open. Errors become readable results with a status: `invalid`, `refused`, `limit`, `error` (`agent/records.py:32`).
-5. **Record** the `Step` (`:109-134`): tool, arguments, result, evidence IDs, the model's stated reason, tokens and times. `on_step` saves it to SQLite at once (`service.py:55`).
+5. **Record** the `Step` (`:109-134`): tool, arguments, result, evidence IDs, the model's stated reason, tokens and times. `on_step` saves it to SQLite at once (`service.py:56`).
 
-**Tools** (`agent/tools.py:277-292`):
+**Tools** (`agent/tools.py:301-316`):
 
 | Tool | Does | Limited by |
 |---|---|---|
 | `list_sources` | Titles, kinds, ownership | – |
-| `search_evidence` | Keyword search, at most 5 hits (`evidence.py:43`) | 8 searches |
+| `search_evidence` | Keyword search, at most 5 hits (`evidence.py:45`) | 8 searches |
 | `read_source` | Up to 20 passages in order | – |
 | `write_draft` | The writer composes the post from chosen passages; a draft over the author's limit is shortened once | 4 drafts |
 | `repair_draft` | The writer rewrites all flagged sentences, adds if too short | 3 repairs; a sentence whose repairs failed twice is skipped |
@@ -317,9 +317,9 @@ The rules inside `decide`, in order (`verify.py:1101-1327`):
 **Where limits live.**
 - Values: `Limits` (`config.py:42`).
 - Loop limits: `run_agent`.
-- Per-tool limits: each tool raises `LimitUsedUp`, for example `agent/tools.py:426`. The repair cap: `MAX_FAILED_REPAIRS` (`agent/tools.py:58`), `_require_repairable` (`:371`).
+- Per-tool limits: each tool raises `LimitUsedUp`, for example `agent/tools.py:450`. The repair cap: `MAX_FAILED_REPAIRS` (`agent/tools.py:67`), `_require_repairable` (`:371`).
 - Removing used-up tools from the model's view: `definitions` (`:302-342`).
-- Model-call time: 90 s (`config.py:18`, used in `llm.py:223`). The writer gets at most 120 s (`agent/tools.py:54`).
+- Model-call time: 90 s (`config.py:18`, used in `llm.py:223`). The writer gets at most 120 s (`agent/tools.py:63`).
 
 **Stop reasons** (`agent/records.py:14`):
 - `completed`, `completed_with_flags` and `incomplete` are set after the final check, by `outcome`.
@@ -329,7 +329,7 @@ The rules inside `decide`, in order (`verify.py:1101-1327`):
 
 ## 7. Data model
 
-SQLite, through SQLAlchemy (`db.py`). Schema version and small migrations are at `db.py:319-338`.
+SQLite, through SQLAlchemy (`db.py`). Schema version and small migrations are at `db.py:347-366`.
 
 | Table | One line |
 |---|---|
@@ -361,7 +361,7 @@ erDiagram
     sentence ||--o| verification : "checked as"
 ```
 
-`author_decision` refers to a sentence by ID and exact text, without a foreign key. So a decision outlives an edit, but applies only while the text is unchanged (`db.py:235-247`). The voice tables stand alone.
+`author_decision` refers to a sentence by ID and exact text, without a foreign key. So a decision outlives an edit, but applies only while the text is unchanged (`db.py:261-273`). The voice tables stand alone.
 
 ## 8. Architecture decisions
 
@@ -403,25 +403,25 @@ erDiagram
 ## 9. Known weaknesses
 
 **Confirmed in the code**
-- **One model writes and judges.** `main` passes the same `OllamaModel` to `ModelJudge` and `Writer` (`__main__.py:21-25`). Its blind spots are shared (D-032). MiniCheck (D-036) only clears answers in the default mode, so it doesn't catch what the judge misses, and it never sees images.
+- **One model writes and judges.** `main` passes the same `OllamaModel` to `ModelJudge` and `Writer` (`__main__.py:34-44`). Its blind spots are shared (D-032). MiniCheck (D-036) only clears answers in the default mode, so it doesn't catch what the judge misses, and it never sees images.
 - **Keyword-only retrieval.**
-  - Search is SQLite FTS5 with word stems (`db.py:128`, `db.py:642`).
-  - `find_passages` takes at most 4 hits per source and 12 passages, plus neighbours (`verify.py:1020-1042`).
-  - A paraphrase with no shared words is found only if the run has at most 24 other passages (`_unseen`, `verify.py:850`).
+  - Search is SQLite FTS5 with word stems (`db.py:154`, `db.py:731`).
+  - `find_passages` takes at most 4 hits per source and 12 passages, plus neighbours (`verify.py:1149-1171`).
+  - A paraphrase with no shared words is found only if the run has at most 24 other passages (`_unseen`, `verify.py:966`).
 - **Conflicts can be missed.**
-  - `_compare_sources` runs only on supported sentences without an image (`verify.py:685`).
-  - Within a source that supports the sentence, `rival_passages` looks only for another figure or time (`verify.py:1062-1073`). A disagreement in words alone is not searched for there.
-  - It stops at the first disagreement (`verify.py:779`).
+  - `_compare_sources` runs only on supported sentences without an image that alignment hasn't flagged (`verify.py:799`; D-048).
+  - Within a source that supports the sentence, `rival_passages` looks only for another figure or time (`verify.py:1191-1202`). A disagreement in words alone is not searched for there.
+  - It stops at the first disagreement (`verify.py:895`).
 - **Lost context.**
-  - `_check_context` sees only the last three sentences of the draft (`verify.py:808`).
+  - `_check_context` sees only the last three sentences of the draft (`verify.py:924`).
   - It runs only for supported sentences.
-  - It needs two "other" answers before it flags (`verify.py:822-833`).
+  - It needs two "other" answers before it flags (`verify.py:938-949`).
 - **Whole-sentence verdicts.** One verdict per sentence (D-012). A half-true sentence depends on the judge noticing the false half.
 - **Fuzzy rules.**
   - Word lists such as the groups in `other_people` or the feelings in `feelings` miss synonyms and can flag true statements.
   - Instruction detection by regex knows only some wordings (`textcheck.py:768-779`); the classifier (D-040) and the model's `speaks` question back it up, and the classifier misses most orders addressed to a writer.
 - **Time.**
-  - A check that runs out of time is `unsupported` (`NOT_CHECKED`, `verify.py:988`).
+  - A check that runs out of time is `unsupported` (`NOT_CHECKED`, `verify.py:1116`).
   - Runs can end at the 20-step limit by retrying revisions; seen live (TECH_STACK).
 - **Measured rates.**
   - Wrongly flagged correct statements: 14 of 96 in Gate B set 3, and 7 of 28 in the final evaluation (README).
@@ -478,16 +478,16 @@ erDiagram
 11. **Why is the writer a separate model call?** Inside the tool loop the model copied sentences and lost detail. With only the chosen material in context it writes better, and the checker still checks every sentence.
 12. **How do images become evidence?** The model reads visible text and writes notes once, stored as different kinds. Notes never support alone; a sentence about what can be seen is compared with the original image.
 13. **What are the main weaknesses?** The same small model writes and judges, and the second model only clears, retrieval is keyword-only, fuzzy rules cause false flags, and 7 of 18 final-evaluation drafts had a misleading sentence without a flag.
-14. **How do you test without a GPU?** Tests replay recorded or scripted model replies. 1,796 backend and evaluation tests (3 more are expected failures) and 20 browser tests run offline; live runs are separate and reported with their sample sizes.
+14. **How do you test without a GPU?** Tests replay recorded or scripted model replies. 1,453 backend tests (4 more are expected failures), 455 evaluation tests and 20 browser tests run offline; live runs are separate and reported with their sample sizes.
 15. **What would you do next?** Steps 3 to 16 built the development and locked test sets, the evaluation and its baseline, tested contextual chunks, an independent verifier, claim decomposition, rule pruning, calibration and an injection classifier, and fixed agent reliability; Gate A passed after Steps 15b and 16. The one locked-set run (Phase 5, Step 17) failed 4 of 6 targets, and the post-evaluation fixes (D-043) haven't been re-measured on it. Still open: Step 9 (a custom verifier trained by distillation, deferred to the end), Gate B with the new code, and Day 12.
 
 ## 12. Where the documents disagreed with the code
 
 **Found on 2026-12-20** while writing this map. All five are **fixed** in the documents.
 
-- **D-011** named "NumPy for similarity". No similarity search exists: retrieval is SQLite FTS5 keywords only (`db.py:642`), as D-030 says, and NumPy is used only for audio (`media.py`). **Fixed** in D-011.
+- **D-011** named "NumPy for similarity". No similarity search exists: retrieval is SQLite FTS5 keywords only (`db.py:731`), as D-030 says, and NumPy is used only for audio (`media.py`). **Fixed** in D-011.
 - **D-020** gave the LinkedIn default as 50 to 400 words. The app's default is 80 to 400 (`platforms.py:66`, D-034). **Fixed** in D-020. `config.LINKEDIN_POST` (`config.py:150`) still holds 50 to 400. The app doesn't use it, but the Day 10 and Day 11 evaluation scripts do (`evals/mvp/run.py`, `evals/mvp/remediation.py`); it is left for a later cleanup.
-- **D-019** named `save_draft` and `revise_sentence` as the checked tools. The app always passes a writer (`__main__.py:23-25`), so the agent gets `write_draft`, `repair_draft` and `revise_sentence` (`agent/tools.py:277-292`). `save_draft` is registered only without a writer: in tests and in the evaluation scripts from before D-033 (`evals/mvp/run.py`, `evals/mvp/remediation.py`). **Fixed** in D-019.
+- **D-019** named `save_draft` and `revise_sentence` as the checked tools. The app always passes a writer (`__main__.py:37-44`), so the agent gets `write_draft`, `repair_draft` and `revise_sentence` (`agent/tools.py:301-316`). `save_draft` is registered only without a writer: in tests and in the evaluation scripts from before D-033 (`evals/mvp/run.py`, `evals/mvp/remediation.py`). **Fixed** in D-019.
 - **The ARCHITECTURE platform table** left out the carousel's 80 to 320 words (`platforms.py:118`) and the X hashtag maximum of 2 (`platforms.py:85`, `:96`). **Fixed.**
 - **The `added_time` rule** was credited to D-027 in ARCHITECTURE, step 7, but no decision records its origin. **Fixed:** it now says "origin not recorded". The rule itself was removed by D-038.
 

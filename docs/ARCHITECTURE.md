@@ -1,36 +1,80 @@
 # Architecture
 
-The design of the MVP. All of it is built: text, PDF, DOCX, image and audio ingestion, SQLite storage, the agent loop with seven tools, a separate writing call, verification, revision, author decisions, length limits, the HTTP API and the interface for these ([status](../progress.md)). Items marked **unresolved** are tracked in [DECISIONS.md](DECISIONS.md#unresolved).
+How Contigence is built, from the moment a source is added to the checked draft the author reviews. Everything described here is in the code at the current `main`. Items marked **unresolved** are tracked in [DECISIONS.md](DECISIONS.md#unresolved), and status is kept in [progress.md](../progress.md).
+
+The design rests on one division of labour. A local model makes the content decisions: what to search for, what the post should say, when to repair and when to stop. Code makes every decision about trust: limits, permissions, what counts as evidence, and the final status of each sentence. Code can make a verdict stricter, never more lenient.
 
 ## Overview
 
-One Python process, one database file and a local model runtime.
+One Python process, one SQLite database file, and a local model runtime (Ollama) on the same computer. The browser talks only to that process.
 
 ```mermaid
 flowchart LR
-  UI["React app"] -->|"REST, polling"| API["FastAPI"]
-  API --> ING["Ingestion"]
+  UI["Browser<br/>React interface"] -->|"HTTP on 127.0.0.1,<br/>polling"| API["FastAPI app<br/>one process"]
+  API --> ING["Ingestion<br/>split, classify, facts"]
   API --> RUN["Agent runner<br/>limits, permissions, trace"]
-  RUN <--> LLM["Local model runtime"]
-  RUN --> TOOLS["Tools"]
+  RUN --> TOOLS["Tools<br/>allowlist"]
   TOOLS --> WR["Writer"]
   TOOLS --> VER["Verification"]
-  ING --> DB[("SQLite")]
+  RUN --> POST["Form stages<br/>voice, length, paragraphs,<br/>hashtags, emojis"]
+  POST --> VER
+  ING --> DB[("SQLite<br/>data/")]
   TOOLS --> DB
   VER --> DB
-  WR <--> LLM
-  VER <--> LLM
   RUN --> DB
+  RUN <--> OLL["Ollama<br/>Qwen3.5 4B on the GPU"]
+  WR <--> OLL
+  VER <--> OLL
+  ING <--> OLL
+  VER <--> CPU["CPU models<br/>MiniCheck, bge-small"]
+  ING <--> CPU2["CPU models<br/>injection classifier,<br/>faster-whisper"]
 ```
 
-Four parts have different jobs:
+**Reading this diagram.** Each box is a part of the program, and each arrow shows who talks to whom. The browser on the left only shows things and sends requests; it holds no rules. Everything happens inside one program, the FastAPI app, which listens only on this computer. When a source is added, *Ingestion* prepares it and stores it in the database. When a draft is requested, the *Agent runner* asks the language model in Ollama what to do next and runs the *Tools* it picks: one of them has the *Writer* compose the post, and every sentence goes through *Verification*. After the agent, the *Form stages* adjust the wording and layout, and changed sentences are checked again. The language model runs on the graphics card; the smaller checking models run on the processor. Nothing leaves the computer.
 
 | Part | Who decides | Why |
 |---|---|---|
-| Ingestion | Code | Extracting text is the same job every time |
+| Ingestion | Code, with the local model reading images and labelling facts | Extracting text is the same job every time |
 | **Content work: research, what to write about, when to repair or stop** | **The agent** | The right next step depends on what the evidence shows |
-| Wording | The writer, a separate call to the same model | It writes better with only the material in its context |
-| Limits, permissions, final verification | Code | The agent must not be able to bypass them |
+| Wording | The writer, a separate call to the same model | It writes better with only the chosen material in its context |
+| Form: voice rewrite, length, paragraphs, hashtags, emojis | Code, with one model call for the voice rewrite | Deterministic where the model was inconsistent |
+| Limits, permissions, verification, final status | Code | The agent must not be able to bypass them |
+
+## From upload to checked draft
+
+```mermaid
+sequenceDiagram
+  actor A as Author
+  participant UI as Interface
+  participant API as API
+  participant I as Ingestion
+  participant R as Agent runner
+  participant M as Qwen3.5 4B
+  participant V as Verification
+  A->>UI: Add a source, mark it mine or someone else's
+  UI->>API: POST /sources/file or /sources/text
+  API->>I: Split into passages, mark instructions, label facts
+  I-->>API: Source with numbered passages (S1-1, S1-2, ...)
+  A->>UI: Objective, platform, length, voice
+  UI->>API: POST /runs
+  API->>R: Start the run in the background
+  loop Until finished, refused or a limit is reached
+    R->>M: The state so far, and a request to choose one tool
+    M-->>R: Tool call, e.g. search_evidence
+    R->>R: Check it is allowed, valid and within limits
+    R->>V: Every sentence of a written or repaired draft
+    V-->>R: Status, reasons and passages per sentence
+  end
+  R->>R: Voice rewrite, length, paragraphs, hashtags, emojis
+  R->>V: Every changed sentence, then final verification
+  UI->>API: GET /runs/{id} every second
+  API-->>UI: Steps, outcome, draft with checks and warning levels
+  A->>UI: Edit, confirm, reject or delete
+  UI->>API: PUT /runs/{id}/draft, POST /sentences/{id}/decision
+  API->>V: Check the changed sentences again
+```
+
+**Reading this diagram.** Time runs from top to bottom, and each column is one participant. The author first adds sources; ingestion turns each into numbered passages that can be cited. The author then describes the post, and the run starts in the background. In the loop, the runner shows the model what has happened so far and lets it choose one tool; code checks that the choice is allowed before running it. Whenever the model has a draft written or repaired, every sentence is verified, and the model sees the results before it chooses again. When the loop ends, code applies the form stages and checks every sentence that changed. Meanwhile the interface asks for the run's state every second, so the author can watch. Afterwards, any edit by the author is checked again; the agent doesn't restart.
 
 ## Ingestion
 
@@ -80,17 +124,24 @@ Section, heading and header are stored only while a flag is on. A database from 
 
 ```mermaid
 flowchart TB
-  START["Objective and source list"] --> CTX["Build context from saved state"]
-  CTX --> MODEL["Model chooses one action"]
+  START["Objective and selected sources"] --> OWN{"First-person objective<br/>and no source of yours?"}
+  OWN -->|yes| REF["insufficient_evidence<br/>no model call"]
+  OWN -->|no| CTX["Build the context from the run record"]
+  CTX --> MODEL["Model chooses one tool"]
   MODEL --> GUARD{"Allowed, valid and<br/>within limits?"}
-  GUARD -->|no| OBS["Record the result"]
-  GUARD -->|yes| TOOL["Run the tool"] --> OBS
-  OBS --> LIMIT{"Limit reached?"}
+  GUARD -->|no| RETRY["Refusal recorded;<br/>one corrective retry"] --> CTX
+  GUARD -->|yes| TOOL["Run the tool"] --> OBS["Record the result,<br/>evidence IDs and checks"]
+  OBS --> DONE{"Draft complete and<br/>nothing left to repair?"}
+  DONE -->|yes| FORM
+  DONE -->|no| LIMIT{"Limit reached?"}
   LIMIT -->|no| CTX
-  LIMIT -->|yes| GATE
-  GUARD -->|finish| GATE["Final verification in code"]
+  LIMIT -->|yes| FORM
+  GUARD -->|finish| FORM["Form stages: voice rewrite,<br/>asked length, paragraphs,<br/>hashtags, emojis"]
+  FORM --> GATE["Final verification in code"]
   GATE --> END["Draft, statuses and stop reason"]
 ```
+
+**Reading this diagram.** Start at the top. Before any model call, code checks one thing: if the request is about the author's own experience and none of the chosen sources is theirs, the run is refused with that reason. Otherwise the loop begins. The model sees the state of the run and picks one tool. Code checks the choice; a refused or unreadable choice is recorded, and the model gets one corrective retry. An allowed tool runs, and its result goes into the record the next step is built from. The loop ends in one of three ways: the draft is complete with nothing left to repair, a limit is reached, or the model calls `finish`. Then the form stages run, and final verification sets the status of every sentence and the stop reason.
 
 The model picks every action from the current state. It can search several times, read further, skip a source, redraft, or stop because the evidence is too weak. No code sets the order.
 
@@ -215,6 +266,23 @@ A small hand-written loop ([D-016](DECISIONS.md#d-016-hand-written-agent-loop)).
 
 Code checks every sentence when the agent saves or revises it, and again makes sure nothing is unchecked when the run ends ([D-019](DECISIONS.md#d-019-checks-happen-on-every-save)). The agent can't skip this. Text holding several sentences is split, so each gets its own check. Each sentence is checked without trusting the agent's citations, labels or summary:
 
+```mermaid
+flowchart TB
+  S["One sentence"] --> C1["1 Citations retrieved<br/>in this run?"]
+  C1 --> C2["2 Search every source again"]
+  C2 --> J["3 Judge: Qwen compares<br/>and gives one verdict"]
+  J --> MC["MiniCheck may clear<br/>'not stated', never a contradiction"]
+  MC --> C4["4 Code checks the judge's<br/>copied words"]
+  C4 --> L["5 Second look where doubtful"]
+  L --> C6["6-9 Code: conflicts, numbers,<br/>quotations, wording rules,<br/>image, ownership"]
+  C6 --> AL["11-12 Code: alignment of words,<br/>fact graph"]
+  AL --> F["10 Follow-up questions<br/>if nothing flagged it yet"]
+  F --> OUT["Status, cause, warning level,<br/>supporting and conflicting passages"]
+```
+
+**Reading this diagram.** A sentence goes down the chain one step at a time. Most steps are code. Only two places ask a model for an opinion: the judge, and the independent verifier MiniCheck. The verifier comes straight after the judge and may change only the judge's answer: it may clear a sentence the judge found not fully stated, but never one the judge found contradicted. Every code step after that can only add a flag: if the numbers, quotations, ownership, wording or facts don't hold up, the sentence is flagged whatever the models said. The follow-up questions come last and are skipped when code has already flagged the sentence, because they too can only add a flag. The numbers in the boxes match the numbered steps below; steps 11 and 12 run before step 10.
+
+
 1. **Check the citations.** Each must be a passage the trace shows was retrieved in this run. Otherwise the sentence is flagged.
 2. **Search again.** Code searches every source separately, so that a long source can't hide a short one that disagrees. It adds the cited passages and those beside each match, and drops any that only tell someone what to write ([D-029](DECISIONS.md#d-029-fixes-from-the-development-evaluation)).
 3. **Judge.** With contextual chunks on, each passage comes with its header, note and neighbours, and the judge is told that context is never evidence and that only passage IDs may be listed ([D-035](DECISIONS.md#d-035-contextual-chunks)). The model compares the sentence with the passages in writing, lists those that contradict or support it, copying the exact words, and then gives one verdict. Only "fully stated" can lead to support. It isn't told who wrote the sentence or what was cited.
@@ -323,6 +391,74 @@ Each run has optional minimum and maximum word counts, set when it starts, tight
 
 A draft is *ready* when every sentence is checked and settled and the length fits. This is worked out from the current text each time it is read. It says nothing about whether the agent met the objective; the stop reason does.
 
+## Ownership and first-person rules
+
+Every source is marked by the author as *mine* or *someone else's* when it is added. Code decides ownership questions, and no model label can change them.
+
+```mermaid
+flowchart TB
+  S["Sentence"] --> Q{"First-person wording?<br/>I, we, my, our, the story's words"}
+  Q -->|no| N["Checked as a fact<br/>against any source"]
+  Q -->|yes| M{"Supported by a<br/>source marked mine?"}
+  M -->|yes| OK["Can be supported"]
+  M -->|no| C{"Contradicted by<br/>a source?"}
+  C -->|yes| X["Flagged; the author's<br/>confirmation is recorded<br/>but doesn't settle it"]
+  C -->|no| NC["Needs your confirmation"]
+```
+
+**Reading this diagram.** A sentence that speaks as the author ("I ran the workshop") is a claim about the author's life, and only the author's own material can back it. If a source marked *mine* supports it, it can pass. If no such source does, the sentence asks for the author's confirmation; the author can confirm it, and it then counts as *confirmed by the author*, never as supported. If a source contradicts it, a confirmation is recorded but the sentence stays unresolved. A sentence that doesn't speak as the author is checked as an ordinary fact.
+
+The rules in code:
+
+- **Before the run.** A first-person objective with no selected source marked *mine* ends as `insufficient_evidence` before any model call ([D-047](DECISIONS.md#d-047-v1-agent-voice-and-form)).
+- **In each check** ([step 9](#verification)). "I" and "we", the words of the story and the past tense make a sentence a claim, whatever the writer marked it as. A first-person sentence needs support from a *mine* source. A figure from someone else's source counts only if the sentence says who reports it. An image never shows who "I" is, so a detail only a photo backs needs confirmation. A named person's quotation ("Riya wrote: '…I built…'") is that person's voice, not the author's.
+- **A feeling is a claim.** "It felt like a setback" passes only if a supporting passage states that feeling; otherwise it needs confirmation, or is unsupported when it is about someone else.
+- **Author decisions** are stored apart from checks and apply only to the exact text the author saw ([author decisions](#author-decisions)).
+
+## Personalisation isolation
+
+The voice, tone, niche and emoji settings change how a post is worded, never what it may claim.
+
+```mermaid
+flowchart LR
+  B["Brief: platform, goal, readers"] --> AG["Agent"]
+  P["Voice, tone, niche, emojis"] --> WR["Writer and<br/>voice rewrite"]
+  B --> WR
+  P -.->|never| AG
+  P -.->|never| CH["Checker and MiniCheck"]
+  WR --> CH
+  SAMP["Writing samples"] -.->|never evidence| CH
+```
+
+**Reading this diagram.** Solid arrows show what each part receives, and dotted arrows show what it is kept from. The agent plans from the platform, goal and readers only. The writer and the voice rewrite also get the author's voice, tone wishes and niche vocabulary, as guidance for wording. The checker and MiniCheck see only the sentence and the passages, never the personal settings, and the author's writing samples are never treated as evidence. So a voice that tells stories can't make an invented story pass.
+
+In code ([D-044](DECISIONS.md#d-044-emoji-placement-niche-vocabulary-and-personal-settings-kept-from-the-agent), [D-047](DECISIONS.md#d-047-v1-agent-voice-and-form)): tool results don't depend on the settings; checks see text without emojis; a sentence with a niche term the chosen passages don't use is dropped; the voice rewrite keeps a new wording only if code finds the same figures, quotations, person and question and its fresh check passes. Details are in [brief, voice and platforms](#brief-voice-and-platforms).
+
+## Model lifecycle and memory
+
+The development laptop has an 8 GB GPU and 16 GB of RAM, so which model is in memory, and when, is part of the design.
+
+```mermaid
+flowchart TB
+  subgraph GPU["GPU, about 4.3 GB"]
+    Q["Qwen3.5 4B in Ollama<br/>agent, writer, judge,<br/>image reading, facts"]
+  end
+  subgraph CPU["CPU and RAM"]
+    E["bge-small-en-v1.5<br/>133 MB, loaded at start, kept"]
+    MC["MiniCheck-Flan-T5-Large<br/>about 3.4 GB, loaded at start"]
+    IC["Injection classifier<br/>about 1.1 GB, only while<br/>sources are stored"]
+    W["faster-whisper base<br/>only while a recording<br/>is transcribed"]
+  end
+  IC -.-|"one at a time, shared lock"| MC
+```
+
+**Reading this diagram.** The language model lives on the graphics card and does every job that needs language: choosing tools, writing, judging, reading images and labelling facts. Ollama keeps it loaded between calls. The smaller models run on the processor. The embedding model is small and stays loaded. MiniCheck is loaded in the background when the app starts, so the first check doesn't wait for it. The injection classifier is needed only while sources are stored; it and MiniCheck share a lock, so the two large CPU models are never in memory together. The speech model is loaded only to transcribe a recording.
+
+- **Pinned and verified.** Each CPU model loads from the local Hugging Face cache at a pinned revision, with its weights' SHA-256 checked and `weights_only=True` loading; the app never downloads one. `scripts/setup-models.ps1` (`groundwork.setup_models`) downloads MiniCheck, the classifier and bge-small, and the error for a missing model names that script.
+- **When a model is missing.** Without MiniCheck, the judge's answer stands. Without bge-small, alignment compares exact word forms only, which flags more, never less. Without the classifier, sources can't be added, unless `GROUNDWORK_INJECTION_CLASSIFIER=false` is set, so nothing is stored unchecked.
+- **Context.** Qwen runs with a 16,384-token context (`num_ctx`), at most 3,072 output tokens and a 90-second limit per call. The runner rebuilds the prompt from the run record at each step ([context management](#context-management)).
+- **Settings.** Model names, limits and timeouts live in `config.py` and can be changed with `GROUNDWORK_*` environment variables. Every model call goes through `llm.py`.
+
 ## Observability
 
 Every run is stored step by step and shown as a timeline while it runs and afterwards:
@@ -337,11 +473,33 @@ The stated reason is text the model writes. It helps with debugging but doesn't 
 
 ## Data model
 
+```mermaid
+erDiagram
+  source ||--o{ evidence : "split into"
+  source ||--o{ context_note : "may have"
+  source ||--o{ fact : "states"
+  source ||--o| fact_source : "labelled once"
+  run }o--o{ source : "uses (run_source)"
+  run ||--o{ step : records
+  run ||--o{ sentence : "draft of"
+  sentence }o--o{ evidence : "cites (sentence_evidence)"
+  sentence ||--o| verification : "current check"
+  run ||--o{ revision : "changes in"
+  run ||--o{ author_decision : "decisions in"
+  voice_sample }o--|| voice_profile : "learnt into"
+  voice_sample }o--|| niche_profile : "learnt into"
+```
+
+**Reading this diagram.** Each box is a table in the SQLite file, and each line says how rows relate: one source is split into many evidence passages; one run records many steps, has a draft made of sentences, and keeps every revision and author decision. Each sentence has one verification record, for the exact text that was last checked; a sentence cites passages through a link table. Facts belong to a source and point to the passage that states them. The writing samples and the voice and niche profiles stand apart: nothing links them to evidence, because a writing sample is never a source.
+
 | Table | Key contents |
 |---|---|
 | `source` | Title, type, ownership, file name, content hash, full extracted text, details |
 | `evidence` | Source, text, kind, location; section, heading and header when contextual chunks are on. The ID, such as `S2-14`, is the source and the passage's position, and never changes |
 | `context_note` | Source, section, note, section hash, model, prompt version. Never evidence |
+| `evidence_fts` | SQLite FTS5 index of passage text (Porter stemming), filled by a trigger; used by keyword search |
+| `fact`, `fact_source` | The fact graph ([D-046](DECISIONS.md#d-046-alignment-and-a-fact-graph-v1-grounding)): value, the words that give it, the thing it counts and its occasion, with the passage's ID; and which model and prompt labelled a source. Context for checks, never evidence of its own |
+| `run_source`, `sentence_evidence` | Which sources a run uses; which passages a sentence cites |
 | `run` | Objective, sources, limits, word limits, brief (with the voice profile used), model settings, stop reason |
 | `step` | Run, order, action, arguments, stated reason, result, time, tokens, error |
 | `sentence` | Run, order, text, type, whether it starts a paragraph, cited evidence |
@@ -350,6 +508,7 @@ The stated reason is text the model writes. It helps with debugging but doesn't 
 | `verification` | Exact text checked, status, reasons, supporting and conflicting quotes; since D-043, the raw answers of the checking model, each marked valid or not, kept apart from the parsed result and never sent to the interface or the logs |
 | `voice_sample` | Title, text, content hash. Never evidence |
 | `voice_profile` | One row: the current profile, its traits and the hash of the samples it was learnt from |
+| `niche_profile` | One row: the niche label and terms with their quotes ([D-044](DECISIONS.md#d-044-emoji-placement-niche-vocabulary-and-personal-settings-kept-from-the-agent)). Never evidence |
 
 Original files are kept next to the database under generated names, in `data/`, which Git ignores. Adding the same file again returns the existing source.
 
@@ -388,6 +547,22 @@ After the agent finishes, the author's edits go straight to verification and don
 The built interface is served by the same process as the API, so there is one address and no cross-origin access. In development, Vite passes API requests on.
 
 The interface is called **Contigence** (the project's former name, Groundwork, stays in the code: the Python package, `GROUNDWORK_*` settings, data paths and evaluation records). It is a React app with hand-written hash routing and no router or UI library ([D-045](DECISIONS.md#d-045-contigence-interface-sidebar-shell-and-galley-review)).
+
+```mermaid
+flowchart LR
+  SB["Sidebar: pages, recent drafts,<br/>model status"] --> O["Overview"]
+  SB --> N["New draft"]
+  SB --> SR["Sources"]
+  SB --> VO["Voice and niche"]
+  SB --> H["How it works"]
+  SB --> ST["Settings"]
+  N -->|Write the draft| R["Run and review"]
+  O --> R
+  SR --> S1["One source"]
+  R -->|Show it in the source| S1
+```
+
+**Reading this diagram.** The sidebar is on every page and leads to each of them. Starting a draft on the New draft page opens its run page, which shows the agent's steps and then the draft review. From a sentence's evidence, the author can open the source at that passage. The overview lists every draft and links to its run.
 
 | Address | Page |
 |---|---|
@@ -428,15 +603,21 @@ Ingestion and agent runs use one background thread, one job at a time, with prog
 ```text
 backend/
   src/groundwork/
-    agent/  prompts/  api.py  service.py  db.py  ingest.py  media.py  injection.py  context.py  notes.py
-    evidence.py  writer.py  brief.py  platforms.py  voice.py  niche.py  emoji.py  verify.py  verifier.py  decompose.py
-    followup.py  textcheck.py  severity.py  spotlight.py  llm.py  config.py  sources.py  setup_models.py
-  tests/
-frontend/         src/  e2e/  public/fonts/
-evals/            gate_a/  verification/  mvp/  human/  dev/  benchmark/  locked/  phase5/  reports/
-scripts/          start-ollama.ps1  setup-models.ps1
-docs/             screenshots/
+    agent/      runner.py (the loop)  tools.py (the allowlist)  records.py (run state, length)
+    prompts/    one Markdown file per model task; platforms/ per platform
+    api.py  service.py  db.py  config.py  llm.py  __main__.py
+    ingest.py  media.py  sources.py  injection.py  context.py  notes.py  facts.py  topics.py
+    evidence.py  writer.py  brief.py  platforms.py  voice.py  niche.py  emoji.py  keyphrases.py
+    verify.py  verifier.py  decompose.py  followup.py  align.py  embed.py  lexicon.py
+    textcheck.py  severity.py  spotlight.py  setup_models.py
+  tests/        offline tests with recorded or scripted model replies
+frontend/       src/ (pages and panels)  e2e/ (Playwright tests, scripted server)  public/fonts/
+evals/          gate_a/  verification/  mvp/  human/  dev/  benchmark/  locked/  phase5/  reports/
+scripts/        start-ollama.ps1  setup-models.ps1
+docs/           design and history documents; screenshots/
 ```
+
+A file-by-file tour is in [CODE_MAP.md](CODE_MAP.md).
 
 ## Why one agent
 
