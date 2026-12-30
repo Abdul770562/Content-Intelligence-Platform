@@ -35,6 +35,12 @@ from groundwork.embed import Embedder
 # with a clause word or two-word phrase whose cosine similarity reaches it. 0.62 is the highest
 # value at which the development replay keeps its false flags (10/75); 0.63 gives 12/75.
 THRESHOLD = 0.62
+# A sentence whose content words mostly match its passages only by meaning, none by form, is the
+# writer's own wording of them: "this matters because it teaches students to verify facts" for
+# "why it reduces made-up answers" (rerun of R7, D-049). Word similarity can't tell such
+# sentences apart: single words of unrelated texts score 0.6 to 0.7 against each other.
+OWN_WORDS = 1 / 3  # the least share of content words found by form
+OWN_WORDS_MIN = 5  # content words a sentence needs before the share counts
 NUMBER_WORDS = frozenset(
     "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
     "fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty "
@@ -230,14 +236,23 @@ def _drawn_on(toks: list[Token], grounded: dict[int, set[int]], texts: list[str]
     return kept
 
 
-def _certainty(sentence: str, drawn: list[str], evidence: str, linked: str) -> str | None:
-    """Why the sentence is more certain than its passages, or None."""
-    plain = sentence.lower().rstrip(" !.?")
-    hedged = _hedges(sentence) or {w for w in lx.words(plain) if lx.lemma(w) in _MODALS}
-    if not hedged:
+def _hedged(text: str) -> bool:
+    plain = text.lower().rstrip(" !.?")
+    return bool(_hedges(text) or {w for w in lx.words(plain) if lx.lemma(w) in _MODALS})
+
+
+def _lost_hedge(sentence: str, drawn: list[str]) -> str | None:
+    if not _hedged(sentence):
         for clause in drawn:
             if lost := sorted(_hedges(clause)):
                 return f'The source is less certain: it says "{lost[0]}".'
+    return None
+
+
+def _certainty(sentence: str, drawn: list[str], evidence: str, linked: str) -> str | None:
+    """Why the sentence is more certain than its passages, or None."""
+    if reason := _lost_hedge(sentence, drawn):
+        return reason
     boosters = lx.boosters_in(sentence) - lx.boosters_in(evidence)
     boosters -= set(lx.words(linked))  # "to ensure" is a link, reported as one
     if boosters:
@@ -308,12 +323,15 @@ def review(
     threshold: float = THRESHOLD,
     titles: Sequence[str] = (),
     context: Sequence[str] = (),
+    stated: bool = True,
 ) -> Finding | None:
     """What the alignment finds wrong with a sentence, most serious first, or None.
 
     `titles`: the titles of the passages' sources, whose words also count as the sources' own
     ("the coordinator" from "coordinator_report"); they ground no link and hold no hedge.
-    `context`: the other passages of the same sources, matched by exact words only."""
+    `context`: the other passages of the same sources, matched by exact words only.
+    `stated`: the sentence was found stated in the passages, not taken as an opinion; only such
+    a sentence must keep a share of their words (OWN_WORDS)."""
     if not passages or sentence.rstrip().endswith("?"):
         return None
     texts, owner = clauses(passages)
@@ -323,12 +341,53 @@ def review(
     link = _linked(sentence, toks, grounded, owner, passages)
     drawn = _drawn_on(toks, grounded, texts)
     found: list[tuple[str, str]] = []
-    if reason := _certainty(sentence, drawn, " ".join(passages), link[0] if link else ""):
+    reason = _certainty(sentence, drawn, " ".join(passages), link[0] if link else "")
+    if reason is None and _hedged(sentence):
+        reason = _clause_lost_hedge(sentence, texts, embedder, threshold, context)
+    if reason:
         found.append(("certainty", reason))
     if link:
         found.append(("linked", link[1]))
     if added:
         found.append(("added_words", f"Adds words your sources don't have: {', '.join(added)}."))
+    elif stated and (own := _own_words(toks, texts, context)):
+        found.append(("added_words", own))
     if not found:
         return None
     return Finding(found[0][0], found[0][1], added, [reason for _, reason in found])
+
+
+def _clause_lost_hedge(
+    sentence: str,
+    texts: list[str],
+    embedder: Embedder,
+    threshold: float,
+    context: Sequence[str],
+) -> str | None:
+    """A hedge lost in one clause of a sentence that has a hedge in another: "The hands-on part
+    worked much better, and I plan a second session" for "I think the hands-on part worked much
+    better" (rerun of R4, D-049)."""
+    parts = [p for p in _CLAUSE.split(sentence) if p.strip()]
+    if len(parts) < 2:
+        return None
+    for part in parts:
+        toks, grounded, _ = align(part, texts, embedder, threshold, context)
+        if reason := _lost_hedge(part, _drawn_on(toks, grounded, texts)):
+            return reason
+    return None
+
+
+def _own_words(toks: list[Token], texts: list[str], context: Sequence[str]) -> str | None:
+    """Why the sentence is mostly the writer's own words, or None (see OWN_WORDS)."""
+    content = [t.text for t in toks if t.content]
+    if len(content) < OWN_WORDS_MIN:
+        return None
+    vocabulary = Vocabulary(texts)
+    around = Vocabulary([" ".join(context)]) if context else None
+    known = [w for w in content if vocabulary.lexical(w) or (around and around.lexical(w))]
+    if len(known) >= OWN_WORDS * len(content):
+        return None
+    return (
+        f"Mostly in words your sources don't use: {len(content) - len(known)} of "
+        f"{len(content)} words."
+    )

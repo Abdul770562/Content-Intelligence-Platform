@@ -392,3 +392,39 @@ def test_the_model_never_sees_the_sentence_with_the_topic_question(fair):
         "Before it:\nWe painted the hall on two weekends.\n\nPassage:\nNine helpers came to the "
         "first weekend.\n\nAfter it:\nThe fair was on 5 May."
     ]
+
+
+# --- fewer repeated questions (D-048)
+
+
+def test_a_sentence_flagged_by_alignment_gets_no_follow_up_questions(fair):
+    asks = FollowUp(topics=PAINTING)
+    plain = check(fair, "Nine helpers came to the first weekend.", asks, ["S1-2"])
+    assert plain.status == "supported" and asks.questions("disagrees")
+    assert asks.questions("connects")
+    asks = FollowUp(topics=PAINTING)
+    result = check(fair, "Nine helpers always came to the first weekend.", asks, ["S1-2"])
+    assert (result.status, result.cause) == ("unsupported", "certainty")
+    assert not asks.questions("disagrees") and not asks.questions("connects")
+
+
+def test_the_same_question_is_asked_once_a_run(fair):
+    asks = FollowUp(topics=PAINTING)
+    v = verifier(fair, asks, judge(supports=["S1-2"]))
+    text = "Nine helpers came to the first weekend."
+    first = v.check(Sentence(text=text, kind="fact", evidence_ids=[]), fair.units, 5)
+    asked = len(asks.questions("disagrees"))
+    # The same sentence back in a rewritten draft, with a citation: a new check, no new questions.
+    again = v.check(Sentence(text=text, kind="fact", evidence_ids=["S1-2"]), fair.units, 5)
+    assert asked and len(asks.questions("disagrees")) == asked
+    assert first.status == again.status == "supported"
+
+
+def test_a_remembered_answer_is_a_copy(fair):
+    asks = FollowUp(differs=["S2-1"])
+    v = verifier(fair, asks, judge(supports=["S1-4"]))
+    text = "Altogether we sold 420 cakes."
+    for cited in ([], ["S1-4"]):
+        result = v.check(Sentence(text=text, kind="fact", evidence_ids=cited), fair.units, 5)
+        assert result.status == "conflicting"
+        assert [q.evidence_id for q in result.conflicting] == ["S2-1"]

@@ -404,6 +404,8 @@ class Verifier:
         judge = self._judge
         self._clock = clock
         self._known: dict[tuple, SentenceCheck] = {}
+        self._answered: dict[tuple, object] = {}  # model answers by question (D-048)
+        self._runs: set[str] | None = None  # words of the passages run together
         self._earlier: dict[str, _Earlier] = {}
         self._follow_up: ModelFollowUp | None = getattr(judge, "follow_up", None)
         self._orders: dict[str, bool] = {}  # passages, and whether they tell a writer what to say
@@ -442,8 +444,6 @@ class Verifier:
         before = [for_checking(text) for text in before]
         with recording_answers() as answers:
             check = self._check_once(sentence, retrieved, timeout_s, against, before)
-            check = self._against_facts(sentence, check, before)
-            check = self._aligned(sentence, check, retrieved)
         if check is None or not answers:
             return check
         recorded = check.model_copy()  # a remembered check is shared; its copy gets the answers
@@ -465,9 +465,17 @@ class Verifier:
             check = self._check_parts(sentence, retrieved, started + timeout_s, against, before)
         else:
             check = self._check_alone(sentence, retrieved, timeout_s, against)
-        if check is None or check.status != "supported" or not self._follow_up:
+        # The fact graph and alignment (D-046) are code and cheap. When they flag a supported
+        # sentence, the follow-up questions, which can't clear a flag, are skipped (D-048).
+        found = self._aligned(sentence, self._against_facts(sentence, check, before), retrieved)
+        if found is not check or check is None or check.status != "supported":
+            return found
+        if not self._follow_up:
             return check
-        return self._check_context(sentence.text, before, check, started + timeout_s)
+        after = self._check_context(sentence.text, before, check, started + timeout_s)
+        if after is not check and after is not None and after.status == "supported":
+            return self._aligned(sentence, self._against_facts(sentence, after, before), retrieved)
+        return after
 
     def _against_facts(
         self, sentence: Sentence, check: SentenceCheck | None, before: Sequence[str]
@@ -535,7 +543,12 @@ class Verifier:
             if u.source_id in sources and u.id not in ids and not is_instruction(u.text)
         ]
         found = align.review(
-            text, [units[i].text for i in ids], embedder, titles=titles, context=context
+            text,
+            [units[i].text for i in ids],
+            embedder,
+            titles=titles,
+            context=context,
+            stated=check.status == "supported",
         )
         if found is None:
             return check
@@ -714,15 +727,27 @@ class Verifier:
             }
         )
 
+    def _spelled(self) -> set[str]:
+        """Every run of up to six consecutive words of a passage, written as one word."""
+        if self._runs is None:
+            self._runs = set()
+            for unit in self._store.units.values():
+                words = re.findall(r"[^\W_]+", unit.text.lower())
+                for i in range(len(words)):
+                    for j in range(i + 1, min(i + 6, len(words)) + 1):
+                        self._runs.add("".join(words[i:j]))
+        return self._runs
+
     def _check_hashtags(self, text: str) -> SentenceCheck:
         """A hashtag makes no statement if its words are in the sources. Others, such as
         #Winners, may say what no source does, so the author has to keep them knowingly."""
         known = {w for u in self._store.units.values() for w in re.findall(r"\w+", u.text.lower())}
-        # "#GenAI" is a source word as it stands, not "gen" and "ai".
+        # "#GenAI" is a source word as it stands, not "gen" and "ai"; #GenAIHandsOnWorkshop
+        # spells out "GenAI Hands-On Workshop" of one passage (D-047).
         strange = [
             f"#{t}"
             for t in hashtags(text)
-            if not (set(hashtag_words(t)) <= known or t.lower() in known)
+            if not (set(hashtag_words(t)) <= known or t.lower() in self._spelled())
         ]
         if strange:
             return SentenceCheck(
@@ -768,7 +793,9 @@ class Verifier:
             judgement = _keep_earlier(earlier, judgement, passages)
             sight = self._look_at_image(sentence, valid, passages, judgement, earlier, deadline)
             check = decide(sentence, valid, passages, judgement, self._store, sight)
-            if check.status == "supported" and not sight and self._follow_up:
+            # A sentence that alignment flags gets no rival-source questions (D-048).
+            flagged = self._aligned(sentence, check, retrieved) is not check
+            if check.status == "supported" and not sight and self._follow_up and not flagged:
                 check = self._compare_sources(sentence.text, check, deadline)
                 if check is None:
                     return None
@@ -790,13 +817,15 @@ class Verifier:
         """
         while True:
             passages = [p for p in passages if not self._orders.get(p.id)]
-            judgement = self._ask(partial(self._judge, text, passages), deadline)
+            key = ("judge", text, tuple(p.id for p in passages))
+            judgement = self._asked(key, partial(self._judge, text, passages), deadline)
             if judgement is None:
                 return None
             if judgement.verdict == "not_mentioned" and (unseen := self._unseen(passages)):
                 # The search needs shared words. A small selection can simply be read in full.
                 passages = passages + unseen
-                judgement = self._ask(partial(self._judge, text, unseen), deadline)
+                key = ("judge", text, tuple(p.id for p in unseen))
+                judgement = self._asked(key, partial(self._judge, text, unseen), deadline)
                 if judgement is None:
                     return None
             else:
@@ -867,7 +896,7 @@ class Verifier:
 
     def _disputes(self, text: str, unit: EvidenceUnit, topic: str, deadline: float) -> bool | None:
         ask = partial(self._follow_up.disagrees, text, unit, topic)
-        answer = self._ask(ask, deadline)
+        answer = self._asked(("disagrees", text, unit.id, topic), ask, deadline)
         if answer is None:
             return None
         if answer.same_subject == "yes" and answer.both_true == "no":
@@ -1027,6 +1056,18 @@ class Verifier:
                 return Sight(source_id, None)
             earlier.looks[source_id] = look
         return Sight(source_id, earlier.looks[source_id])
+
+    def _asked[T](self, key: tuple, question: Callable[[float], T], deadline: float) -> T | None:
+        """`_ask`, remembered for the run. The model is asked with a fixed seed, so the same
+        question about the same text has the same answer: a sentence that comes back in a
+        rewritten draft with other citations isn't asked about again (D-048)."""
+        if key not in self._answered:
+            answer = self._ask(question, deadline)
+            if answer is None:
+                return None
+            self._answered[key] = answer
+        found = self._answered[key]
+        return found.model_copy(deep=True) if isinstance(found, BaseModel) else found  # type: ignore[return-value]
 
     def _ask[T](self, question: Callable[[float], T], deadline: float) -> T | None:
         """Try twice, as long as there is time."""

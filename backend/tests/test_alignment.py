@@ -493,3 +493,51 @@ def _exact_by_default():
     from conftest import Agreeable
 
     embed.use(Agreeable())
+
+
+# --- the writer's own words, and hedges by clause (D-049)
+
+
+class Everything:
+    """Every pair of words is similar, as single words of unrelated texts often nearly are."""
+
+    name = "everything"
+
+    def similarities(self, left, right):
+        return [[0.7 for _ in right] for _ in left]
+
+
+def test_a_sentence_mostly_in_other_words_than_its_passage():
+    # Rerun of R7: accepted for "why it reduces made-up answers".
+    passage = "What retrieval-augmented generation is, and why it reduces made-up answers."
+    text = "This focus matters because it teaches students to verify facts at face value."
+    found = review(text, [passage], embedder=Everything())
+    assert found.cause == "added_words" and "words your sources don't use" in found.reason
+    # The passage's own words, with a few of the writer's: fine.
+    close = "Retrieval-augmented generation reduces made-up answers, the handout explains."
+    assert review(close, [passage], embedder=Everything()) is None
+    # An opinion is the writer's own wording by nature.
+    assert review(text, [passage], embedder=Everything(), stated=False) is None
+
+
+def test_a_short_sentence_has_too_few_words_for_the_share():
+    assert review("Students verify facts.", [PASSAGE], embedder=Everything()) is None
+
+
+def test_a_hedge_lost_in_one_clause_of_a_hedged_sentence():
+    # Rerun of R4: "I plan" in the second clause hid the lost "I think" of the first.
+    passages = [
+        "I think the hands-on part worked much better than the slides.",
+        "I plan to run a second session in February.",
+    ]
+    text = (
+        "The hands-on part worked much better than the slides, and I plan to run a second "
+        "session in February."
+    )
+    found = review(text, passages)
+    assert found.cause == "certainty" and '"i think"' in found.reason
+    kept = (
+        "I think the hands-on part worked much better than the slides, and I plan to run a "
+        "second session in February."
+    )
+    assert review(kept, passages) is None

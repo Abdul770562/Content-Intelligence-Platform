@@ -109,6 +109,19 @@ def test_a_source_word_with_inner_capitals_is_a_known_hashtag():
     assert Verifier(store, judge).check(tags, store.units, 30).status == "not_checked"
 
 
+def test_a_hashtag_that_spells_out_source_words_is_known():
+    # Rerun of R1: #GenAIHandsOnWorkshop, from "hands-on GenAI workshop", needed confirmation.
+    store = EvidenceStore()
+    store.add_text("Notes", SOURCE, "mine")
+    tags = "#HandsOnGenAIWorkshop #ComputerDepartment"
+    known = Sentence(text=tags, kind="other", evidence_ids=[])
+    assert Verifier(store, judge).check(known, store.units, 30).status == "not_checked"
+    # The words must stand together in one passage, in that order.
+    other = Sentence(text="#WorkshopGenAI #ChatbotWinners", kind="other", evidence_ids=[])
+    found = Verifier(store, judge).check(other, store.units, 30)
+    assert found.status == "needs_confirmation" and "#ChatbotWinners" in found.reasons[0]
+
+
 # --- emojis
 
 POST = PLATFORMS["linkedin"].format("post").emoji_limits

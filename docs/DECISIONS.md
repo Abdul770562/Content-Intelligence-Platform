@@ -49,6 +49,8 @@ Don't rewrite an accepted decision; add a new one that replaces it. Library comp
 | D-045 | Contigence interface: sidebar shell and galley review | In use: new interface and name; two read-only endpoints; drawn marks instead of emoji; not tested by the owner |
 | D-046 | Alignment and a fact graph (v1 grounding) | In use: dev replay unchanged (recall 88/89, false flags 10/75, exact 142/164); not run on the locked set |
 | D-047 | v1 agent, voice and form | In use: dev replay unchanged; one Gate A round passed every criterion (23/24) |
+| D-048 | Fewer repeated model questions (v1 speed) | In use: dev replay unchanged; median draft 216 s of agent time in the final rerun, from 369 s |
+| D-049 | The writer's own words, hedges by clause, spelled-out hashtags | In use: dev replay unchanged; changed only the four rerun sentences it was made for |
 
 ## Accepted on 2026-12-13
 
@@ -385,6 +387,28 @@ A-pdf's two changes are both PDF statements: H043 (labelled contradicted) went f
 **Alternatives:** voice traits in the writer's prompt (as before: the drafts barely differed); a duplicate threshold alone (failed on the browser test draft); niche terms as hashtags (dropped: hashtags come from the sources only).
 **Why:** Each of these was something the model did inconsistently that code can decide.
 **Trade-off:** *Thresholds and roles were read off the R-run drafts, which are also the final rerun:* disclosed, not independent. The rewrite costs one model call and one check per changed sentence. Key-phrase rules are heuristics without a part-of-speech tagger; a heading run into a sentence by PDF extraction can still yield an odd tag.
+
+### D-048: Fewer repeated model questions (v1 speed)
+**Decision (owner's v1 task, Stage 3, issue 7: about ten minutes per draft in R1–R7):** structural changes only, none of which changes a prompt, a threshold or a rule ([architecture](ARCHITECTURE.md#verification)):
+1. **Code flags first.** Alignment and the fact graph run before the *other sources* and *context* follow-up questions; a sentence they flag isn't asked about, since those questions can only add a flag.
+2. **Answers remembered for the run.** The judge's and the *other sources* answers are kept by question (sentence, passages, topic). With the model's fixed seed the same question gets the same answer, so a sentence that comes back in a rewritten draft with other citations, which missed the check cache, isn't asked about again. A remembered answer is handed out as a copy.
+3. **Models kept loaded.** The app loads MiniCheck (when on) and the embedding model in the background at start, not during the first run's checks.
+
+**Profile (one R1 run on a copy of the app database, before these changes, after D-047):** 293 s in all; 127 model calls took 241 s, of which the *other sources* question 103 s (57 calls), MiniCheck 26 s (5 calls, mostly loading), the agent's own calls 25 s; final verification 4 s, because it already reuses the agent's checks. A second profile with these changes took another path (two drafts, three repairs, 79 checks against 39: 479 s), so single runs compare the agent's choices more than the code.
+**Gate 3:** dev replay recall 88/89, false flags 10/75, exact 142/164, no statement changed against Gate 1 (the development statements are single sentences, so neither change saves a call there: 730 replayed model answers before and after). With D-049: 1,441 backend tests pass with 4 expected failures; 20 browser tests pass. **Times of the six R runs that write a draft (R1–R4, R7a, R7b), agent seconds:** before v1 (runs 39–42, 45, 46) 367, 380, 438, 250, 436, 370, median 369, each followed by a final verification the database doesn't time (the owner saw about ten minutes a draft); after (final rerun, runs 47–49 with D-048, 55–57 with D-048 and D-049) 218, 191, 174, 294, 309, 213, **median 216 s**, and 195 to 311 s from request to checked draft where measured (median 241 s; R3's wasn't measured, its client lost the connection). The cut comes mostly from D-047's finishing by code (no more agent steps after a complete draft) and the final verification reusing checks (4 s in the profile); D-048's share wasn't measured apart, since single runs vary with the agent's path. One rerun each, same settings; R6 (263 s before) now refuses before any model call.
+**Alternatives:** asking about several rival passages in one call (changes the prompts the development tape records, so it would need a new live evaluation); a code pre-filter of rival passages (could miss a disagreement); keeping Ollama loaded longer (it already stays 10 minutes between calls).
+**Why:** Most of a draft's time is model questions about sentences, many of them asked again after a rewrite.
+**Trade-off:** A sentence flagged by alignment that a source also contradicts now shows the alignment flag, not "A source says otherwise"; it is flagged either way. On the development set no statement changed.
+
+### D-049: The writer's own words, hedges by clause, spelled-out hashtags
+**Decision (owner's v1 task, found in the final rerun of R1–R7, after Stage 3):** three general rules; the first two only make a verdict stricter.
+1. **Own words.** A sentence the judge found stated in its passages, with five content words or more, of which fewer than a third match the passages (or the rest of their sources) by form, is flagged as adding words. Rerun of R7a and R7b: "This focus on showing the source of information matters because it teaches students to verify facts rather than accepting generated text at face value" passed as supported by "why it reduces made-up answers": every word aligned by embedding at 0.62–0.71, often with "why" or "handout". Single words of unrelated texts score that high with bge-small, so the threshold can't separate them. Opinions are exempt: they are the writer's own wording by nature, and D-046 still checks them.
+2. **Hedges by clause.** A hedge anywhere in a sentence ("I plan") no longer covers a hedge lost in another clause (rerun of R4: "The hands-on part worked much better than the slides, and I plan to run a second session…" for "I think the hands-on part worked much better…").
+3. **Spelled-out hashtags.** A hashtag that spells out up to six consecutive words of one passage counts as the sources' words (#GenAIHandsOnWorkshop from "GenAI Hands-on Workshop"). The D-047 key-phrase hashtags were wrongly flagged "Needs your confirmation" in the rerun of R1 and R3.
+
+**Measured:** in all supported sentences of the stored R drafts (runs 39–50, 53, 54), the share of words matched by form was 0.00–0.25 for the embellished ones ("proved far more effective", "prevents…", "works by splitting… into chunks", the sentence above) and 0.50 or more for faithful paraphrases; one third lies between. *Disclosure:* read off the same R drafts that are the final rerun. Dev replay: recall 88/89, false flags 10/75, exact 142/164, no statement changed. Applied to the recorded checks of the rerun drafts, the rules changed only the four sentences named above.
+**Alternatives:** a higher similarity threshold (D-046's sweep: more false flags on dev); comparing each word with a background vocabulary (a new parameter with no data to set it); per-phrase word lists (refused: no word-list patches).
+**Trade-off:** A faithful sentence in quite other words than its source is now flagged for review. A hashtag of a run of passage words can still join words of two sentences that read together by chance.
 
 ## Unresolved
 

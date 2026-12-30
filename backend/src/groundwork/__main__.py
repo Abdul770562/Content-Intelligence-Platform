@@ -6,9 +6,14 @@ from pathlib import Path
 import uvicorn
 from fastapi.staticfiles import StaticFiles
 
-from groundwork import embed
+from groundwork import embed, verifier
 from groundwork.api import create_app
-from groundwork.config import SpeechSettings, data_folder, model_settings_from_env
+from groundwork.config import (
+    SpeechSettings,
+    data_folder,
+    model_settings_from_env,
+    verifier_settings_from_env,
+)
 from groundwork.db import Database
 from groundwork.facts import FactExtractor
 from groundwork.llm import OllamaModel
@@ -19,6 +24,10 @@ from groundwork.writer import Writer
 
 # Built with "npm run build". Without it, only the API is available.
 INTERFACE = Path(__file__).resolve().parents[3] / "frontend" / "dist"
+
+
+def _load_verifier() -> None:
+    verifier.shared().ensure_ready()  # a failure is kept, and checks go on without it, as before
 
 
 def main() -> None:
@@ -35,8 +44,11 @@ def main() -> None:
     )
     if INTERFACE.is_dir():
         app.mount("/", StaticFiles(directory=INTERFACE, html=True), name="interface")
-    # The small embedding model loads once, in the background, and stays (D-046, D-047).
+    # The small embedding model loads once, in the background, and stays (D-046, D-047), and so
+    # does MiniCheck when it is on, instead of during the first run's checks (D-048).
     threading.Thread(target=embed.shared, name="embedding", daemon=True).start()
+    if verifier_settings_from_env().mode != "qwen":
+        threading.Thread(target=_load_verifier, name="minicheck", daemon=True).start()
     uvicorn.run(app, host="127.0.0.1", port=8000)
 
 
