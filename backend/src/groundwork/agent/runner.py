@@ -181,6 +181,26 @@ def run_agent(
         record.steps.append(step)
         if on_step:
             on_step(step)
+    if record.stop_reason == "completed":
+        # The objective's length is the last word, whatever wrote the draft (v1): shortened once
+        # more as a whole and checked again, never cut silently. A draft that stays too long
+        # ends incomplete when it is verified.
+        note, shortened = toolbox.fit_asked_length()
+        if note:
+            step = Step(
+                number=len(record.steps) + 1,
+                tool="shorten",
+                arguments={},
+                status="ok",
+                result={"note": note},
+                stated_reason="Code: the draft was longer than the author asked.",
+                repairs=shortened,
+            )
+            record.steps.append(step)
+            if on_step:
+                on_step(step)
+            if not shortened:
+                record.open_issues.append(note)
     record.draft = toolbox.draft
     _paragraphs(record.draft, record.brief)
     _hashtags(record.draft, record.brief, store)

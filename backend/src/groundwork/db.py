@@ -36,6 +36,7 @@ from groundwork.agent.records import (
     SentenceCheck,
     Step,
     StoredSentence,
+    asked_limits,
     check_length,
     outcome,
 )
@@ -1062,11 +1063,13 @@ def _settle(row: RunRow) -> None:
     checks = [SentenceCheck(**s.check.result) for s in row.sentences if s.check]
     flagged = any(_sentence(s).unresolved for s in row.sentences)
     brief = Brief.model_validate(row.brief or {})
+    limits, most = asked_limits(row.objective, WordLimits(**row.word_limits or {}))
     length = check_length(
         (s.text for s in row.sentences),
-        WordLimits(**row.word_limits or {}),
+        limits,
         brief.shape,
         (bool(s.starts_paragraph) for s in row.sentences),
+        most,
     )
     row.verification, row.stop_reason = outcome(checks, flagged, row.stop_reason, length)
 

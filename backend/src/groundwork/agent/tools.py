@@ -11,7 +11,14 @@ from typing import Annotated, Any, Literal
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 from groundwork import emoji
-from groundwork.agent.records import LengthCheck, Revision, Sentence, SentenceCheck, check_length
+from groundwork.agent.records import (
+    LengthCheck,
+    Revision,
+    Sentence,
+    SentenceCheck,
+    asked_limits,
+    check_length,
+)
 from groundwork.brief import Brief
 from groundwork.config import Limits, WordLimits
 from groundwork.context import attach
@@ -262,19 +269,14 @@ class Toolbox:
         self._objective = objective
         # The objective's own length (Step 15b, Step 16): "one or two sentences" is at most 2.
         asked = requested_length(objective)
-        self._max_sentences = asked.max_sentences
+        self._word_limits, self._max_sentences = asked_limits(objective, word_limits)
         self._chosen: list[str] = []  # the passages that the agent picked for the draft
         self._limits = limits
         self.retrieved: dict[str, EvidenceUnit] = {}
         self._verifier = verifier
         self._time_left = time_left
         # Word limits from the objective tighten the run's own; if they disagree, the run's win.
-        given = word_limits or WordLimits()
-        low = max(filter(None, (given.min_words, asked.min_words)), default=None)
-        high = min(filter(None, (given.max_words, asked.max_words)), default=None)
-        if low and high and low > high:
-            low, high = given.min_words, given.max_words
-        self._word_limits = WordLimits(min_words=low, max_words=high)
+        low, high = self._word_limits.min_words, self._word_limits.max_words
         self._wanted = asked._replace(min_words=low, max_words=high)
         self._sentences: dict[int, Sentence] = {}  # numbers stay the same when one is removed
         self._checks: dict[int, SentenceCheck | None] = {}
@@ -288,6 +290,7 @@ class Toolbox:
         self._disputed: dict[str, list[str]] = {}
         self.revision: Revision | None = None  # what the last call changed
         self.repaired: list[Revision] = []  # the same, if it changed several sentences
+        self._unshortened: set[tuple[str, ...]] = set()  # drafts that shortening had to keep
         self._warned = False
         self._lengthened = False  # one whole-draft lengthening per draft (D-043)
         self.finished: Finish | None = None
@@ -576,6 +579,7 @@ class Toolbox:
             problem = self._lost(old, checks)
         if problem:
             self._sentences, self._checks = old, checks
+            self._unshortened.add(self._texts())
             del self.repaired[revisions:]
             limit = self._limit_text()
             return (
@@ -967,6 +971,7 @@ class Toolbox:
             self._word_limits,
             self._brief.shape,
             (s.starts_paragraph for s in sentences),
+            self._max_sentences,
         )
 
     def _fit_parts(self) -> None:
@@ -1360,6 +1365,24 @@ class Toolbox:
         replaceable = set(self._replaceable()) & set(self._flagged())
         revisable = replaceable and self.revisions < self._limits.max_revisions
         return not self._unfinished() and not revisable
+
+    def fit_asked_length(self) -> tuple[str, list[Revision]]:
+        """The last word on length, after the agent and the voice rewrite (v1): a draft longer
+        than the objective or the run allows goes through the whole-draft shortening once more,
+        which checks every new sentence and keeps the old draft if it can't shorten it safely.
+        Nothing is cut otherwise; a draft that stays too long ends the run incomplete
+        (`outcome`). Returns the shortening's note and its changes; ("", []) if it fits."""
+        if not self._sentences or not self._over_limit(self._sentences.values()):
+            return "", []
+        if not (self._writer and self._verifier) or self._texts() in self._unshortened:
+            # Shortening is tried once per draft; this one was tried, or can't be.
+            return f"The draft is longer than the author asked ({self._limit_text()}).", []
+        before = len(self.repaired)
+        note = self._shorten()
+        return note, self.repaired[before:]
+
+    def _texts(self) -> tuple[str, ...]:
+        return tuple(s.text for s in self._sentences.values())
 
     def restyle(self) -> list[Revision]:
         """The author's voice, applied once the agent is done (D-047): a form-only rewrite of

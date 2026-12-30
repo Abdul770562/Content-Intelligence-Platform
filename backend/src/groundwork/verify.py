@@ -28,6 +28,7 @@ from groundwork.agent.records import (
     RunRecord,
     Sentence,
     SentenceCheck,
+    asked_limits,
     check_length,
     outcome,
 )
@@ -1138,7 +1139,8 @@ def verify_run(
     ]
     flagged = any(c.flagged for c in record.checks)
     starts = (s.starts_paragraph for s in record.draft)
-    length = check_length(texts, record.word_limits, record.brief.shape, starts)
+    limits, most = asked_limits(record.objective, record.word_limits)
+    length = check_length(texts, limits, record.brief.shape, starts, most)
     record.verification, record.stop_reason = outcome(
         record.checks, flagged, record.stop_reason, length
     )

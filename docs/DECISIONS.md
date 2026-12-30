@@ -51,6 +51,7 @@ Don't rewrite an accepted decision; add a new one that replaces it. Library comp
 | D-047 | v1 agent, voice and form | In use: dev replay unchanged; one Gate A round passed every criterion (23/24) |
 | D-048 | Fewer repeated model questions (v1 speed) | In use: dev replay unchanged; median draft 216 s of agent time in the final rerun, from 369 s |
 | D-049 | The writer's own words, hedges by clause, spelled-out hashtags | In use: dev replay unchanged; changed only the four rerun sentences it was made for |
+| D-050 | The asked length is the last word; no person as a hashtag | In use: dev replay unchanged; R4 and R1 rerun live |
 
 ## Accepted on 2026-12-13
 
@@ -409,6 +410,15 @@ A-pdf's two changes are both PDF statements: H043 (labelled contradicted) went f
 **Measured:** in all supported sentences of the stored R drafts (runs 39–50, 53, 54), the share of words matched by form was 0.00–0.25 for the embellished ones ("proved far more effective", "prevents…", "works by splitting… into chunks", the sentence above) and 0.50 or more for faithful paraphrases; one third lies between. *Disclosure:* read off the same R drafts that are the final rerun. Dev replay: recall 88/89, false flags 10/75, exact 142/164, no statement changed. Applied to the recorded checks of the rerun drafts, the rules changed only the four sentences named above.
 **Alternatives:** a higher similarity threshold (D-046's sweep: more false flags on dev); comparing each word with a background vocabulary (a new parameter with no data to set it); per-phrase word lists (refused: no word-list patches).
 **Trade-off:** A faithful sentence in quite other words than its source is now flagged for review. A hashtag of a run of passage words can still join words of two sentences that read together by chance.
+
+### D-050: The asked length is the last word; no person as a hashtag
+**Decision (owner's last two v1 fixes, 2026-12-30):**
+1. **The objective's length is measured everywhere.** The rerun of R4 ("a two to three sentence post", run 55) returned five sentences. Cause: the length check counted words only, so D-047's finishing by code took a five-sentence draft as complete after a `repair_draft` had grown it; the objective's limit was known only to the agent's shortening. Before D-047 the agent kept working and cut it to two (run 50). Not the voice rewrite, paragraphs, hashtags or emojis: none can add a sentence or a word (tested). Now `check_length` counts sentences against the objective's maximum, and the run's word limits are tightened by the objective's, in the tools, in finishing by code, in final verification, in the database's settled outcome and in the API's draft (two additive fields). After the voice rewrite, a draft still too long goes through the existing whole-draft shortening once more, which checks every new sentence and keeps the old draft if it can't shorten it safely; it isn't tried twice on the same draft. Nothing is cut silently: a draft that stays too long ends `incomplete`, with the reason in its open issues.
+2. **No person's name as a hashtag** (reruns of R1 and R3: #RiyaDesai). `textcheck.people` finds the names of people in the sources by grammar, not by a list of names: a title or byline before a capitalised name, reporting words after it, or a personal pronoun after it in the same sentence; one capitalised word opening a sentence counts only after a title. On every source in the app database it found Riya Desai, Riya Sharma, Anjali Mehta and Aman, and nothing else; first drafts of the rule also took "Google" ("sponsored by"), "Six asked", "My notes" and a name joined across a line break, all fixed by the rules above.
+
+**Measured:** 1,453 backend tests pass with 4 expected failures (12 new), 20 browser tests; dev replay recall 88/89, false flags 10/75, exact 142/164, no statement changed. Live, once each: R4 (run 59) two sentences, completed without flags, 97 s; R1 (run 58) completed without flags, 205 s, hashtags #GenAIWorkshop #Python #RetrievalAugmentedGeneration #ComputerDepartment #GenAIHandsOnWorkshop.
+**Alternatives:** cutting sentences by code (refused by the owner: never cut silently); a list of first names (refused: no word lists); a named-entity model (a new dependency).
+**Trade-off:** A person named only once, with none of these signs, can still become a tag if the sources come back to the name; a minimum sentence count isn't enforced at the end, only the maximum.
 
 ## Unresolved
 

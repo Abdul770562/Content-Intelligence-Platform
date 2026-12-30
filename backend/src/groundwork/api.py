@@ -24,6 +24,7 @@ from groundwork.agent.records import (
     StopReason,
     StoredSentence,
     VerificationState,
+    asked_limits,
     check_length,
     draft_problems,
 )
@@ -507,11 +508,13 @@ def get_draft(request: Request, run_id: int) -> Draft:
     """The draft with each sentence's verification result. Empty until the run finishes."""
     db = _db(request)
     run, sentences = db.run(run_id), db.draft(run_id)
+    limits, most = asked_limits(run.objective, run.word_limits)
     length = check_length(
         (s.text for s in sentences),
-        run.word_limits,
+        limits,
         run.brief.shape,
         (s.starts_paragraph for s in sentences),
+        most,
     )
     problems = draft_problems(sentences, run.verification, length)
     return Draft(

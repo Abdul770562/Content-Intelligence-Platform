@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field, PrivateAttr, computed_field
 from groundwork.brief import Brief
 from groundwork.config import Limits, Shape, WordLimits
 from groundwork.severity import Flag, flag_for
-from groundwork.textcheck import count_words, is_first_person, is_hashtag_line
+from groundwork.textcheck import count_words, is_first_person, is_hashtag_line, requested_length
 
 StopReason = Literal[
     "completed",
@@ -163,6 +163,8 @@ class StoredSentence(Sentence):
 
 class LengthCheck(WordLimits):
     words: int  # without a line of hashtags
+    max_sentences: int | None = None  # the most the objective asked for ("two to three")
+    sentences: int = 0  # without a line of hashtags
     status: Literal["within_limits", "too_short", "too_long", "wrong_parts"]
     chars: int = 0
     parts: int = 1
@@ -170,20 +172,37 @@ class LengthCheck(WordLimits):
     shape: Shape | None = None
 
 
+def asked_limits(objective: str, given: WordLimits | None) -> tuple[WordLimits, int | None]:
+    """The run's word limits tightened by the objective's own, and the most sentences the
+    objective asks for (Step 15b). If the two disagree on words, the run's win."""
+    asked = requested_length(objective)
+    given = given or WordLimits()
+    low = max(filter(None, (given.min_words, asked.min_words)), default=None)
+    high = min(filter(None, (given.max_words, asked.max_words)), default=None)
+    if low and high and low > high:
+        low, high = given.min_words, given.max_words
+    return WordLimits(min_words=low, max_words=high), asked.max_sentences
+
+
 def check_length(
     texts: Iterable[str],
     limits: WordLimits,
     shape: Shape | None = None,
     starts: Iterable[bool] | None = None,
+    max_sentences: int | None = None,
 ) -> LengthCheck:
     """Words, and with a shape also characters and parts. `starts`: which sentence starts a
-    paragraph, which is a part of a thread or a carousel."""
+    paragraph, which is a part of a thread or a carousel. `max_sentences`: the most the
+    objective asked for; more is too long, whichever stage wrote them (v1)."""
     texts = list(texts)
     words = sum(count_words(t) for t in texts if not is_hashtag_line(t))
+    sentences = sum(1 for t in texts if not is_hashtag_line(t))
     status = "within_limits"
     if limits.min_words and words < limits.min_words:
         status = "too_short"
-    elif limits.max_words and words > limits.max_words:
+    elif (limits.max_words and words > limits.max_words) or (
+        max_sentences and sentences > max_sentences
+    ):
         status = "too_long"
     chars = len(" ".join(texts))
     parts = split_parts(texts, starts) if shape and shape.max_parts else [" ".join(texts)]
@@ -204,6 +223,8 @@ def check_length(
     return LengthCheck(
         **limits.model_dump(),
         words=words,
+        max_sentences=max_sentences,
+        sentences=sentences,
         status=status,
         chars=chars,
         parts=len(parts),

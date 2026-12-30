@@ -1052,6 +1052,47 @@ def attributed_quotes(text: str) -> list[str]:
     return found
 
 
+_PERSON_RUN = re.compile(
+    r"\b[A-Z][a-z]+(?:[-'][A-Za-z]+)?(?:[^\S\n]+[A-Z][a-z]+(?:[-'][A-Za-z]+)?)*\b"
+)
+_TITLES = frozenset("Prof Professor Dr Mr Mrs Ms Mx Sir Dame".split())
+# A title, or a byline: "By Riya Sharma" opening a line, "Prepared by: Prof. Anjali Mehta".
+_TITLE = re.compile(
+    r"(?:\b(?:Prof|Professor|Dr|Mr|Mrs|Ms|Mx|Sir|Dame)\.?"
+    r"|(?:^|\n)\s*by:?|\b(?:prepared|written|posted|edited|reported|photographed)\s+by:?)\s+$",
+    re.IGNORECASE,
+)
+# Within the same sentence: "Aman got his chatbot", not "Coordinator. Aman got his".
+_PERSONAL = re.compile(
+    r"^(?:[^\w.!?\n]*\w+){0,2}?[^\w.!?\n]+(?:he|she|him|his|her|hers|himself|herself)\b"
+)
+
+
+def people(texts: Iterable[str]) -> set[str]:
+    """The words of the names of people in some texts, in lower case (v1: no person becomes a
+    hashtag). A capitalised name counts as a person's when a title or "by" stands before it
+    ("Prof. Anjali Mehta", "By Riya Sharma"), when it reports words ("Riya Desai, wrote:"), or
+    when "he", "she", "his" or "her" follows within three words ("Aman got his chatbot"). For
+    the last two, one word opening a sentence doesn't count: its capital says nothing."""
+    found: set[str] = set()
+    for text in texts:
+        for match in _PERSON_RUN.finditer(text):
+            words = [w for w in match.group().split() if w not in _NO_NAME and w not in _TITLES]
+            if not words:
+                continue
+            before, after = text[: match.start()], text[match.end() :]
+            byline = match.group().startswith("By ") and re.search(r"(?:^|\n)\s*$", before)
+            if byline or _TITLE.search(before):
+                found |= {w.lower() for w in words}
+                continue
+            # One word opening a sentence is capitalised anyway: "Six asked", "My notes".
+            if len(words) == 1 and _SENTENCE_START.search(before):
+                continue
+            if _REPORTED.match(after.lstrip(" ,")) or _PERSONAL.match(after):
+                found |= {w.lower() for w in words}
+    return found
+
+
 def in_own_voice(text: str) -> str:
     """The text without the quotations it gives to someone else."""
     for quote in attributed_quotes(text):

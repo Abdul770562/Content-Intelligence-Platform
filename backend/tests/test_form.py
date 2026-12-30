@@ -10,6 +10,7 @@ from groundwork.brief import Brief
 from groundwork.config import Shape
 from groundwork.evidence import EvidenceStore
 from groundwork.platforms import PLATFORMS
+from groundwork.textcheck import people
 from groundwork.verify import Verifier
 from test_writer import judge
 
@@ -90,6 +91,27 @@ def test_hashtags_are_key_phrases_of_the_sources_in_camel_case():
     # No common word, short abbreviation, day or split name.
     assert not {"#PDF", "#Saturday", "#Students", "#Computer", "#Department"} & set(tags)
     assert "#Aman" not in tags  # a name mentioned once
+
+
+PEOPLE = (
+    'One student, Riya Desai, wrote: "This was the first time I built something." '
+    "Riya Desai built a chatbot in Python, and Python was new to her. "
+    "Prepared by: Prof. Anjali Mehta, Workshop Coordinator. "
+    "In the end Aman got his chatbot working.\n"
+    "By Ravi Kumar\n"
+    "Six asked for more categories. My notes after the workshop. Sponsored by Google Cloud."
+)
+
+
+def test_the_people_named_in_sources_are_found():
+    assert people([PEOPLE]) == {"riya", "desai", "anjali", "mehta", "aman", "ravi", "kumar"}
+
+
+def test_no_hashtag_is_a_persons_name():
+    # Rerun of R1 and R3: #RiyaDesai, a student quoted in the coordinator's report.
+    tags = keyphrases.hashtags([PEOPLE, PEOPLE], "Riya Desai built a chatbot.", 5, Table({}))
+    assert "#Python" in tags
+    assert not [t for t in tags if any(n in t.lower() for n in ("riya", "desai", "aman"))]
 
 
 def test_a_carousel_keeps_its_hashtags_on_the_last_slide():

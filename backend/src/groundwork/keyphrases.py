@@ -16,6 +16,7 @@ from collections.abc import Sequence
 from groundwork import embed
 from groundwork import lexicon as lx
 from groundwork.embed import Embedder
+from groundwork.textcheck import people
 
 MAX_WORDS = 3
 FREQUENT = 0.03  # added to the similarity per doubling of a phrase's count in the sources
@@ -120,6 +121,10 @@ def _usable(phrase: str, count: int, prose: Sequence[str], texts: Sequence[str])
     return count >= 2 or _named(phrase, prose, texts)
 
 
+def _words(phrase: str) -> set[str]:
+    return {w.lower() for w in re.split(r"[\s'-]+", phrase) if w}
+
+
 def camel(phrase: str) -> str:
     """ "retrieval-augmented generation" -> "RetrievalAugmentedGeneration"; "GenAI" stays."""
     parts = re.split(r"[\s'-]+", phrase)
@@ -134,7 +139,11 @@ def hashtags(
         return []
     found = candidates(texts)
     prose = _prose(texts)
-    usable = {p: n for p, n in found.items() if _usable(p, n, prose, texts)}
+    # A person's name is never a hashtag: tagging people isn't the author's to decide (v1).
+    persons = people(texts)
+    usable = {
+        p: n for p, n in found.items() if _usable(p, n, prose, texts) and not _words(p) & persons
+    }
     seen: dict[str, str] = {}
     for phrase, n in usable.items():
         # A part of a longer phrase that the sources use nearly as often gives way to it.
