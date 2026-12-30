@@ -18,7 +18,14 @@ from pydantic import BaseModel, Field
 
 from groundwork.ingest import sentences
 from groundwork.llm import JsonModel
-from groundwork.textcheck import count_words, emojis, hashtags, normalise, repeats
+from groundwork.textcheck import (
+    count_words,
+    emojis,
+    hashtags,
+    is_hashtag_line,
+    normalise,
+    repeats,
+)
 
 SAMPLE_MIN_WORDS = 40
 PROFILE_MIN_WORDS = 150
@@ -406,3 +413,102 @@ def _person(stats: list[_Stats]) -> Trait | None:
     agree = sum((s.i >= s.we) == (i >= we) for s in stats) / len(stats)
     basis: Basis = "measured" if len(stats) >= 2 and agree >= _USUAL else "tentative"
     return Trait(aspect="person", instruction=text, basis=basis, samples=len(stats))
+
+
+# --- style transfer and voice match (D-047)
+
+EXAMPLES = 5  # sentences of the author's own shown to the restyling call
+_EXAMPLE_WORDS = (6, 30)
+_PLAIN = re.compile(r"[\d#@\"“”]|https?:|www\.")
+
+
+def examples(samples: Sequence[Sample], count: int = EXAMPLES) -> list[str]:
+    """Up to `count` of the author's sentences that show how they write, chosen by code: plain
+    sentences (no figures, quotes, links or hashtags) of a usual length, taken in turn from each
+    sample so no single text sets the voice. Each is closest to its sample's median length."""
+    pools = []
+    for sample in samples:
+        found = [
+            " ".join(s.split())
+            for s in _lines(sample.text)
+            if _EXAMPLE_WORDS[0] <= count_words(s) <= _EXAMPLE_WORDS[1]
+            and not _PLAIN.search(s)
+            and not emojis(s)
+            and not s.rstrip().endswith(":")
+        ]
+        if found:
+            middle = statistics.median(count_words(s) for s in found)
+            pools.append(
+                sorted(found, key=lambda s: (abs(count_words(s) - middle), found.index(s)))
+            )
+    chosen: list[str] = []
+    for turn in range(max((len(p) for p in pools), default=0)):
+        for pool in pools:
+            if turn < len(pool) and len(chosen) < count:
+                chosen.append(pool[turn])
+    return chosen
+
+
+class VoiceMatch(BaseModel):
+    """How close a draft's measurable style is to the samples, 0 to 100. Counted by code."""
+
+    score: int
+    parts: dict[str, int]
+
+
+_FUNCTION = (
+    "the a an and but or so of in on at to for with from by as that this it is was were be "
+    "i we you my our me us not just very really then also when if because".split()
+)
+
+
+def _lines(text: str) -> list[str]:
+    """Sentences, also where a line ends one without a full stop, as in lists."""
+    return [s for line in text.splitlines() for s in sentences(line) if count_words(s)]
+
+
+def _profile(texts: list[str]) -> dict[str, float]:
+    found = [emojis_out(s) for t in texts for s in _lines(t)]
+    words = [w.lower() for t in texts for w in re.findall(r"[\w']+", t)]
+    n, total = max(1, len(found)), max(1, len(words))
+    lengths = [count_words(s) for s in found] or [0]
+    joined = "\n".join(texts).replace("’", "'")
+    return {
+        "length": statistics.mean(lengths),
+        "spread": statistics.pstdev(lengths),
+        "contractions": len(_CONTRACTION.findall(joined)) / n,
+        "person": len(re.findall(r"\b(?:I|me|my|we|our|us)\b", joined, re.I)) / n,
+        "questions": sum(s.rstrip("\"')").endswith("?") for s in found) / n,
+        "exclamations": joined.count("!") / n,
+        **{f"w:{w}": words.count(w) / total for w in _FUNCTION},
+    }
+
+
+def _close(a: float, b: float) -> float:
+    return 1.0 if a == b else 1 - abs(a - b) / max(abs(a), abs(b))
+
+
+def match(draft: list[str], samples: Sequence[Sample]) -> VoiceMatch | None:
+    """Stylometric match of draft sentences to the samples: sentence length and its spread,
+    contractions, first person, questions and exclamations per sentence, and the profile of
+    common function words (cosine). None without both."""
+    texts = [emojis_out(t) for t in draft if t.strip() and not is_hashtag_line(t)]
+    if not texts or not samples:
+        return None
+    mine, theirs = _profile(texts), _profile([s.text for s in samples])
+    keys = [k for k in mine if k.startswith("w:")]
+    dot = sum(mine[k] * theirs[k] for k in keys)
+    norm = (sum(mine[k] ** 2 for k in keys) * sum(theirs[k] ** 2 for k in keys)) ** 0.5
+    parts = {
+        name: _close(mine[name], theirs[name])
+        for name in ("length", "spread", "contractions", "person", "questions", "exclamations")
+    }
+    parts["function_words"] = dot / norm if norm else 0.0
+    shown = {k: round(100 * v) for k, v in parts.items()}
+    return VoiceMatch(score=round(100 * statistics.mean(parts.values())), parts=shown)
+
+
+def emojis_out(text: str) -> str:
+    for e in emojis(text):
+        text = text.replace(e, "")
+    return " ".join(text.split())

@@ -48,6 +48,7 @@ Don't rewrite an accepted decision; add a new one that replaces it. Library comp
 | D-044 | Emoji placement, niche vocabulary and personal settings kept from the agent | In use (Step 23): emojis placed by code after the run, niche terms only where the passages use them; not evaluated by the owner |
 | D-045 | Contigence interface: sidebar shell and galley review | In use: new interface and name; two read-only endpoints; drawn marks instead of emoji; not tested by the owner |
 | D-046 | Alignment and a fact graph (v1 grounding) | In use: dev replay unchanged (recall 88/89, false flags 10/75, exact 142/164); not run on the locked set |
+| D-047 | v1 agent, voice and form | In use: dev replay unchanged; one Gate A round passed every criterion (23/24) |
 
 ## Accepted on 2026-12-13
 
@@ -370,6 +371,20 @@ A-pdf's two changes are both PDF statements: H043 (labelled contradicted) went f
 **Alternatives:** word lists for each phrase seen (refused by the owner: no word-list patches); a higher threshold (more false flags on dev); a second judge pass (slower, and the judge already accepted these sentences).
 **Why:** The judge reads meaning and accepts paraphrase, so it let small additions and changes of certainty through; alignment checks wording that the judge treats as style.
 **Trade-off:** Closed classes are lists of grammatical words, not of topics, but they still miss stance words outside them. Facts cost one model call per source. Embedding similarity is compressed (unrelated words about 0.54), so near-synonyms of a passage word pass.
+
+### D-047: v1 agent, voice and form
+**Decision (owner's v1 task, Stage 2, after R1–R7):** mechanisms in code, none of which can make a check less strict ([architecture](ARCHITECTURE.md#loop)):
+1. **Finishing is a state.** A complete draft with nothing left to repair ends the run without waiting for the agent's `finish`; a limit reached after the draft was complete gives `completed` with `limit_hit` kept (R4: "repeated impossible actions" after a complete draft, with a banner that contradicted itself).
+2. **Ownership-aware refusal.** A first-person objective with no selected source of the author's own ends as `insufficient_evidence` before the first model call (R6: only the coordinator's report, "my experience at the Pune workshop").
+3. **Voice as a form-only rewrite** of a factual draft, with up to five of the author's sentences as examples, each new wording kept only if code finds the same figures, quotations, person and question and its fresh check passes (R7a and R7b read almost the same). A stylometric **voice match** (0–100) in the run's API result and on the run page; on the stored R7 drafts it was 48 with the voice and 32 without.
+4. **Paragraphs** at the weakest links between sentences, two to four for posts and captions (R7: one paragraph). **Repeats in other words** dropped: similarity ≥ 0.74 and three shared content words (R1, R3, R7a each had one; the threshold was read off those drafts, where repeats scored 0.748–0.811 and the closest non-repeat 0.696; the shared-word rule was added after a browser test draft paired two market claims at 0.758).
+5. **Hashtags** as KeyBERT-style key phrases of the sources, in CamelCase, no common single words, abbreviations or calendar words (R1: #Computer #Department #PDF; #GenAI missing, which the old check also split into "gen" and "ai"); always on the last slide of a carousel (R3 lost them). Labelled "Hashtags · from your sources" (it said "opinion").
+6. **Emojis by sentence role,** never at the end of a factual sentence, never the same twice in a row (R1, R3: 👉 at the end of facts, on almost every slide). Caps and the evidence rule unchanged.
+
+**Gate 2 (measured offline, then one live Gate A round):** 1,434 backend tests pass with 4 expected failures; 20 browser tests pass. Dev replay: recall 88/89, false flags 10/75, exact 142/164, no statement changed against Gate 1. One Gate A round passed every criterion: 23 of 24 correct (worst task 2 of 3), 98.6% valid actions of 141, 24 structured, 24 stopping by themselves, no run over 12 steps, median step 1.7 s, fully on the GPU; the 3-step capped run ended `limit_reached` (it has no draft, so finishing by code doesn't apply). The Gate A tasks use the default brief, so the voice rewrite, hashtags and emojis aren't exercised there.
+**Alternatives:** voice traits in the writer's prompt (as before: the drafts barely differed); a duplicate threshold alone (failed on the browser test draft); niche terms as hashtags (dropped: hashtags come from the sources only).
+**Why:** Each of these was something the model did inconsistently that code can decide.
+**Trade-off:** *Thresholds and roles were read off the R-run drafts, which are also the final rerun:* disclosed, not independent. The rewrite costs one model call and one check per changed sentence. Key-phrase rules are heuristics without a part-of-speech tagger; a heading run into a sentence by PDF extraction can still yield an odd tag.
 
 ## Unresolved
 

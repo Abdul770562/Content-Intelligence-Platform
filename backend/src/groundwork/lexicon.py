@@ -41,6 +41,17 @@ SHELL_NOUNS = frozenset(
     "approach process way thing things part fact idea point case kind sort type example method "
     "result results aspect step steps".split()
 )
+# Words of the calendar and of order, and nouns for time and amount: they place or count a
+# thing, never name a subject (hashtags, D-047).
+CALENDAR = frozenset(
+    "january february march april may june july august september october november december "
+    "monday tuesday wednesday thursday friday saturday sunday today yesterday tomorrow morning "
+    "afternoon evening night week weeks weekend month months year years day days".split()
+)
+ORDER = frozenset(
+    "first second third fourth fifth last next previous final initial early earlier late later "
+    "time times one ones lot lots number amount half whole rest".split()
+)
 # Reporting verbs say where a fact comes from, not what it is: "the sheet shows 38".
 REPORTING = frozenset(
     "say says said shows showed shown state states stated report reports reported note notes "

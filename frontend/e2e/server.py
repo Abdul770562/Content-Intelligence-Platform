@@ -15,6 +15,7 @@ from pathlib import Path
 import uvicorn
 from fastapi.staticfiles import StaticFiles
 
+from groundwork import embed
 from groundwork.__main__ import INTERFACE
 from groundwork.api import create_app
 from groundwork.config import SpeechSettings
@@ -23,7 +24,7 @@ from groundwork.llm import ModelError, ModelReply, ToolCall
 from groundwork.media import MediaReader, Word
 from groundwork.verify import Finding, Judgement, Look
 from groundwork.voice import VoiceReading
-from groundwork.writer import Additions, Fixes, Post, Writer
+from groundwork.writer import Additions, Fixes, Post, Restyle, Writer
 
 
 def call(name, **arguments):
@@ -83,12 +84,14 @@ class Model:
             return Post(paragraphs=DRAFT)
         if schema is Fixes:
             gone = {"problem": "", "text": "", "kind": "thought", "evidence_ids": []}
-            fixed = sentence("There were 40 stalls in all.", "S1-1") | {"problem": ""}
+            fixed = sentence("There were 40 stalls at the market.", "S1-1") | {"problem": ""}
             return Fixes(
                 sentences=[{"number": 2, **fixed}, *({"number": n, **gone} for n in (3, 4, 5))]
             )
         if schema is Additions:
             return Additions(sentences=[])
+        if schema is Restyle:  # the voice rewrite (D-047): every sentence kept as it is
+            return Restyle(sentences=[])
         if schema is VoiceReading:
             return VoiceReading(
                 traits=[
@@ -159,6 +162,7 @@ def main() -> None:
         media = MediaReader(model, SpeechSettings(), transcribe)
         app = create_app(Database(Path(folder)), model, judge, media=media, writer=Writer(model))
         app.mount("/", StaticFiles(directory=INTERFACE, html=True), name="interface")
+        embed.shared()  # the small embedding model, loaded before the first test as in the app
         uvicorn.run(app, host="127.0.0.1", port=int(sys.argv[1]), log_level="warning")
 
 

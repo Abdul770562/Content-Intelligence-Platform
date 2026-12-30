@@ -97,10 +97,13 @@ def test_the_agent_may_leave_a_sentence_flagged(db):
 
 
 def test_a_supported_sentence_is_not_replaced_by_a_flagged_one(db):
-    good = call("save_draft", sentences=[sentence("It was in the library.", ids=["S1-1"])])
-    record, _ = run(db, READ, good, revise("It was free."), DONE)
+    # The flagged second sentence keeps the draft open, so the agent can still act (D-047).
+    good = sentence("It was in the library.", ids=["S1-1"])
+    claim = sentence("The meetup had 120 attendees.", ids=["S1-2"])
+    two = call("save_draft", sentences=[good, claim])
+    record, _ = run(db, READ, two, revise("It was free."), DONE)
     assert record.draft[0].text == "It was in the library."
-    assert record.stop_reason == "completed"
+    assert record.stop_reason == "completed_with_flags"
     assert db.revisions(1)[0].applied is False
 
 
@@ -128,7 +131,7 @@ def test_removing_a_sentence_keeps_the_other_numbers(db):
     two = call("save_draft", sentences=texts)
     record, _ = run(db, READ, two, revise(action="remove"), revise("X.", number=1), DONE)
     assert record.steps[2].result["draft"][0]["number"] == 2
-    assert record.steps[3].status == "refused"
+    assert len(record.steps) == 3  # what is left is complete: code ends the run (D-047)
     assert [s.text for s in record.draft] == ["It was in the library."]
     assert record.stop_reason == "completed"
 
@@ -155,12 +158,14 @@ def test_refused_revisions_change_nothing(db, bad, problem):
 def test_revision_limits(db):
     tries = [revise(f"Idea number {n}.") for n in ("two", "three", "four")]
     record, _ = run(db, READ, CLAIM, *tries, DONE, max_revisions_per_sentence=2)
-    assert [s.status for s in record.steps] == ["ok", "ok", "ok", "ok", "limit", "ok"]
+    # Once no revision can change the flagged sentence, code ends the run (D-047): the agent
+    # never gets to try a third.
+    assert [s.status for s in record.steps] == ["ok", "ok", "ok", "ok"]
     assert len(db.revisions(1)) == 2
     assert record.stop_reason == "completed_with_flags"
 
     record, _ = run(db, READ, CLAIM, *tries, DONE, max_revisions=1)
-    assert [s.status for s in record.steps][3:5] == ["limit", "limit"]
+    assert [s.status for s in record.steps] == ["ok", "ok", "ok"]
     assert len(db.revisions(2)) == 1
 
 

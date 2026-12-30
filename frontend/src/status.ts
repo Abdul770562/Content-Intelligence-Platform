@@ -35,6 +35,11 @@ const views = {
     review: false,
     meaning: "An opinion, question or call to action. There is no fact to look up.",
   },
+  hashtags: {
+    label: "Hashtags · from your sources",
+    review: false,
+    meaning: "Key phrases that code took from this run's sources. They state nothing to look up.",
+  },
   confirmed: {
     label: "Confirmed by you",
     review: false,
@@ -58,8 +63,12 @@ export function viewOf(sentence: Sentence): View {
     };
   }
   const key = check.status === "not_checked" ? "not_checked" : "supported";
+  if (key === "not_checked" && isHashtags(sentence.text)) return { key, ...views.hashtags };
   return { key, ...views[key] };
 }
+
+/** A line of nothing but hashtags, as the API's `is_hashtag_line` reads it. */
+export const isHashtags = (text: string) => /^(#\w[\w-]*[.,]?\s*)+$/.test(text.trim());
 
 /** The flags still to settle, most urgent first (the API's rank), then in draft order. */
 export function openFlags(sentences: Sentence[]): Sentence[] {

@@ -118,8 +118,9 @@ def test_a_run_from_sources_to_evidence(start):
         0,
     )
     steps = client.get(f"/runs/{run_id}/steps").json()
-    assert [s["tool"] for s in steps] == ["read_source", "save_draft", "revise_sentence", "finish"]
-    assert len(client.get(f"/runs/{run_id}/steps?after=3").json()) == 1
+    # The revised draft is complete, so code ends the run (D-047); the agent's finish isn't needed.
+    assert [s["tool"] for s in steps] == ["read_source", "save_draft", "revise_sentence"]
+    assert len(client.get(f"/runs/{run_id}/steps?after=2").json()) == 1
     revision = client.get(f"/runs/{run_id}/revisions").json()[0]
     assert (revision["check"]["status"], revision["check"]["warning"]) == ("supported", None)
     [drafted] = client.get(f"/runs/{run_id}/draft").json()["sentences"]

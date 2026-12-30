@@ -39,7 +39,13 @@ class Agreeable:
     name = "agreeable"
 
     def similarities(self, left, right):
-        return [[1.0 for _ in right] for _ in left]
+        # Words and short labels are all close; whole sentences only to themselves, so that
+        # repeats and paragraphs (D-047) go by the words, as they did before.
+        def close(a, b):
+            whole = a.rstrip().endswith((".", "!", "?")) or b.rstrip().endswith((".", "!", "?"))
+            return 1.0 if a == b or not (whole or max(len(a.split()), len(b.split())) > 4) else 0.0
+
+        return [[close(a, b) for b in right] for a in left]
 
 
 @pytest.fixture(scope="session", autouse=True)

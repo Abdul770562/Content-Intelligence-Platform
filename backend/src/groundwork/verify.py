@@ -718,7 +718,12 @@ class Verifier:
         """A hashtag makes no statement if its words are in the sources. Others, such as
         #Winners, may say what no source does, so the author has to keep them knowingly."""
         known = {w for u in self._store.units.values() for w in re.findall(r"\w+", u.text.lower())}
-        strange = [f"#{t}" for t in hashtags(text) if not set(hashtag_words(t)) <= known]
+        # "#GenAI" is a source word as it stands, not "gen" and "ai".
+        strange = [
+            f"#{t}"
+            for t in hashtags(text)
+            if not (set(hashtag_words(t)) <= known or t.lower() in known)
+        ]
         if strange:
             return SentenceCheck(
                 status="needs_confirmation",

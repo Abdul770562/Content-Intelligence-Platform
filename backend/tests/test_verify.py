@@ -284,7 +284,12 @@ def test_final_verification_is_never_skipped(notes):
     cut_off = run_task(
         notes, "O", ["S1"], Scripted(SEARCH, SAVE), judge(), limits=Limits(max_steps=2)
     )
-    assert notes.run(cut_off).stop_reason == "limit_reached"
+    # The draft was saved and checked before the step limit: it is complete, with its flag, and
+    # the record still says which limit stopped the run (D-047).
+    assert (notes.run(cut_off).stop_reason, notes.run(cut_off).limit_hit) == (
+        "completed_with_flags",
+        "steps",
+    )
     assert notes.run(cut_off).checks[0].status == "unsupported"
 
 

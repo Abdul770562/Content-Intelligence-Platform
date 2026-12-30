@@ -12,7 +12,7 @@ import pytest
 from groundwork import emoji, niche
 from groundwork.agent.records import Sentence, SentenceCheck, check_length
 from groundwork.agent.runner import run_agent
-from groundwork.brief import Brief, for_agent, for_writer, tone_notes
+from groundwork.brief import Brief, for_agent, for_writer, tone_notes, voice_text
 from groundwork.config import Limits, Shape, WordLimits
 from groundwork.db import Database
 from groundwork.emoji import enforce, level
@@ -239,19 +239,19 @@ PARAGRAPHS = sentences(
             "We built the rain gauge in the school workshop.", "It sends its readings over radio.",
             "Two sensors failed in the first week.", "Next we will test sealed ones.",
         ]),
-        ("few", [  # LinkedIn allows one: the end of the first paragraph
-            "We built the rain gauge in the school workshop.",
-            "It sends its readings over radio. 🛠",
+        ("few", [  # LinkedIn allows one: the first paragraph, which states facts, at its start
+            "🛠 We built the rain gauge in the school workshop.",
+            "It sends its readings over radio.",
             "Two sensors failed in the first week.", "Next we will test sealed ones.",
         ]),
-        ("expressive", [  # three: the end of each paragraph, by its words
-            "We built the rain gauge in the school workshop.",
-            "It sends its readings over radio. 🛠",
-            "Two sensors failed in the first week. 👉", "Next we will test sealed ones. 📌",
+        ("expressive", [  # three, one per paragraph, by the role of the sentence (D-047)
+            "🛠 We built the rain gauge in the school workshop.",
+            "It sends its readings over radio.",
+            "👉 Two sensors failed in the first week.", "📌 Next we will test sealed ones.",
         ]),
     ],
 )  # fmt: skip
-def test_emojis_are_placed_by_code_at_paragraph_ends(lvl, expected):
+def test_emojis_are_placed_by_code_by_the_role_of_the_sentence(lvl, expected):
     draft = [s.model_copy() for s in PARAGRAPHS]
     form = PLATFORMS["linkedin"].format("post")
     emoji.decorate(draft, lvl, form.emoji_limits, Shape())
@@ -273,7 +273,7 @@ def test_a_thread_gets_at_most_its_limit_per_post_and_a_thread_mark_first():
     draft = [s.model_copy() for s in PARAGRAPHS]
     emoji.decorate(draft, "expressive", thread.emoji_limits, Shape(max_parts=25,
                                                                    part_label="post"))  # fmt: skip
-    assert draft[1].text.endswith("🧵")
+    assert draft[0].text.startswith("🧵")
     parts = [[0, 1], [2], [3]]
     assert all(sum(count_emojis(draft[i].text) for i in p) <= 2 for p in parts)
 
@@ -310,8 +310,9 @@ def test_voice_niche_tone_and_emojis_never_reach_the_checker_or_the_agent(store)
     assert not any(w in text for text, _ in seen for w in words)
     assert [same(c) for c in record.checks] == [same(c) for c in bare.checks]
     assert for_agent(personal) == for_agent(Brief())  # the agent can't search by them
-    question = writer_question(composer)
-    assert "anemometer" in question and "commentator" in question  # only the writer has them
+    # Only the writer has them: the niche when it writes, the voice when it rewords (D-047).
+    assert "anemometer" in writer_question(composer)
+    assert "commentator" in composer.restyling[0][1]["content"]
 
 
 def test_verification_results_are_the_same_with_and_without_the_voice(store):
@@ -404,7 +405,8 @@ def test_conflicting_tone_wishes_are_settled_and_shown():
     ]
     text = for_writer(Brief(tone="relaxed and warm", voice=formal))
     assert "replaces the voice's 'formal'" in text
-    assert "keep every other voice trait" in text and "Keep a formal, careful register." in text
+    assert "keep every other voice trait" in text
+    assert "Keep a formal, careful register." in voice_text(formal)  # for the rewrite (D-047)
     assert tone_notes("warm and plain", formal) == []
 
 
@@ -619,17 +621,14 @@ def test_a_repair_that_borrows_from_the_niche_keeps_the_original(store):
     assert list(fixes) == [2]  # sentence 1 stays as it was
 
 
-def test_a_niche_hashtag_goes_to_the_author_for_confirmation(store):
+def test_hashtags_never_come_from_the_niche(store):
+    # Hashtags are the sources' key phrases (D-047); a niche term is no source.
     subject = NicheProfile(
         terms=[NicheItem(text="weather station", basis="observed", examples=["q"], samples=2)]
     )
     answer = Post(paragraphs=[[written(*FACTS[0])]], hashtags=["#Workshop", "#WeatherStation"])
     record, _ = run(store, Brief(hashtags=True, niche=subject), [answer], READ, WRITE, DONE)
-    assert record.draft[-1].text == "#Workshop #WeatherStation"
-    assert record.checks[-1].status == "needs_confirmation"
-    assert "#WeatherStation" in record.checks[-1].reasons[0]
-    plain, _ = run(store, Brief(hashtags=True), [answer], READ, WRITE, DONE)
-    assert plain.draft[-1].text == "#Workshop"  # without the niche, only the sources' words
+    assert not any("WeatherStation" in s.text for s in record.draft)
 
 
 class NicheModel:

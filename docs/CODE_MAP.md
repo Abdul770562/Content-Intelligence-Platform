@@ -137,6 +137,8 @@ Then `_replace_all` (`agent/tools.py:902`) numbers the sentences and drops repea
 | `lexicon.py` | Closed word classes: function words, hedges, boosters, scales, relations | `hedges_in`, `boosters_in`, `strongest`, `relations_in`, `forms` | text → words of a class | D-046 |
 | `embed.py` | The pinned bge-small-en-v1.5 model, loaded once; exact matches without it | `shared`, `BgeSmall`, `Lexical` | texts → cosine similarities | D-046 |
 | `facts.py` | The fact graph: values with thing and occasion | `FactExtractor`, `disagreements`, `main_occasion`, `check` | passages → facts; sentence → finding | D-046 |
+| `topics.py` | Repeats in other words, and paragraph breaks by embedding similarity | `repeats_meaning`, `paragraph_starts`, `DUPLICATE` | sentences → repeat or paragraph starts | D-047 |
+| `keyphrases.py` | Hashtags as key phrases of the sources | `hashtags`, `candidates`, `camel` | passages + draft → CamelCase hashtags | D-047 |
 | `decompose.py` | Claim decomposition, off by default | `eligible` (`:124`), `Split` (`:35`), `grounding_problem` (`:226`), `referent_problem` (`:207`), cache (`:292-313`) | sentence → validated claims, or a reason to check it whole | D-037 |
 | `followup.py` | Four short model questions for the checker | `speaks` (`:62`), `topic` (`:66`), `connects` (`:74`), `disagrees` (`:80`) | one passage or sentence → small JSON answer | D-031 |
 | `textcheck.py` | Deterministic text rules | about 85 functions, listed in [section 5](#5-rules-inventory) | text → bool, word or set | D-021, D-024 to D-029, D-034, D-041, D-042 |

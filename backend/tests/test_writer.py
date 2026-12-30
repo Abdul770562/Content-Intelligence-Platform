@@ -21,7 +21,7 @@ from groundwork.textcheck import (
     without_ids,
 )
 from groundwork.verify import Finding, Judgement, Verifier
-from groundwork.writer import Additions, Fixes, Post, Writer, gather
+from groundwork.writer import Additions, Fixes, Post, Restyle, Writer, gather
 from test_agent import DONE, Scripted, call
 
 DIARY = (
@@ -55,8 +55,12 @@ class Composer:
 
     def __init__(self, *answers, rewords=False):
         self.answers, self.asked, self.rewords = list(answers), [], rewords
+        self.restyling = []  # the voice rewrite (D-047): unchanged unless an answer is given
 
     def ask_json(self, messages, schema, timeout_s, max_tokens, temperature):
+        if schema is Restyle and not any(isinstance(a, Restyle) for a in self.answers[:1]):
+            self.restyling.append(messages)
+            return Restyle(sentences=[])
         if schema is Additions and not any(isinstance(a, Additions) for a in self.answers[:1]):
             return Additions(sentences=[])
         if "copied from a passage" in messages[1]["content"] and not self.rewords:
@@ -98,6 +102,7 @@ def run(store, answers, *replies, words=None, **limits):
         verifier=Verifier(store, judge),
         writer=Writer(composer),
         word_limits=words,
+        finish_when_complete=False,  # these tests are about the tools
     )
     return record, composer
 
@@ -336,7 +341,7 @@ def test_repairs_are_stored_with_their_step():
     agent = Scripted(READ, WRITE, REPAIR, DONE)
     run_id = run_task(db, "Go", ["S1"], agent, judge, writer=Writer(Composer(*answers)))
     record = db.run(run_id)
-    assert [len(s.repairs) for s in record.steps] == [0, 0, 2, 0]
+    assert [len(s.repairs) for s in record.steps] == [0, 0, 2]  # then complete (D-047)
     assert len(db.revisions(run_id)) == 2
     assert [s.starts_paragraph for s in db.draft(run_id)] == [True, True]
 

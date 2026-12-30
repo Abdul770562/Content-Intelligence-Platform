@@ -14,7 +14,13 @@ from typing import TYPE_CHECKING, Literal
 
 from groundwork.config import Shape
 from groundwork.platforms import EmojiLimits
-from groundwork.textcheck import NEUTRAL_EMOJIS, emojis, filter_emojis, is_hashtag_line
+from groundwork.textcheck import (
+    NEUTRAL_EMOJIS,
+    emojis,
+    filter_emojis,
+    is_hashtag_line,
+    to_readers,
+)
 
 if TYPE_CHECKING:  # records import the brief, which imports this module
     from groundwork.agent.records import Sentence, SentenceCheck
@@ -181,22 +187,40 @@ def count_parts(draft: Sequence["Sentence"], in_parts: bool) -> list[int]:
     return counts
 
 
-# --- placement after writing (D-044, Step 23 fixes)
+# --- placement after writing (D-044, Step 23 fixes; by sentence role, D-047)
 
 FEW_AT_MOST = 2
-_CUES: list[tuple[re.Pattern[str], str]] = [
-    (re.compile(r"\b(?:next|plan\w*|upcoming|soon|will|coming)\b", re.I), "📌"),
-    (re.compile(r"\b(?:learn\w*|lesson\w*|idea\w*|tip\w*|insight\w*|why)\b", re.I), "💡"),
-    (re.compile(r"\b(?:review\w*|found|data\w*|analy\w*|search\w*|test\w*)\b", re.I), "🔍"),
-    (re.compile(r"\b(?:buil\w*|made|tool\w*|project\w*|fix\w*|code\w*)\b", re.I), "🛠"),
-    (re.compile(r"\b(?:read\w*|course\w*|book\w*|guide\w*)\b", re.I), "📚"),
+_FACTUAL = ("fact", "experience")  # kinds that state something a source has to bear out
+# The role of a sentence, from its words, and the emoji that marks it. Only neutral or
+# structural emojis: none says that something happened or was felt.
+_ROLES: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"\b(?:next|plan\w*|upcoming|soon|will|coming|hope)\b", re.I), "📌"),
+    (re.compile(r"\b(?:learn\w*|lesson\w*|idea\w*|tip\w*|insight\w*|why|think)\b", re.I), "💡"),
+    (re.compile(r"\b(?:buil\w*|made|tool\w*|project\w*|fix\w*|code\w*|python)\b", re.I), "🛠"),
+    (
+        re.compile(r"\b(?:review\w*|found|data\w*|analy\w*|search\w*|test\w*|answer\w*)\b", re.I),
+        "🔍",
+    ),
+    (re.compile(r"\b(?:read\w*|course\w*|book\w*|guide\w*|session\w*|class\w*)\b", re.I), "📚"),
 ]
+_PLAIN_MARKS = ("👉", "➡", "✍", "⚙")  # for a sentence with no role of its own, in turn
 
 
-def _cue(text: str, first: bool, threaded: bool) -> str:
+def _factual(sentence: "Sentence") -> bool:
+    text = sentence.text.rstrip()
+    return sentence.kind in _FACTUAL and not text.endswith("?") and not to_readers(text)
+
+
+def _marks(sentence: "Sentence", first: bool, threaded: bool) -> list[str]:
+    """The emojis that fit a sentence's role, best first."""
+    text = sentence.text
     if first and threaded:
-        return "🧵"
-    return next((mark for words, mark in _CUES if words.search(text)), "👉")
+        return ["🧵"]
+    if text.rstrip().endswith("?") or to_readers(text):
+        return ["👇", "👉"]
+    if sentence.kind == "opinion":
+        return ["💡", *(m for words, m in _ROLES if words.search(text) and m != "💡")]
+    return [m for words, m in _ROLES if words.search(text)]
 
 
 def _paragraphs(draft: Sequence["Sentence"]) -> list[list[int]]:
@@ -223,10 +247,14 @@ def decorate(
 ) -> list[tuple[int, str]]:
     """Place emojis by the preference, in place; returns (sentence index, emoji) for each.
 
-    none: nothing. few: one or two, at the end of the first and the last paragraph. expressive:
-    as many as the form allows, at the end of each paragraph, then at the start. Only neutral or
-    structural emojis, chosen by the paragraph's words; one that would break a length limit isn't
-    placed. Emojis already in the text count towards the limits.
+    none: nothing. few: one or two, for the first and the last paragraph. expressive: as many as
+    the form allows, one per paragraph, then a second. Each emoji is chosen by the role of the
+    sentence it marks (D-047): a plan 📌, a lesson or opinion 💡, something built 🛠, a finding
+    🔍, a reading or session 📚, a question or a call to readers 👇. It goes at the end of a
+    sentence only if that sentence states no fact (a question, a call, an opinion), otherwise at
+    the start of the paragraph; never at the end of a factual sentence. The same emoji never
+    marks two paragraphs in a row. One that would break a length limit isn't placed. Emojis
+    already in the text count towards the limits.
     """
     if lvl == "none":
         return []
@@ -241,30 +269,42 @@ def decorate(
     wanted = post_cap if post_cap is not None else (part_cap or 1) * len(groups)
     if lvl == "few":
         wanted = min(wanted, FEW_AT_MOST)
-        slots = [(0, "end"), (len(groups) - 1, "end")] if len(groups) > 1 else [(0, "end")]
+        order = [0, len(groups) - 1] if len(groups) > 1 else [0]
     else:
-        slots = [(g, "end") for g in range(len(groups))] + [
-            (g, "start") for g in range(len(groups))
-        ]
+        order = list(range(len(groups))) * 2
+    part_limit = part_cap if in_parts else (1 if lvl == "few" else 2)
     placed: list[tuple[int, str]] = []
-    for g, where in slots:
+    last_mark: dict[int, str] = {}  # paragraph -> the emoji placed there
+    plain_turn = 0
+    for g in order:
         if total >= wanted:
             break
-        part_limit = part_cap if in_parts else (1 if lvl == "few" else 2)
         if part_limit is not None and used[g] >= part_limit:
             continue
-        index = groups[g][-1] if where == "end" else groups[g][0]
+        group = groups[g]
+        closing = draft[group[-1]]
+        at_end = not _factual(closing) and not emojis(closing.text)
+        index = group[-1] if at_end else group[0]
         sentence = draft[index]
-        text = " ".join(draft[i].text for i in groups[g])
-        mark = _cue(text, g == 0, threaded) if where == "end" else "👉"
-        if any(mark in emojis(draft[i].text) for i in groups[g]):
-            continue
+        if not at_end and emojis(sentence.text[:4]):
+            continue  # one mark at the start of a paragraph
+        present = {e for i in group for e in emojis(draft[i].text)}
+        avoid = present | {last_mark.get(g - 1, ""), last_mark.get(g + 1, "")}
+        choices = [m for m in _marks(sentence, g == 0, threaded) if m not in avoid]
+        if not choices:
+            plain = [m for m in _PLAIN_MARKS if m not in avoid]
+            if not plain:
+                continue
+            choices = [plain[plain_turn % len(plain)]]
+            plain_turn += 1
+        mark = choices[0]
         old = sentence.text
-        sentence.text = f"{old} {mark}" if where == "end" else f"{mark} {old}"
-        if not _fits(draft, groups[g], shape):
+        sentence.text = f"{old} {mark}" if at_end else f"{mark} {old}"
+        if not _fits(draft, group, shape):
             sentence.text = old
             continue
         used[g] += 1
         total += 1
+        last_mark[g] = mark
         placed.append((index, mark))
     return placed

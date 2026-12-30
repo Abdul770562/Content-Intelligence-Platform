@@ -35,6 +35,7 @@ from groundwork.textcheck import (
     normalise,
     numbers,
     qualifiers,
+    quotations,
     repeats,
     requested_length,
     same_point,
@@ -48,6 +49,7 @@ from groundwork.textcheck import (
     without_instructions,
     without_times,
 )
+from groundwork.topics import repeats_meaning
 from groundwork.verify import Verifier
 from groundwork.writer import Writer, describe_length, gather
 
@@ -218,6 +220,25 @@ class Finish(_Args):
     open_issues: list[str] = Field(
         max_length=10,
         description="Information that is missing, and disagreements between sources. Empty if none",
+    )
+
+
+RESTYLE_SECONDS = 120  # the one rewrite in the author's voice, within the run's time
+
+
+def same_form(old: str, new: str) -> bool:
+    """True if a rewording keeps what code can compare (D-047): one sentence, the same figures
+    and quotations, the same person, a question only where there was one, and a length within
+    half to one and a half times the old one."""
+    words = count_words(old)
+    return (
+        len(sentences(new)) == 1
+        and numbers(new) == numbers(old)
+        and quotations(new) == quotations(old)
+        and is_first_person(new) == is_first_person(old)
+        and new.rstrip().endswith("?") == old.rstrip().endswith("?")
+        and 0.5 * words <= count_words(new) <= 1.5 * words + 2
+        and not is_hashtag_line(new)
     )
 
 
@@ -902,7 +923,8 @@ class Toolbox:
     def _replace_all(self, rows: list[list[Sentence]]) -> list[list[int]]:
         """Make these the draft, number it again and check it. Returns the numbers of each row.
 
-        A sentence that repeats an earlier one is left out, and the next one starts its paragraph.
+        A sentence that repeats an earlier one, in its words or, by the embedding model, in its
+        meaning (D-047), is left out, and the next one starts its paragraph.
         """
         self._sentences, self._checks, self._attempts = {}, {}, {}
         # Hashtags close the post, also when a repair or an addition came after them.
@@ -921,6 +943,12 @@ class Toolbox:
                     or adds_little(s.text, known.text)
                     or same_point(s.text, known.text)
                     for known in self._sentences.values()
+                ) or (
+                    not is_hashtag_line(s.text)
+                    and repeats_meaning(
+                        s.text,
+                        [k.text for k in self._sentences.values() if not is_hashtag_line(k.text)],
+                    )
                 ):
                     continue
                 if normalise(s.text) in self._claims:
@@ -1316,6 +1344,69 @@ class Toolbox:
             )
         self.finished = args
         return {"finished": args.outcome}
+
+    def complete(self, strict: bool = True) -> bool:
+        """True for a complete draft (D-047): saved, every sentence checked and within the
+        author's length. `strict` also asks that nothing is left to do on it: no flag that a
+        repair or a replacement could still change, and no missing ask."""
+        whole = bool(
+            self._sentences
+            and self._verifier
+            and all(self._checks.get(n) and self._checks[n].checked for n in self._sentences)
+            and self._length().status == "within_limits"
+        )
+        if not whole or not strict:
+            return whole
+        replaceable = set(self._replaceable()) & set(self._flagged())
+        revisable = replaceable and self.revisions < self._limits.max_revisions
+        return not self._unfinished() and not revisable
+
+    def restyle(self) -> list[Revision]:
+        """The author's voice, applied once the agent is done (D-047): a form-only rewrite of
+        every sentence that passed its check. A new wording is kept only if it keeps the figures,
+        quotations, person and question of the old one, and its own check passes; otherwise the
+        sentence stays as it was. Returns the kept changes."""
+        if not (self._writer and self._verifier and self._brief.voice and self._sentences):
+            return []
+        open_ = {
+            n
+            for n, s in self._sentences.items()
+            if s.kind != "other" and self._checks.get(n) and not self._is_flagged(n)
+        }
+        time_left = min(self._time_left(), RESTYLE_SECONDS)
+        if not open_ or time_left < 10:
+            return []
+        try:
+            new = self._writer.restyle(dict(self._sentences), self._brief, time_left)
+        except ModelError:
+            return []
+        changed = []
+        for n, text in sorted(new.items()):
+            old = self._sentences[n]
+            if n not in open_ or normalise(text) == normalise(old.text):
+                continue
+            if not same_form(old.text, text):
+                continue
+            candidate = old.model_copy(update={"text": text})
+            check = self._verify(candidate, self._before(n))
+            if check is None or check.flagged:
+                continue
+            self._sentences[n], self._checks[n] = candidate, check
+            changed.append(
+                Revision(sentence_number=n, old_text=old.text, new_text=text, check=check)
+            )
+        return changed
+
+    def finish_by_code(self, summary: str = "") -> None:
+        """End the run on a complete draft, as `finish` would, without a model call (D-047)."""
+        flagged = self._flagged()
+        self.finished = Finish(
+            outcome="completed",
+            summary=summary
+            or "Finished by code: every sentence was checked and nothing was left that the tools "
+            "could repair.",
+            open_issues=[f"Sentence {n} is flagged for the author." for n in flagged][:10],
+        )
 
     def _left_to_do(self) -> str:
         """What the draft still needs, as long as something can be done about it."""

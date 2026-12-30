@@ -2,11 +2,10 @@ import { useEffect, useState } from "react";
 import { api, message } from "./api";
 import { Inspector } from "./Inspector";
 import { Mark, type MarkKind, markOf } from "./Mark";
-import { LEVELS, openFlags, plural, viewOf } from "./status";
+import { LEVELS, isHashtags, openFlags, plural, viewOf } from "./status";
 import type { Draft, Level, Sentence, SentenceEdit, Source } from "./types";
 
 const keep = ({ id, text }: Sentence): SentenceEdit => ({ id, text });
-const isHashtags = (text: string) => /^(#\w[\w-]*[.,]?\s*)+$/.test(text.trim());
 
 /** The posts of a thread or the slides of a carousel: sentences grouped by paragraph. */
 export function partsOf(draft: Draft): Sentence[][] {
@@ -524,7 +523,9 @@ function Tally({ sentences }: { sentences: Sentence[] }) {
     checking: "being checked",
   };
   const counts = new Map<string, number>();
-  for (const s of sentences) counts.set(viewOf(s).key, (counts.get(viewOf(s).key) ?? 0) + 1);
+  for (const s of sentences.filter((s) => !isHashtags(s.text))) {
+    counts.set(viewOf(s).key, (counts.get(viewOf(s).key) ?? 0) + 1);
+  }
   const shown = order.filter((k) => counts.has(k));
   const description = shown.map((k) => `${counts.get(k)} ${names[k]}`).join(", ");
   return (

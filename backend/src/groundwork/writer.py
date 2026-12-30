@@ -6,7 +6,6 @@ Nothing here decides whether a sentence is true: that is the checker's job, in `
 """
 
 import base64
-import re
 from collections.abc import Iterable, Mapping, Sequence
 from importlib.resources import files
 from typing import Literal, NamedTuple
@@ -14,20 +13,18 @@ from typing import Literal, NamedTuple
 from pydantic import BaseModel, Field
 
 from groundwork.agent.records import Sentence
-from groundwork.brief import Brief, clean, for_writer
+from groundwork.brief import Brief, clean, for_writer, tone_notes, voice_text
 from groundwork.context import WRITER_CONTEXT_CHARS, attach
 from groundwork.evidence import EvidenceStore
 from groundwork.ingest import sentences
 from groundwork.llm import JsonModel
 from groundwork.niche import borrowed
-from groundwork.niche import hashtag_words as niche_words
 from groundwork.sources import EvidenceUnit
 from groundwork.spotlight import mark
 from groundwork.textcheck import (
     Length,
     claims_a_feeling,
     count_words,
-    hashtag_words,
     is_first_person,
     is_instruction,
     named_things,
@@ -47,8 +44,8 @@ def _prompt(name: str) -> str:
     return files("groundwork").joinpath(f"prompts/{name}.md").read_text(encoding="utf-8")
 
 
-WRITE_PROMPT, REPAIR_PROMPT, EXTEND_PROMPT, SHORTEN_PROMPT = map(
-    _prompt, ("write", "repair", "extend", "shorten")
+WRITE_PROMPT, REPAIR_PROMPT, EXTEND_PROMPT, SHORTEN_PROMPT, RESTYLE_PROMPT = map(
+    _prompt, ("write", "repair", "extend", "shorten", "restyle")
 )
 
 
@@ -83,6 +80,15 @@ class Addition(Written):
 
 class Additions(BaseModel):
     sentences: list[Addition] = Field(max_length=12)
+
+
+class Restyled(BaseModel):
+    number: int
+    text: str = Field(max_length=600)
+
+
+class Restyle(BaseModel):
+    sentences: list[Restyled] = Field(max_length=40)
 
 
 class Material(NamedTuple):
@@ -156,11 +162,7 @@ class Writer:
             if new:
                 new[0].starts_paragraph = True
             found += new
-        if found and brief.hashtags and (tags := _hashtags(post.hashtags, brief, material)):
-            starts = not brief.shape.max_parts  # in a thread, they belong to the last post
-            found.append(Sentence(text=tags, kind="other", evidence_ids=[]))
-            found[-1].starts_paragraph = starts
-        return found
+        return found  # hashtags come from code after the run (D-047)
 
     def repair(
         self,
@@ -211,6 +213,30 @@ class Writer:
         ]
         answer = self._ask(EXTEND_PROMPT, material, task, Additions, timeout_s)
         return [(a.after, s) for a in answer.sentences for s in _as_sentences(a, material, brief)]
+
+    def restyle(
+        self, draft: Mapping[int, Sentence], brief: Brief, timeout_s: float
+    ) -> dict[int, str]:
+        """The same sentences in the author's voice, form only (D-047). No passages are sent:
+        the checker decides afterwards whether each new wording still holds."""
+        if not brief.voice:
+            return {}
+        wish = "\n".join(
+            [
+                f"The author's wish for this post, which comes before the voice: {brief.tone}",
+                *tone_notes(brief.tone, brief.voice),
+            ]
+        )
+        task = [
+            voice_text(brief.voice) + (f"\n\n{wish}" if brief.tone else ""),
+            "Sentences the author wrote elsewhere, for their way of writing only:\n"
+            + "\n".join(f"- {s}" for s in brief.voice_examples),
+            _numbered(draft),
+        ]
+        question = {"role": "user", "content": "\n\n".join(task)}
+        messages = [{"role": "system", "content": RESTYLE_PROMPT}, question]
+        answer = self._model.ask_json(messages, Restyle, timeout_s, 3_072, temperature=TEMPERATURE)
+        return {s.number: " ".join(s.text.split()) for s in answer.sentences if s.number in draft}
 
     def _ask[T: BaseModel](
         self, prompt: str, material: Material, task: list[str], answer: type[T], timeout_s: float
@@ -350,22 +376,6 @@ def describe_length(length: Length | None) -> str:
 
 def _numbered(draft: Mapping[int, Sentence]) -> str:
     return "Post:\n" + "\n".join(f"{n}. {s.text}" for n, s in draft.items())
-
-
-def _hashtags(tags: list[str], brief: Brief, material: Material) -> str:
-    """One line of hashtags. Each must be made of words that the passages use, or the author's
-    niche terms (D-044); the checker looks at them again with the sources only, so one made of
-    niche words goes to the author for confirmation."""
-    known = {w.lower() for w in re.findall(r"\w+", material.text)}
-    if brief.niche:
-        known |= niche_words(brief.niche)
-    found: dict[str, str] = {}
-    for tag in tags:
-        tag = re.sub(r"[^\w]", "", tag.lstrip("#"))
-        words = hashtag_words(tag)
-        if tag and words and all(w in known for w in words):
-            found.setdefault(tag.lower(), f"#{tag}")
-    return " ".join(list(found.values())[: brief.format_spec.max_hashtags])
 
 
 def _as_sentences(

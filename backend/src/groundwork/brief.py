@@ -37,6 +37,9 @@ class Brief(BaseModel):
     tone: Wish = ""  # the author's wishes for this post, before the voice profile
     hashtags: bool = False
     voice: VoiceProfile | None = None  # a copy, so that later changes don't rewrite this run
+    # A few of the author's own sentences, picked by code when the run starts, for the
+    # form-only rewrite in their voice (D-047). Never shown to the agent or the checker.
+    voice_examples: list[str] = Field(default_factory=list, max_length=8)
     niche: NicheProfile | None = None  # a copy too; None when the author didn't ask for it
     emoji: Preference = emoji.DEFAULT
     # The number of posts or slides the author asks for, within what the form allows.
@@ -189,17 +192,11 @@ def for_writer(brief: Brief, short: bool = False) -> str:
             "The author's wishes for this post. They come before the voice and the platform, "
             "and change how it reads, never what it says:\n" + "\n".join(wishes + notes)
         )
-    if brief.hashtags:
-        terms = " or one of the author's subject words" if brief.niche else ""
-        parts.append(
-            f"Hashtags: up to {brief.format_spec.max_hashtags} in `hashtags`, each made of a name "
-            f"or term that the passages use{terms}. Never in the sentences."
-        )
-    else:
-        parts.append("No hashtags.")
+    # Hashtags are key phrases that code takes from the sources after writing (D-047).
+    parts.append("No hashtags: leave `hashtags` empty and keep them out of the sentences.")
     parts.append("No emojis: code adds any after writing.")
-    if brief.voice:
-        parts.append(voice_text(brief.voice))
+    # The voice is applied afterwards, by a form-only rewrite that is checked again (D-047):
+    # the writer first writes what the passages say.
     if brief.niche:
         parts.append(niche.for_writer(brief.niche))
     return "\n\n".join(parts)

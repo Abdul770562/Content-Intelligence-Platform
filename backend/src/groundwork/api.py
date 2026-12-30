@@ -48,7 +48,18 @@ from groundwork.service import Worker
 from groundwork.sources import EvidenceUnit, Ownership, Source
 from groundwork.textcheck import name_hints
 from groundwork.verify import Judge
-from groundwork.voice import NotEnough, Sample, Trait, VoiceProfile, edited, learn, sample_key
+from groundwork.voice import (
+    NotEnough,
+    Sample,
+    Trait,
+    VoiceMatch,
+    VoiceProfile,
+    edited,
+    learn,
+    sample_key,
+)
+from groundwork.voice import examples as voice_examples
+from groundwork.voice import match as voice_match
 from groundwork.writer import Writer
 
 LOCAL_HOSTS = ["127.0.0.1", "localhost"]
@@ -128,6 +139,9 @@ class RunStatus(BaseModel):
     agent_summary: str
     agent_open_issues: list[str]
     brief: BriefView
+    # How close the draft's measurable style is to the author's current samples (D-047), for a
+    # run in the author's voice. Counted by code; it says nothing about the facts.
+    voice_match: VoiceMatch | None = None
 
 
 class RunSummary(BaseModel):
@@ -391,6 +405,7 @@ def start_run(request: Request, body: RunRequest) -> RunCreated:
             tone=body.tone,
             hashtags=body.hashtags,
             voice=voice,
+            voice_examples=voice_examples(_db(request).samples()) if voice else [],
             niche=subject,
             emoji=body.emoji,
             min_parts=body.min_parts,
@@ -434,6 +449,8 @@ def get_run(request: Request, run_id: int) -> RunStatus:
     if run.stop_reason is None:
         status = "running" if _worker(request).running == run_id else "queued"
     same = ("objective", "source_ids", "stop_reason", "limit_hit", "error", "verification")
+    texts = [s.text for s in draft.sentences]
+    matched = voice_match(texts, _db(request).samples()) if run.brief.voice else None
     return RunStatus(
         **{name: getattr(run, name) for name in same},
         id=run_id,
@@ -459,6 +476,7 @@ def get_run(request: Request, run_id: int) -> RunStatus:
             emoji_level=run.brief.emoji_level,
             tone_notes=tone_notes(run.brief.tone, run.brief.voice),
         ),
+        voice_match=matched,
     )
 
 

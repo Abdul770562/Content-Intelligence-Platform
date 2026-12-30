@@ -8,13 +8,20 @@ from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
-from groundwork import emoji
-from groundwork.agent.records import RunRecord, Step, StepStatus
+from groundwork import emoji, keyphrases
+from groundwork.agent.records import RunRecord, Sentence, Step, StepStatus
 from groundwork.agent.tools import LimitUsedUp, Refused, Toolbox
 from groundwork.brief import Brief, for_agent
-from groundwork.config import Limits, WordLimits
+from groundwork.config import Limits, Shape, WordLimits
 from groundwork.evidence import EvidenceStore
 from groundwork.llm import ChatModel, ModelError, ModelReply, ModelTimeout, UnreadableReply
+from groundwork.textcheck import (
+    is_first_person,
+    is_hashtag_line,
+    is_instruction,
+    without_instructions,
+)
+from groundwork.topics import paragraph_starts
 from groundwork.verify import Verifier
 from groundwork.writer import Writer
 
@@ -35,10 +42,13 @@ def run_agent(
     on_step: Callable[[Step], None] | None = None,
     cancelled: Callable[[], bool] = lambda: False,
     clock: Callable[[], float] = time.monotonic,
+    finish_when_complete: bool = True,
 ) -> RunRecord:
     """Run until the model finishes, a limit is reached, the run is cancelled or the model fails.
 
     `history_chars` keeps the conversation inside the model's context; see `_messages`.
+    `finish_when_complete` (D-047) ends the run once the draft is complete; tests of what the
+    tools do to a complete draft turn it off.
     """
     limits = limits or Limits()
     record = RunRecord(
@@ -61,6 +71,13 @@ def run_agent(
         objective,
         record.brief,
     )
+    if missing := not_the_authors(objective, store):
+        # First-person claims need the author's own sources (D-047): no model call can fix this.
+        record.stop_reason = "insufficient_evidence"
+        record.summary = missing
+        record.open_issues = [missing]
+        record.seconds = round(clock() - started, 3)
+        return record
     succeeded: dict[str, int] = {}  # call -> step number
     invalid_in_a_row = 0
     # After a reply without a valid tool call, the next call is one corrective retry, constrained
@@ -79,6 +96,7 @@ def run_agent(
         elif invalid_in_a_row >= limits.max_invalid_in_a_row:
             record.stop_reason, record.limit_hit = "limit_reached", "invalid_actions"
         if record.stop_reason:
+            _completed_anyway(record, toolbox)
             break
 
         messages, shortened = _messages(record, history_chars)
@@ -89,6 +107,7 @@ def run_agent(
         except ModelTimeout as error:
             record.stop_reason, record.error = "limit_reached", str(error)
             record.limit_hit = "model_call_time"
+            _completed_anyway(record, toolbox)
             break
         except UnreadableReply:
             # The runtime couldn't read the tool call the model wrote: an invalid step.
@@ -134,12 +153,37 @@ def run_agent(
             on_step(step)
         invalid_in_a_row = invalid_in_a_row + 1 if status in ("invalid", "refused") else 0
         corrective = status == "invalid" and not corrective
+        # Finishing is a state, not a choice (D-047): a complete draft ends the run.
+        if (
+            finish_when_complete
+            and not toolbox.finished
+            and status == "ok"
+            and name in _EDITS
+            and toolbox.complete()
+        ):
+            toolbox.finish_by_code()
         if toolbox.finished:
             record.stop_reason = toolbox.finished.outcome
             record.summary = toolbox.finished.summary
             record.open_issues = toolbox.finished.open_issues
 
+    if record.stop_reason == "completed" and (restyled := toolbox.restyle()):
+        # The voice comes last, as a form-only rewrite that the checker sees again (D-047).
+        step = Step(
+            number=len(record.steps) + 1,
+            tool="restyle",
+            arguments={},
+            status="ok",
+            result={"restyled": [r.sentence_number for r in restyled]},
+            stated_reason="Code: the draft reworded in the author's voice; facts unchanged.",
+            repairs=restyled,
+        )
+        record.steps.append(step)
+        if on_step:
+            on_step(step)
     record.draft = toolbox.draft
+    _paragraphs(record.draft, record.brief)
+    _hashtags(record.draft, record.brief, store)
     # Emojis are placed by code once the agent is done, so it never sees them (D-044).
     brief = record.brief
     emoji.decorate(record.draft, brief.emoji_level, brief.format_spec.emoji_limits, brief.shape)
@@ -147,7 +191,88 @@ def run_agent(
     return record
 
 
+def not_the_authors(objective: str, store: EvidenceStore) -> str:
+    """Why a run about the author's own experience can't start, or "" if it can (D-047).
+
+    An objective in the first person ("my experience at the Pune workshop", "the workshop I
+    ran") asks for the author's own account, which needs at least one selected source marked as
+    the author's own. Whether those sources say enough stays the agent's decision.
+    """
+    if not is_first_person(objective) or any(s.ownership == "mine" for s in store.sources.values()):
+        return ""
+    return (
+        "The objective asks for your own experience, but none of the selected sources is marked "
+        "as yours. A first-person post needs your own notes, recordings or pictures; someone "
+        "else's account can't stand in for it."
+    )
+
+
 _WHOLE_DRAFT = ("save_draft", "write_draft", "repair_draft")
+_EDITS = (*_WHOLE_DRAFT, "revise_sentence")
+
+
+def _paragraphs(draft: list[Sentence], brief: Brief) -> None:
+    """A post or a caption gets its paragraphs where the subject changes most (D-047); threads
+    and carousels keep theirs, which are their posts and slides, and short forms stay whole."""
+    shape = brief.shape
+    if shape.max_parts or (shape.max_chars is not None and shape.max_chars < 1_000):
+        return
+    body = [s for s in draft if not is_hashtag_line(s.text)]
+    if starts := paragraph_starts([s.text for s in body]):
+        for sentence, start in zip(body, starts, strict=True):
+            sentence.starts_paragraph = start
+
+
+def _hashtags(draft: list[Sentence], brief: Brief, store: EvidenceStore) -> None:
+    """The hashtag line, made by code from the run's sources (D-047), last in the draft: in a
+    thread or carousel, in the last post or slide. Tags that would break a length limit are
+    left out, last first. Passages that tell a writer what to say are never used."""
+    draft[:] = [s for s in draft if not is_hashtag_line(s.text)]
+    if not (brief.hashtags and draft):
+        return
+    texts = [
+        without_instructions(u.text)
+        for u in store.units.values()
+        if u.kind != "ai_description" and not is_instruction(u.text)
+    ]
+    body = " ".join(s.text for s in draft)
+    tags = keyphrases.hashtags(texts, body, brief.format_spec.max_hashtags)
+    while tags:
+        line = Sentence(text=" ".join(tags), kind="other", evidence_ids=[])
+        line.starts_paragraph = not brief.shape.max_parts
+        if _fits([*draft, line], brief.shape):
+            draft.append(line)
+            return
+        tags.pop()
+
+
+def _fits(draft: list[Sentence], shape: Shape) -> bool:
+    """Within the form's characters, for the whole text and for its last post or slide."""
+    whole = "\n".join(s.text for s in draft)
+    last: list[str] = []
+    for s in draft:
+        if s.starts_paragraph and not is_hashtag_line(s.text):
+            last = []
+        last.append(s.text)
+    return (shape.max_chars is None or len(whole) <= shape.max_chars) and (
+        shape.part_max_chars is None or len(" ".join(last)) <= shape.part_max_chars
+    )
+
+
+def _completed_anyway(record: RunRecord, toolbox: Toolbox) -> None:
+    """A limit reached after the draft was complete doesn't make it unfinished (D-047): the
+    run counts as completed, and `limit_hit` still says which limit stopped it."""
+    if record.stop_reason == "limit_reached" and toolbox.complete(strict=False):
+        limit = (record.limit_hit or "a").replace("_", " ")
+        toolbox.finish_by_code(
+            f"Finished by code: the draft was complete and every sentence checked when the {limit} "
+            "limit stopped the run."
+        )
+        record.stop_reason = "completed"
+        record.summary = toolbox.finished.summary if toolbox.finished else ""
+        record.open_issues = toolbox.finished.open_issues if toolbox.finished else []
+
+
 _CORRECT = "Choose one available tool and provide valid arguments."
 
 

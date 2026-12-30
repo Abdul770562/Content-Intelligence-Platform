@@ -51,6 +51,8 @@ export interface Run {
   agent_summary: string;
   agent_open_issues: string[];
   brief: BriefView;
+  /** How close the draft's measurable style is to your samples, 0 to 100 (D-047). */
+  voice_match?: { score: number; parts: Record<string, number> } | null;
 }
 
 export interface BriefView {

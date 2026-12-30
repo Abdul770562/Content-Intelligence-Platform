@@ -9,7 +9,7 @@ import pytest
 from groundwork.agent.records import Sentence, check_length
 from groundwork.agent.runner import run_agent
 from groundwork.agent.tools import Toolbox
-from groundwork.brief import Brief, for_writer
+from groundwork.brief import Brief, for_writer, voice_text
 from groundwork.config import Limits, Shape, WordLimits
 from groundwork.db import Database
 from groundwork.evidence import EvidenceStore
@@ -79,6 +79,11 @@ def lenient(text, passages, timeout_s):
 
 def writer_question(composer):
     return composer.asked[0][1]["content"]
+
+
+def restyle_question(composer):
+    """The voice rewrite after the run (D-047), or "" if there was none."""
+    return composer.restyling[0][1]["content"] if composer.restyling else ""
 
 
 # --- one strategy per platform
@@ -210,17 +215,24 @@ def test_hashtags_are_not_words_of_the_post():
 
 
 def test_hashtags_only_when_asked_and_only_from_the_sources(store):
-    tags = ["#RainGauge", "#Workshop", "#Award", "Radio", "#RainGauge"]
-    answer = Post(paragraphs=[[written(*FACTS[0])]], hashtags=tags)
-    asked, _ = run(store, Brief(hashtags=True), [answer], READ, WRITE, DONE)
-    assert asked.draft[-1].text == "#RainGauge #Workshop #Radio"
+    # Code makes them from the sources' key phrases; the writer's own tags are ignored (D-047).
+    log = EvidenceStore()
+    text = "The rain gauge was built with Python. The rain gauge works with Python 3."
+    log.add_text("Log", text, "mine")
+    tags = ["#Award", "#Winners"]
+    built = ("The rain gauge was built with Python.", "source", ["S1-1"])
+    answer = Post(paragraphs=[[written(*built)]], hashtags=tags)
+    write = call("write_draft", idea="The gauge", evidence_ids=["S1-1"], words=40)
+    asked, composer = run(log, Brief(hashtags=True), [answer], READ, write, DONE)
+    assert asked.draft[-1].text == "#RainGauge #Python"
     assert asked.checks[-1].status == "not_checked"
+    assert "No hashtags: leave `hashtags` empty" in writer_question(composer)
 
     inline = post([("We built the #RainGauge in the workshop.", "source", ["S1-1"])])
     inline.hashtags = ["#Radio"]
     plain, composer = run(store, Brief(), [inline], READ, WRITE, DONE)
     assert [s.text for s in plain.draft] == ["We built the RainGauge in the workshop."]
-    assert "No hashtags." in writer_question(composer)
+    assert "No hashtags" in writer_question(composer)
 
 
 def test_a_hashtag_that_no_source_backs_needs_the_author():
@@ -242,9 +254,10 @@ def test_a_hashtag_that_no_source_backs_needs_the_author():
         (Brief(platform="instagram", format="caption", voice=voice("Short.", emojis=False,
                                                                      none=True)),
          "We built it in the workshop."),  # the voice measured no emojis
-        (Brief(voice=voice("Short.", emojis=True)), "We built it in the workshop. 🛠"),
-        (Brief(emoji="few"), "We built it in the workshop. 🛠"),
-        (Brief(emoji="expressive"), "👉 We built it in the workshop. 🛠"),
+        # D-047: a factual sentence is marked at its start, never at its end.
+        (Brief(voice=voice("Short.", emojis=True)), "🛠 We built it in the workshop."),
+        (Brief(emoji="few"), "🛠 We built it in the workshop."),
+        (Brief(emoji="expressive"), "🛠 We built it in the workshop."),
     ],
 )  # fmt: skip
 def test_only_emojis_that_say_nothing_and_only_where_they_belong(store, brief, kept):
@@ -260,23 +273,29 @@ def test_different_voices_give_the_writer_different_instructions(store):
     _, plain = run(store, Brief(voice=PLAIN), [post(FACTS)], READ, WRITE, DONE)
     _, story = run(store, Brief(voice=STORY), [post(FACTS)], READ, WRITE, DONE)
     _, none = run(store, Brief(), [post(FACTS)], READ, WRITE, DONE)
-    assert "Open with the result." in writer_question(plain)
-    assert "End with a question." in writer_question(story)
-    assert "Open with the result." not in writer_question(story)
-    assert "The author's voice" not in writer_question(none)
-    assert "never what happened" in writer_question(plain)
+    # The first draft says what the passages say; the voice comes in the rewrite (D-047).
+    assert "The author's voice" not in writer_question(plain)
+    assert "Open with the result." in restyle_question(plain)
+    assert "End with a question." in restyle_question(story)
+    assert "Open with the result." not in restyle_question(story)
+    assert restyle_question(none) == ""
+    assert "never what happened" in restyle_question(plain)
 
 
-def test_the_authors_wishes_come_before_the_voice():
-    text = for_writer(Brief(voice=STORY, tone="No questions, please.", audience="Parents"))
-    assert text.index("No questions, please.") < text.index("End with a question.")
-    assert "They come before the voice and the platform" in text
+def test_the_authors_wishes_come_before_the_voice(store):
+    brief = Brief(voice=STORY, tone="No questions, please.", audience="Parents")
+    assert "They come before the voice and the platform" in for_writer(brief)
+    _, composer = run(store, brief, [post(FACTS)], READ, WRITE, DONE)
+    assert "No questions, please., which" not in restyle_question(composer)
+    assert "wish for this post, which comes before the voice: No questions, please." in (
+        restyle_question(composer)
+    )
 
 
 def test_a_tentative_trait_is_marked_as_such():
     profile = voice("Use dashes.")
     profile.traits[0].basis = "tentative"
-    assert "Use dashes. (seen once; use lightly)" in for_writer(Brief(voice=profile))
+    assert "Use dashes. (seen once; use lightly)" in voice_text(profile)
 
 
 def test_the_voice_never_reaches_the_checker(store):
@@ -296,7 +315,7 @@ def test_the_writer_gets_the_voice_without_its_quotes():
     """Quoted samples lent the writer their situations in live runs; only instructions go."""
     profile = voice("Open with a question to the reader.")
     profile.traits[0].examples = ["Ever had a week where nothing works"]
-    text = for_writer(Brief(voice=profile))
+    text = voice_text(profile)
     assert "Open with a question to the reader." in text
     assert "Ever had a week" not in text
     assert "use only one the passages tell" in text

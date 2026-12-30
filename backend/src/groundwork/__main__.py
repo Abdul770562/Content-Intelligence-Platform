@@ -1,10 +1,12 @@
 """Starts Groundwork on this computer only: python -m groundwork"""
 
+import threading
 from pathlib import Path
 
 import uvicorn
 from fastapi.staticfiles import StaticFiles
 
+from groundwork import embed
 from groundwork.api import create_app
 from groundwork.config import SpeechSettings, data_folder, model_settings_from_env
 from groundwork.db import Database
@@ -33,6 +35,8 @@ def main() -> None:
     )
     if INTERFACE.is_dir():
         app.mount("/", StaticFiles(directory=INTERFACE, html=True), name="interface")
+    # The small embedding model loads once, in the background, and stays (D-046, D-047).
+    threading.Thread(target=embed.shared, name="embedding", daemon=True).start()
     uvicorn.run(app, host="127.0.0.1", port=8000)
 
 

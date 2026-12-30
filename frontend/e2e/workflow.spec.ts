@@ -87,7 +87,7 @@ test("the agent has flagged sentences repaired before it finishes", async ({ pag
   await start(page, "A repaired objective", ["5", "400"]);
   await expect(page.getByText("The draft is finished.")).toBeVisible();
   await expect(page.getByText("Ready for your final read")).toBeVisible();
-  await expect(row(page, "There were 40 stalls in all.")).toContainText("Supported");
+  await expect(row(page, "There were 40 stalls at the market.")).toContainText("Supported");
   await expect(row(page, "street safer")).toHaveCount(0);
   await page.getByText("How the agent worked").click();
   await expect(page.getByText("Repaired a draft of 3 sentences; nothing flagged")).toBeVisible();
@@ -126,10 +126,10 @@ test("the author settles every flag and copies the post", async ({ page }) => {
   // Edit, which is checked again
   await row(page, "street safer").getByRole("button").click();
   await evidence(page).getByRole("button", { name: "Edit" }).click();
-  await page.getByLabel("Edit the sentence").fill("There were 40 stalls in all.");
+  await page.getByLabel("Edit the sentence").fill("There were 40 stalls at the market.");
   await page.getByRole("button", { name: "Save and check" }).click();
-  await expect(row(page, "There were 40 stalls in all.")).toContainText("Checking");
-  await expect(row(page, "There were 40 stalls in all.")).toContainText("Supported");
+  await expect(row(page, "There were 40 stalls at the market.")).toContainText("Checking");
+  await expect(row(page, "There were 40 stalls at the market.")).toContainText("Supported");
 
   await row(page, "closed at six").getByRole("button").click();
   await evidence(page).getByRole("button", { name: "Delete" }).click();
@@ -138,7 +138,7 @@ test("the author settles every flag and copies the post", async ({ page }) => {
   await expect(page.getByText("Copied.")).toBeVisible();
   const copied = await page.evaluate(() => navigator.clipboard.readText());
   expect(copied.replaceAll("\r\n", "\n")).toBe(
-    "The market had 40 stalls. There were 40 stalls in all.\n\nI baked the bread myself. Markets like this are worth a visit.",
+    "The market had 40 stalls. There were 40 stalls at the market.\n\nI baked the bread myself. Markets like this are worth a visit.",
   );
 
   // A reload brings everything back.

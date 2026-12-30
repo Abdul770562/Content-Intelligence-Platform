@@ -237,6 +237,7 @@ def run(store, answers, *replies, limits=None, words=None, objective="Go"):
         verifier=Verifier(store, judge),
         writer=Writer(composer),
         word_limits=words,
+        finish_when_complete=False,  # these tests are about the tools
     )
     verify_run(record, Verifier(store, judge))  # the outcome, as after every run
     return record, agent, composer

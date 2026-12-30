@@ -219,6 +219,7 @@ def writing(store, answers, *replies, **limits):
         Limits(**limits),
         verifier=Verifier(store, judge),
         writer=Writer(composer),
+        finish_when_complete=False,  # these tests are about the caps
     )
     return record, composer
 

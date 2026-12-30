@@ -137,6 +137,15 @@ export function RunPage({ id }: { id: number }) {
             {run.brief.niche ? " · your niche's words" : ""}
           </span>
           {run.brief.emoji_level && <span>emojis: {run.brief.emoji_level}</span>}
+          {run.voice_match && (
+            <span
+              title={`Measured by code against your writing samples: ${Object.entries(run.voice_match.parts)
+                .map(([k, v]) => `${k.replaceAll("_", " ")} ${v}`)
+                .join(", ")}. It says nothing about the facts.`}
+            >
+              voice match: {run.voice_match.score}/100
+            </span>
+          )}
           <span>
             {plural(run.steps ?? steps.length, "agent step")}
             {run.status === "finished" ? ` in ${Math.round(run.seconds)} s` : ""}
@@ -220,6 +229,12 @@ function Outcome({ run }: { run: Run }) {
             : ".")}
       </p>
       {run.error && <p>{run.error}</p>}
+      {calm && run.limit_hit && (
+        <p className="quiet">
+          The draft was complete when the {limitNames[run.limit_hit] ?? run.limit_hit.replaceAll("_", " ")}{" "}
+          limit stopped the agent.
+        </p>
+      )}
       {(run.agent_summary || run.agent_open_issues.length > 0) && (
         <details open={reason === "insufficient_evidence"}>
           <summary>The agent's own note, which nobody checked</summary>

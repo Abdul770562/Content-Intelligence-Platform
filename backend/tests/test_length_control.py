@@ -88,6 +88,7 @@ def run(store, answers, *replies, objective=TWO, words=None, judged=None):
         verifier=Verifier(store, judged or judge),
         writer=Writer(composer),
         word_limits=words,
+        finish_when_complete=False,  # these tests are about shortening
     )
     return record, composer
 

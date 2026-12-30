@@ -298,9 +298,10 @@ def test_the_agent_is_told_the_length_only_if_there_is_one(start):
     Review(start(model), {"min_words": 6})
     assert "at least 6 words" in model.seen[0][1]["content"]
     assert '"status": "too_short"' in model.seen[2][-1]["content"]
-    assert '"words": 6, "status": "within_limits"' in model.seen[3][-1]["content"]
+    assert len(model.seen) == 3  # long enough and checked: code ends the run (D-047)
 
-    model = Scripted(READ, draft_of(LIBRARY), DONE)
+    # A flagged sentence keeps the run open, so the draft's result reaches the agent (D-047).
+    model = Scripted(READ, draft_of(LIBRARY, "It was free."), DONE)
     Review(start(model), NO_LIMITS, sources=False)
     assert model.seen[0][1]["content"].startswith("Objective from the author:\nGo\n\nPlatform:")
     assert '"length"' not in model.seen[2][-1]["content"]
