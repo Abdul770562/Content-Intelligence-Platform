@@ -1,4 +1,4 @@
-"""Download and check the two pinned models that Groundwork loads from the Hugging Face cache.
+"""Download and check the pinned models that Groundwork loads from the Hugging Face cache.
 
 Run by `scripts/setup-models.ps1`. The application itself never downloads anything: it loads the
 same files with `local_files_only=True` and checks the same SHA-256. A model already in the cache
@@ -12,7 +12,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from groundwork import injection, verifier
+from groundwork import embed, injection, verifier
 
 
 class Pinned(NamedTuple):
@@ -40,6 +40,14 @@ MODELS = (
         injection.FILES,
         injection.WEIGHTS,
         injection.WEIGHTS_SHA256,
+    ),
+    Pinned(
+        "bge-small-en-v1.5 (word and sentence similarity, D-046)",
+        embed.REPO,
+        embed.REVISION,
+        embed.FILES,
+        embed.WEIGHTS,
+        embed.WEIGHTS_SHA256,
     ),
 )
 
@@ -117,7 +125,7 @@ def main(download: Download | None = None) -> int:
     if failed:
         print("Setup did not finish. Check the connection and run it again.", file=sys.stderr)
         return 1
-    print("Both models are ready.")
+    print("All models are ready.")
     return 0
 
 

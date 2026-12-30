@@ -18,6 +18,7 @@ from sqlalchemy import (
     Table,
     UniqueConstraint,
     create_engine,
+    delete,
     event,
     func,
     select,
@@ -47,6 +48,7 @@ from groundwork.config import (
     injection_settings_from_env,
 )
 from groundwork.context import location_header
+from groundwork.facts import Fact, FactExtractor
 from groundwork.ingest import Extracted, IngestError, extract, extract_text, sha256
 from groundwork.injection import Batch, InjectionError
 from groundwork.media import IMAGE_READING, IMAGES, MediaReader, prepare_image
@@ -121,6 +123,29 @@ class ContextNoteRow(Base):
     section_sha256: Mapped[str]
     model: Mapped[str]
     prompt_version: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(default=lambda: datetime.now(UTC))
+
+
+class FactRow(Base):
+    """A value of a source with its thing and occasion (D-046). Context for checks, not evidence
+    of its own: its passage is the evidence."""
+
+    __tablename__ = "fact"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("source.id"))
+    evidence_id: Mapped[str]
+    value: Mapped[str]
+    said: Mapped[str]
+    thing: Mapped[str]
+    occasion: Mapped[str]
+
+
+class FactSourceRow(Base):
+    """That a source's values were labelled, by which model and prompt, even if none was."""
+
+    __tablename__ = "fact_source"
+    source_id: Mapped[int] = mapped_column(ForeignKey("source.id"), primary_key=True)
+    key: Mapped[str]
     created_at: Mapped[datetime] = mapped_column(default=lambda: datetime.now(UTC))
 
 
@@ -301,8 +326,10 @@ class Database:
         context: ContextSettings | None = None,
         notes: SectionNotes | None = None,
         injection: InjectionSettings | None = None,
+        facts: FactExtractor | None = None,
     ):
         self.context = context if context is not None else context_settings_from_env()
+        self.fact_extractor = facts  # the fact graph (D-046); without it, sources have no facts
         self.notes = notes
         self.injection = injection if injection is not None else injection_settings_from_env()
         self._batch: Batch | None = None
@@ -371,7 +398,9 @@ class Database:
             source = self._add(extracted, digest, ownership, title or Path(name).stem, name)
             if path := self.file_path(source):
                 path.write_bytes(data)
-            return self._with_context(source, extracted)
+            source = self._with_context(source, extracted)
+        self.ensure_facts([source.id])
+        return source
 
     @contextmanager
     def ingestion(self) -> Iterator[None]:
@@ -404,9 +433,11 @@ class Database:
         digest = sha256(content.encode("utf-8", errors="replace"))
         with self._adding:
             extracted = extract_text(content)
-            return self._with_context(
+            source = self._with_context(
                 self._add(extracted, digest, ownership, title, None), extracted
             )
+        self.ensure_facts([source.id])
+        return source
 
     def _with_context(self, source: Source, extracted: Extracted | None) -> Source:
         """Store sections, headings and headers (and section notes) when their flags are on. A
@@ -517,6 +548,63 @@ class Database:
         )
         with Session(self.engine) as session:
             return {(f"S{r.source_id}", r.section): r.text for r in session.scalars(query)}
+
+    # --- the fact graph (D-046)
+
+    def ensure_facts(self, source_ids: Iterable[str]) -> None:
+        """Label the values of sources not yet labelled with this extractor's model and prompt.
+        A failure leaves a source without facts and is tried again on its next use."""
+        extractor = self.fact_extractor
+        if extractor is None:
+            return
+        numbers = [_number(i) for i in source_ids]
+        with Session(self.engine) as session:
+            done = {
+                r.source_id
+                for r in session.scalars(
+                    select(FactSourceRow).where(FactSourceRow.source_id.in_(numbers))
+                )
+                if r.key == extractor.key
+            }
+        for source in self.sources([f"S{n}" for n in numbers if n not in done]):
+            try:
+                found = extractor.extract(source, self.evidence([source.id]))
+            except Exception:  # never stops a source or a run
+                continue
+            with Session(self.engine) as session, session.begin():
+                number = _number(source.id)
+                session.execute(delete(FactRow).where(FactRow.source_id == number))
+                session.merge(FactSourceRow(source_id=number, key=extractor.key))
+                session.add_all(
+                    FactRow(
+                        source_id=number,
+                        evidence_id=f.evidence_id,
+                        value=f.value,
+                        said=f.said,
+                        thing=f.thing,
+                        occasion=f.occasion,
+                    )
+                    for f in found
+                )
+
+    def facts(self, source_ids: Iterable[str]) -> list[Fact]:
+        query = (
+            select(FactRow)
+            .where(FactRow.source_id.in_([_number(i) for i in source_ids]))
+            .order_by(FactRow.id)
+        )
+        with Session(self.engine) as session:
+            return [
+                Fact(
+                    evidence_id=r.evidence_id,
+                    source_id=f"S{r.source_id}",
+                    value=r.value,
+                    said=r.said,
+                    thing=r.thing,
+                    occasion=r.occasion,
+                )
+                for r in session.scalars(query)
+            ]
 
     def file_path(self, source: Source) -> Path | None:
         """Where the original is kept. The name is generated, never taken from the upload."""

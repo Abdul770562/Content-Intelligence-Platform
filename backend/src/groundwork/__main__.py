@@ -8,8 +8,10 @@ from fastapi.staticfiles import StaticFiles
 from groundwork.api import create_app
 from groundwork.config import SpeechSettings, data_folder, model_settings_from_env
 from groundwork.db import Database
+from groundwork.facts import FactExtractor
 from groundwork.llm import OllamaModel
 from groundwork.media import MediaReader
+from groundwork.notes import model_id
 from groundwork.verify import ModelJudge
 from groundwork.writer import Writer
 
@@ -20,8 +22,14 @@ INTERFACE = Path(__file__).resolve().parents[3] / "frontend" / "dist"
 def main() -> None:
     model = OllamaModel(model_settings_from_env())
     media = MediaReader(model, SpeechSettings())
+    facts = FactExtractor(model, model_id(model))  # the fact graph (D-046)
     app = create_app(
-        Database(data_folder()), model, ModelJudge(model), model.problem, media, Writer(model)
+        Database(data_folder(), facts=facts),
+        model,
+        ModelJudge(model),
+        model.problem,
+        media,
+        Writer(model),
     )
     if INTERFACE.is_dir():
         app.mount("/", StaticFiles(directory=INTERFACE, html=True), name="interface")

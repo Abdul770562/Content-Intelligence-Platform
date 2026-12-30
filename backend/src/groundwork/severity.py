@@ -11,6 +11,9 @@ and every level counts as a flag in the evaluation.
   against it: review, "Worded differently — quick check".
 - any other unsupported: warning, "No support found"; a sentence that couldn't be checked is a
   warning labelled "Couldn't be checked".
+- the alignment check's findings (D-046): words no passage has, review, "Adds words your
+  sources don't have"; a stronger claim or an added link, warning, "More certain than the source"
+  or "Links facts no source links".
 
 `cause` names the check that set a status (see `CAUSES`). Only four wording rules qualify for
 review. They run after the model found the whole sentence stated in a quoted passage and object to
@@ -55,6 +58,17 @@ CAUSES = {
     "hashtag": "a hashtag that isn't made of the sources' words",
     "unchecked": "the model gave no usable answer",
     "opinion": "an opinion, question or call to action",
+    # Alignment of words with the passages (D-046)
+    "added_words": "words that no passage has",
+    "certainty": "more certain than the passages",
+    "linked": "a link between facts that no passage makes",
+}
+# Alignment findings have labels of their own (D-046): added words are a quick check (review),
+# a stronger or linked claim a warning.
+_BY_CAUSE: dict[str, tuple["Level", str]] = {
+    "added_words": ("review", "Adds words your sources don't have"),
+    "certainty": ("warning", "More certain than the source"),
+    "linked": ("warning", "Links facts no source links"),
 }
 WORDING = frozenset({"added_link", "added_rate", "more_than_said", "other_thing_alone"})
 
@@ -78,6 +92,12 @@ _MEANINGS = {
     "still mean what the source says.",
     "needs_confirmation": "This is about you, and none of the sources marked as yours fully says "
     "it. Only you can tell whether it's true.",
+    "added_words": "Some words of this sentence are in none of its passages. They may only "
+    "rephrase the source, or they may add something it doesn't say.",
+    "certainty": "The passages say this less firmly: they hedge it, or use a weaker word. Keep the "
+    "source's strength, or confirm the stronger claim yourself.",
+    "linked": "Each part has a source, but no source says that one led to, caused or happened "
+    "despite the other.",
 }
 
 
@@ -112,6 +132,9 @@ def flag_for(
         return _flag("confirm", status)
     if not checked:
         return _flag("warning", "unchecked", "Couldn't be checked")
+    if cause in _BY_CAUSE:
+        level, label = _BY_CAUSE[cause]
+        return _flag(level, cause, label)
     if cause in WORDING and supported and not contradicted:
         return _flag("review", "review")
     return _flag("warning", "unsupported")

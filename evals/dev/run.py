@@ -348,19 +348,20 @@ class ProductChecker:
 
     def __init__(self, folder: Path, settings, speech, context=None, transport=None, tape=None):
         from groundwork.db import Database
+        from groundwork.facts import FactExtractor
         from groundwork.llm import OllamaModel
         from groundwork.media import MediaReader
+        from groundwork.notes import SectionNotes, model_id
         from groundwork.service import Worker
         from groundwork.verify import ModelJudge
 
         model = OllamaModel(settings, transport)
+        facts = FactExtractor(model, model_id(model))  # the fact graph, as the application (D-046)
         if context is None:
-            self.db = Database(guard(folder))
+            self.db = Database(guard(folder), facts=facts)
         else:
-            from groundwork.notes import SectionNotes, model_id
-
             notes = SectionNotes(model, model_id(model)) if context.section_notes else None
-            self.db = Database(guard(folder), context=context, notes=notes)
+            self.db = Database(guard(folder), context=context, notes=notes, facts=facts)
         if tape is None:
             self.media = MediaReader(model, speech)
         else:

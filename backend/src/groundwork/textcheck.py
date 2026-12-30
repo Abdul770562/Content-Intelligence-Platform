@@ -1017,9 +1017,46 @@ def mentions_picture(sentence: str) -> bool:
 
 
 def quotations(text: str) -> list[str]:
-    """Quoted passages of at least three words. Shorter ones are usually just emphasis."""
-    found = re.findall(r'"([^"]+)"', normalise(text))
+    """Quoted passages of at least three words, in double or single quotation marks. Shorter
+    ones are usually just emphasis."""
+    plain = normalise(text)
+    found = re.findall(r'"([^"]+)"', plain) + [m.group(1) for m in _SINGLE.finditer(plain)]
     return [q.strip(" .,!?") for q in found if len(q.split()) >= 3]
+
+
+# A quotation in single marks: they open after a space, colon or bracket and close before
+# punctuation or a space, so "didn't" and "the students' laptops" aren't quotations.
+_SINGLE = re.compile(r"(?:(?<=^)|(?<=[\s:(\[]))'(?=\S)([^'\n]*?[^\s'])'(?=[\s.,;:!?)\]]|$)")
+_QUOTED = re.compile(r'"[^"]+"|“[^”]+”|‘[^’]+’|' + _SINGLE.pattern)
+_REPORTED = re.compile(
+    r"\b(?:said|says|wrote|writes|told|tells|asked|asks|added|adds|noted|notes|explained|"
+    r"explains|shared|shares|commented|recalled|replied|remarked|put it|according to)\b|:\s*$",
+    re.IGNORECASE,
+)
+
+
+def attributed_quotes(text: str) -> list[str]:
+    """Quotations that the text gives to a named person: "Riya Desai wrote: 'I built it.'"
+
+    The words inside are that person's voice, not the author's (D-046). A quotation counts when
+    the text outside it names someone (a capitalised word other than the first word and "I") and
+    reports it, with a reporting verb or a colon before it."""
+    found = []
+    for match in _QUOTED.finditer(text):
+        before, after = text[: match.start()], text[match.end() :]
+        outside = f"{before} {after}"
+        words = re.findall(r"\b[A-Z][a-z]+\b", outside)
+        named = [w for w in words if w != "I"][1 if re.match(r"\s*[A-Z]", text) else 0 :]
+        if named and (_REPORTED.search(before) or _REPORTED.search(after[:40])):
+            found.append(match.group())
+    return found
+
+
+def in_own_voice(text: str) -> str:
+    """The text without the quotations it gives to someone else."""
+    for quote in attributed_quotes(text):
+        text = text.replace(quote, " ")
+    return text
 
 
 _FEELING = re.compile(
@@ -1046,6 +1083,10 @@ def claims_a_feeling(text: str) -> bool:
 
 
 def is_first_person(text: str) -> bool:
+    """True if the text speaks as "I" or "we". A quotation given to a named person is that
+    person's voice and doesn't count (D-046)."""
+    if "'" in text or '"' in text or "“" in text or "‘" in text:
+        text = in_own_voice(text)
     if re.search(r"\bI\b", text):
         return True
     return any(word != "US" for word in _FIRST_PERSON.findall(text))

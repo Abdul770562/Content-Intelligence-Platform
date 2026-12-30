@@ -133,6 +133,10 @@ Then `_replace_all` (`agent/tools.py:902`) numbers the sentences and drops repea
 | `verify.py` | The checker | `Verifier.check` (`:410`), `_check_alone` (`:654`), `_SecondOpinion` (`:257`), `_check_parts` (`:465`), `decide` (`:1092`), `verify_run` (`:993`), `find_passages` (`:1020`), `rival_passages` (`:1052`) | sentence + passages → `SentenceCheck` | D-012, D-013, D-018, D-021 to D-031, D-035 to D-039 |
 | `verifier.py` | The independent verifier, MiniCheck-Flan-T5-Large on the CPU | `IndependentVerifier.score` (`:227`), `ensure_ready` (`:204`) with a self-check, `CLEAR_THRESHOLD` 0.9 (`:52`), `MiniCheckBackend` (`:362`), `check_weights` (`:313`), `shared` (`:400`) | sentence + passages → support probability, or no opinion | D-036, D-039 |
 | `severity.py` | Warning levels for flags | `CAUSES` (`:30`), `WORDING` (`:59`), `flag_for` (`:102`) | status + cause → Critical, Warning, Review or confirmation | D-039 |
+| `align.py` | Alignment of a sentence's words with its passages | `review` (`Finding`), `align`, `THRESHOLD` | sentence + passages → certainty, link or added-word finding | D-046 |
+| `lexicon.py` | Closed word classes: function words, hedges, boosters, scales, relations | `hedges_in`, `boosters_in`, `strongest`, `relations_in`, `forms` | text → words of a class | D-046 |
+| `embed.py` | The pinned bge-small-en-v1.5 model, loaded once; exact matches without it | `shared`, `BgeSmall`, `Lexical` | texts → cosine similarities | D-046 |
+| `facts.py` | The fact graph: values with thing and occasion | `FactExtractor`, `disagreements`, `main_occasion`, `check` | passages → facts; sentence → finding | D-046 |
 | `decompose.py` | Claim decomposition, off by default | `eligible` (`:124`), `Split` (`:35`), `grounding_problem` (`:226`), `referent_problem` (`:207`), cache (`:292-313`) | sentence → validated claims, or a reason to check it whole | D-037 |
 | `followup.py` | Four short model questions for the checker | `speaks` (`:62`), `topic` (`:66`), `connects` (`:74`), `disagrees` (`:80`) | one passage or sentence → small JSON answer | D-031 |
 | `textcheck.py` | Deterministic text rules | about 85 functions, listed in [section 5](#5-rules-inventory) | text → bool, word or set | D-021, D-024 to D-029, D-034, D-041, D-042 |
@@ -142,7 +146,7 @@ Then `_replace_all` (`agent/tools.py:902`) numbers the sentences and drops repea
 | `niche.py` | Learns the author's niche: a label and up to ten terms, each with a quote found in the samples | `learn` (`:98`), `read_profile` (`:124`), `edited` (`:230`), `for_writer` (`:259`), `borrowed` (`:276`) | samples → `NicheProfile`; a written sentence → terms the passages don't use | D-044 |
 | `emoji.py` | Emojis placed by code after the run, within the form's limits | `level` (`:29`), `enforce` (`:124`), `decorate` (`:221`) | draft + preference → draft with emojis | D-044 |
 | `service.py` | Runs and background work | `execute_run` (`:42`), `check_edits` (`:104`), `Worker` (`:130`) | run ID → stored results | D-011, D-019, D-042 |
-| `setup_models.py` | Downloads the two pinned CPU models, run by `scripts/setup-models.ps1`; never called by the app | `MODELS` (`:27`), `ensure` (`:73`), `main` (`:105`) | pinned revisions → verified local cache | D-042 |
+| `setup_models.py` | Downloads the three pinned CPU models, run by `scripts/setup-models.ps1`; never called by the app | `MODELS` (`:27`), `ensure` (`:73`), `main` (`:105`) | pinned revisions → verified local cache | D-042 |
 | `api.py` | HTTP interface | routes (`:266-662`), `create_app` (`:663`) | JSON ↔ service calls | D-014, D-020 |
 
 **Prompts** (`prompts/`). The model's instructions, loaded as text files:

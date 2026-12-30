@@ -270,12 +270,31 @@ def gather(
     if pictures:
         blocks.append("The attached pictures are the image sources, in the same order.")
     ids = frozenset(u.id for units in used.values() for u in units)
+    if known := _disagreements(store, ids):
+        blocks.append(
+            "The sources disagree about these values. If the post gives one of them, it must "
+            f"give the others too and say which source gives which:\n{known}"
+        )
     told = [store.units[i].text for i in chosen if store.units[i].kind != "ai_description"]
     names = named_things("\n".join(told))[:MAX_NAMES]
     return Material("Passages:\n" + "\n\n".join(blocks), names, pictures, ids)
 
 
 _LABELS = {"visible_text": "Written in the image: ", "ai_description": "Can be seen: "}
+
+
+def _disagreements(store: EvidenceStore, ids: frozenset[str]) -> str:
+    """The fact graph's disagreements about the passages the writer is given (D-046)."""
+    facts = getattr(store, "facts", None)
+    if not facts:
+        return ""
+    from groundwork import embed
+    from groundwork import facts as fact_graph
+
+    found = fact_graph.disagreements(facts, embed.shared())
+    found = [d for d in found if any(f.evidence_id in ids for f in d.facts)]
+    titles = {s.id: s.title for s in store.list_sources()}
+    return fact_graph.brief(found, titles)
 
 
 def _windows(store: EvidenceStore, used: dict[str, list[EvidenceUnit]]) -> dict:

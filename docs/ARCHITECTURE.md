@@ -58,6 +58,8 @@ The model first names the kind of image, such as photo, chart or document, which
 
 **Names in recordings** (Step 16, [D-042](DECISIONS.md#d-042-small-gaps-before-the-final-evaluation)). An upload of a recording may name other sources of the same session (`name_sources`); code then takes up to 50 capitalised words from their text, leaving out words that may only start a sentence, months, weekdays and small words, and gives them to faster-whisper as `initial_prompt`. No other source is used, and the transcript is stored exactly as heard, with its timestamps. This is opt-in and the interface doesn't use it: on the four development recordings it corrected no name and added errors. Separately, where a check compares names with a source (who said something, whose story a sentence tells), a capitalised name also matches a spelling with the same first letter and a `difflib` ratio of at least 0.85 ("Callum" and "Calum"; not "Kalum", not "Maria" and "Mario"); ordinary words, figures and dates are always compared exactly.
 
+**Fact graph** ([D-046](DECISIONS.md#d-046-alignment-and-a-fact-graph-v1-grounding)). When a source is stored, or first used by a run, code finds each amount in its passages (dates, years and times of day left out), and the model labels, for each, the thing it counts and the occasion it belongs to, in the source's own words. Code keeps a label only if most of its content words are in the source, drops an occasion with a figure the passages don't have, and drops a number that is part of a name ("Version 4"). Each fact keeps its evidence ID, source and ownership; a failed model call stores nothing and changes no check. Two facts disagree when they count the same thing on the same occasion with other values; the writer is told of every disagreement before it writes.
+
 When a source is stored, the injection classifier scores each sentence of each unit and marks those that read as instructions to an AI ([D-040](DECISIONS.md#d-040-injection-classifier-at-ingestion-spotlighting-kept-off), [security](#security-and-privacy)). Units keep their text and IDs; the marks are stored beside them.
 
 ### Contextual chunks
@@ -221,6 +223,14 @@ Code checks every sentence when the agent saves or revises it, and again makes s
     - *Other sources:* does another passage give another answer about the same thing? Code picks the passages, and the model compares them one at a time. Another period or occasion isn't a conflict: unless the sentence names the same occasion, the passage must still disagree once the model is told what it is about.
     - *Context:* would a reader connect the sentence with what its source is about? This takes the draft's previous three sentences into account, so a change also rechecks what follows it.
 
+11. **Align the wording** (`align.py`, [D-046](DECISIONS.md#d-046-alignment-and-a-fact-graph-v1-grounding)). After the checks above, a supported sentence, and an opinion that isn't checked, is compared word by word with its supporting and cited passages (an opinion without either, with the passages a search finds for it). Function words, numbers and stance words are left out. Each content word must match a passage word by its forms ("moved" for "move"), by a hyphen part, or by bge-small-en-v1.5 similarity of at least 0.62; an adverb only with another adverb, and words found elsewhere in the same sources count as known without grounding anything. Three findings, each of which makes the sentence unsupported, never supported:
+    - *Certainty:* the sentence drops a hedge that its source clause has ("I think", "may"), adds a booster the passages lack ("proved", "prevents", "ensure"), or uses a stronger word on a closed scale of frequency, intensity or quantity ("often" where nothing says so). The classes are closed word lists in `lexicon.py`.
+    - *Links:* a relation such as "because", "so that", "even when" or a purpose "to" joins two parts whose best passages differ, and no passage contains the link.
+    - *Added words:* content words no passage has ("immediately", "soon").
+12. **Compare with the fact graph.** A supported sentence that gives one value of a known disagreement and leaves out the other is conflicting. One that gives a value which the graph places on another occasion than the sources' main one, without naming that occasion, is unsupported, or needs confirmation if it is in the first person ("7 of 10" from a practice run told as the workshop's result).
+
+A quotation given to a named person ("Riya wrote: '…I built…'") is that person's voice: it doesn't make a sentence first-person, and it is still compared word for word. A number counts as given if any shown or cited passage of a supporting or cited source has it for the same thing, not only the supporting passage.
+
 A sentence is left unchecked only if the agent and the judge both call it an opinion or similar, and code finds no number, quotation or first-person wording in it. If the judge fails twice or time runs out, the sentence is unsupported.
 
 ### Independent verifier
@@ -289,6 +299,9 @@ Every check records the `cause` that set its status, such as `contradiction`, `p
 | contradicted, conflicting | Critical: "A source says otherwise" |
 | unsupported, with a quoted passage backing it and none against it, flagged only by `added_link`, `added_rate`, `more_than_said` or `other_thing_alone` after the judge found it fully stated | Review: "Worded differently — quick check" |
 | any other unsupported | Warning: "No support found"; "Couldn't be checked" when the model gave no answer |
+| unsupported by `certainty` or `linked` (step 11) | Warning: "More certain than the source", "Links facts no source links" |
+| unsupported by `added_words` only (step 11) | Review: "Adds words your sources don't have" |
+| conflicting by `sources_disagree`; unsupported by `context` (step 12) | Critical; Warning |
 | needs_confirmation | "Needs your confirmation", a type of its own |
 
 The four Review rules object to one phrase in a sentence that a passage otherwise states ("three of them", "per week", "many" for "several", "alone" said of something else). A doubt, a missing limit, a number, a quotation, another group of people, a feeling, an image, the context, a bad citation or a first-person claim is never Review, nor is a sentence the judge itself found to go beyond its passages. A check stored before the cause was recorded is shown as a Warning. Author decisions work as before.

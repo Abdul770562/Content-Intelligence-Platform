@@ -49,6 +49,7 @@ def execute_run(
 ) -> None:
     """Steps are stored as they happen, so progress can be followed."""
     record = db.run(run_id)
+    db.ensure_facts(record.source_ids)  # sources stored before the fact graph (D-046)
     store = EvidenceStore(db, record.source_ids)
     verifier = Verifier(store, judge)
 

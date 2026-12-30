@@ -575,13 +575,15 @@ def test_damaged_cached_weights_are_downloaded_again(tmp_path):
 
 
 def test_the_pins_are_the_ones_the_application_loads():
-    from groundwork import injection, verifier
+    from groundwork import embed, injection, verifier
     from groundwork.setup_models import MODELS
 
     assert [(m.repo, m.revision, m.sha256) for m in MODELS] == [
         (verifier.REPO, verifier.REVISION, verifier.WEIGHTS_SHA256),
         (injection.REPO, injection.REVISION, injection.WEIGHTS_SHA256),
+        (embed.REPO, embed.REVISION, embed.WEIGHTS_SHA256),
     ]
+    assert embed.REVISION == "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"
     assert verifier.REVISION == "96eafd01cee2d16cf81aaa2fb226b14f422a37b3"
     assert injection.REVISION == "89b085cd330414d3e7d9dd787870f315957e1e9f"
 

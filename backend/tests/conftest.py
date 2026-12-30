@@ -31,6 +31,31 @@ def _no_injection_classifier():
         yield
 
 
+class Agreeable:
+    """An embedder that finds every word close to every other. Tests never load the embedding
+    model (D-046); with this one, alignment flags only what its closed word classes find, and
+    its own tests choose their similarities."""
+
+    name = "agreeable"
+
+    def similarities(self, left, right):
+        return [[1.0 for _ in right] for _ in left]
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _no_embedding_model():
+    from groundwork import embed
+
+    def no_model(*_, **__):
+        raise RuntimeError("Tests never load the embedding model.")
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(embed, "BgeSmall", no_model)
+        embed.use(Agreeable())
+        yield
+        embed.use(None)
+
+
 @pytest.fixture
 def start(tmp_path):
     """Start the application on the same folder, as often as a test needs."""

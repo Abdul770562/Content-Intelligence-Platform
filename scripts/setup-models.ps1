@@ -1,5 +1,5 @@
-# Downloads the two pinned models that Groundwork checks with, into the Hugging Face cache that
-# the application reads: MiniCheck-Flan-T5-Large and the prompt-injection classifier.
+# Downloads the pinned models that Groundwork checks with, into the Hugging Face cache that the
+# application reads: MiniCheck-Flan-T5-Large, the prompt-injection classifier and bge-small-en-v1.5.
 # Safe to run again: a model already cached with matching SHA-256 is not downloaded or touched.
 # Installs no Python packages; run "uv sync --project backend" once before it.
 $ErrorActionPreference = 'Stop'

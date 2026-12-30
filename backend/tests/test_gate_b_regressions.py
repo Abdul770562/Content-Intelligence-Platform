@@ -97,6 +97,8 @@ def test_evidence_beside_a_match_is_shown(stores, i):
 def test_code_does_not_flag_good_statements(stores, i):
     if i == "marathon-10":
         pytest.xfail("code can't subtract one from twelve")
+    if i == "choir-18":  # "knew one of the singers personally"
+        pytest.xfail("D-046: 'personally' is in no source, so alignment asks for a quick check")
     row = FIRST_RUN[i]
     quotes = [
         Finding(id=ids[0], quote=q)

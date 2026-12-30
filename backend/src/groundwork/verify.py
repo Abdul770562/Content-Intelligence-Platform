@@ -16,7 +16,9 @@ from typing import Literal, NamedTuple, Protocol
 
 from pydantic import BaseModel, Field
 
+from groundwork import align, embed
 from groundwork import decompose as dc
+from groundwork import facts as fact_graph
 from groundwork import verifier as independent
 from groundwork.agent.records import (
     CheckStatus,
@@ -388,6 +390,7 @@ class Verifier:
         clock: Callable[[], float] = time.monotonic,
         second: "IndependentVerifier | None" = None,
         decompose: bool | None = None,
+        embedder: "embed.Embedder | None" = None,
     ):
         self._store = store
         context = getattr(store, "context", None)
@@ -406,6 +409,8 @@ class Verifier:
         self._orders: dict[str, bool] = {}  # passages, and whether they tell a writer what to say
         self._topics: dict[str, str] = {}
         self._connected: dict[tuple[str, str, str], bool] = {}
+        self._embedder = embedder
+        self._graph: tuple[list, str, dict[str, str]] | None = None
 
     def check(
         self,
@@ -437,6 +442,8 @@ class Verifier:
         before = [for_checking(text) for text in before]
         with recording_answers() as answers:
             check = self._check_once(sentence, retrieved, timeout_s, against, before)
+            check = self._against_facts(sentence, check, before)
+            check = self._aligned(sentence, check, retrieved)
         if check is None or not answers:
             return check
         recorded = check.model_copy()  # a remembered check is shared; its copy gets the answers
@@ -461,6 +468,80 @@ class Verifier:
         if check is None or check.status != "supported" or not self._follow_up:
             return check
         return self._check_context(sentence.text, before, check, started + timeout_s)
+
+    def _against_facts(
+        self, sentence: Sentence, check: SentenceCheck | None, before: Sequence[str]
+    ) -> SentenceCheck | None:
+        """Flag a supported sentence that the fact graph finds one-sided or out of its context
+        (D-046)."""
+        facts = getattr(self._store, "facts", None)
+        if check is None or not facts or check.status != "supported":
+            return check
+        embedder = self._embedder or embed.shared()
+        if self._graph is None:
+            titles = {s.id: s.title for s in self._store.list_sources()}
+            self._graph = (
+                fact_graph.disagreements(facts, embedder),
+                fact_graph.main_occasion(facts, embedder),
+                titles,
+            )
+        found_d, main, titles = self._graph
+        found = fact_graph.check(sentence.text, before, facts, found_d, main, embedder, titles)
+        if found is None:
+            return check
+        units = self._store.units
+        against = [
+            Quote(evidence_id=f.evidence_id, quote=units[f.evidence_id].text)
+            for f in found.against
+            if f.evidence_id in units
+        ]
+        if found.cause == "sources_disagree":
+            update = {"status": "conflicting", "conflicting": check.conflicting + against}
+        else:
+            personal = is_first_person(sentence.text)
+            update = {"status": "needs_confirmation" if personal else "unsupported"}
+        return check.model_copy(update=update | {"cause": found.cause, "reasons": [found.reason]})
+
+    def _aligned(
+        self, sentence: Sentence, check: SentenceCheck | None, retrieved: Collection[str]
+    ) -> SentenceCheck | None:
+        """Compare the sentence word by word with its passages (D-046). Only a supported sentence
+        or an opinion can get a flag here, and nothing is ever cleared.
+
+        The passages are the supporting ones and those the sentence cites; an opinion with
+        neither is compared with the best matches of a search. Questions and hashtag lines
+        state nothing and are left alone."""
+        if check is None or not check.checked or check.status not in ("supported", "not_checked"):
+            return check
+        text = sentence.text
+        if check.status == "not_checked" and check.cause != "opinion":
+            return check  # only emojis
+        if is_hashtag_line(text) or text.rstrip().endswith("?"):
+            return check
+        units = self._store.units
+        ids = [q.evidence_id for q in check.supporting]
+        ids += [i for i in sentence.evidence_ids if i in units and i in retrieved]
+        if not ids and check.status == "not_checked":
+            ids = [u.id for u in self._store.search(text, limit=4)]
+        ids = [i for i in dict.fromkeys(ids) if i in units and not is_instruction(units[i].text)]
+        if not ids:
+            return check
+        titles = list(dict.fromkeys(self._store.sources[units[i].source_id].title for i in ids))
+        embedder = self._embedder or embed.shared()
+        sources = {units[i].source_id for i in ids}
+        context = [
+            u.text
+            for u in units.values()
+            if u.source_id in sources and u.id not in ids and not is_instruction(u.text)
+        ]
+        found = align.review(
+            text, [units[i].text for i in ids], embedder, titles=titles, context=context
+        )
+        if found is None:
+            return check
+        return check.model_copy(
+            update={"status": "unsupported", "cause": found.cause, "reasons": found.reasons}
+        )
 
     def _check_parts(
         self,
@@ -1314,6 +1395,15 @@ def decide(
         and not any(rounds(sentence.text, n, exact) for exact in stated)
         and not same_amount(sentence.text, n, evidence)
     }
+    # The judge quotes some passages, not all: "three-hour session" may rest on "The session
+    # lasted three hours", cited but not quoted. A number is in the evidence if a passage of a
+    # cited or supporting source that was retrieved for this check gives it for the same thing
+    # (D-046).
+    missing = {
+        n
+        for n in missing
+        if not _given_nearby(n, sentence.text, usable, valid_citations, shown, store)
+    }
     if missing := sorted(missing):
         return result("unsupported", f"Not in the evidence: {', '.join(missing)}.", cause="number")
     if missing := [q for q in quoted if comparable(q) not in comparable(evidence)]:
@@ -1422,6 +1512,32 @@ def _other_amount(
         if others and not any(rounds(text, mine.number, n) for n in others):
             return not _counted_before(mine.number, text, [evidence_id], store)
     return False
+
+
+def _given_nearby(
+    number: str,
+    text: str,
+    usable: list[Quote],
+    cited: list[str],
+    shown: dict[str, EvidenceUnit],
+    store: EvidenceStore,
+) -> bool:
+    """True if a retrieved passage of a cited or supporting source gives this number for what
+    the sentence counts with it: "three-hour session" and "The session lasted three hours"."""
+    sources = {store.units[q.evidence_id].source_id for q in usable}
+    sources |= {store.units[i].source_id for i in cited}
+    what = {word for a in amounts(text) if a.number == number for word in a.what}
+    if not what:
+        return False
+    nearby = [
+        u for u in [*shown.values(), *(store.units[i] for i in cited)] if u.source_id in sources
+    ]
+    return any(
+        a.number == number and a.what & what
+        for unit in nearby
+        if not is_instruction(unit.text)
+        for a in amounts(unit.text)
+    )
 
 
 def _counted_before(number: str, text: str, evidence_ids: list[str], store: EvidenceStore) -> bool:

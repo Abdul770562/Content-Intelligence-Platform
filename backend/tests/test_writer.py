@@ -34,7 +34,8 @@ REPAIR = call("repair_draft")
 BUILT = ("We built the rain gauge in the school workshop.", "source", ["S1-1"])
 FAILED = ("Two sensors failed in the first week.", "source", ["S1-3"])
 INVENTED = ("The head teacher was furious.", "source", ["S1-3"])
-THOUGHT = ("Outdoor electronics rarely fail where you expect it.", "thought", [])
+# An opinion without a generalisation: "rarely" would now be flagged as one (D-046).
+THOUGHT = ("Outdoor electronics fail where you least expect it.", "thought", [])
 
 
 def written(text, kind="source", ids=()):
@@ -73,7 +74,7 @@ def judge(text, passages, timeout_s):
     found = [Finding(id=p.id, quote=p.text) for p in passages if p.text == text]
     return Judgement(
         reason="",
-        claim_type="opinion" if "rarely" in text else "fact",
+        claim_type="opinion" if "rarely" in text or text == THOUGHT[0] else "fact",
         contradicts=[],
         supports=found,
         verdict="fully_stated" if found else "not_mentioned",

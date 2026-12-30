@@ -17,6 +17,8 @@ class EvidenceStore:
         self.units: dict[str, EvidenceUnit] = {u.id: u for u in self._db.evidence(self.sources)}
         # Section notes (D-035): context shown with passages, never evidence.
         self.notes: dict[tuple[str, int], str] = self._db.section_notes(self.sources)
+        # The fact graph (D-046): values with their thing and occasion, never evidence alone.
+        self.facts = self._db.facts(self.sources)
 
     @property
     def context(self) -> ContextSettings:

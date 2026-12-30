@@ -126,7 +126,7 @@ def test_the_agent_plans_for_the_platform(store):
 def test_a_thread_is_split_into_posts_between_whole_sentences(store):
     tail = (
         ", which is the part of the story that the rest of this thread keeps coming back to, "
-        "again and again, until the end."
+        "over and over, until the end."  # no adverb that the sources lack (D-046)
     )
     long = [(text[:-1] + tail, kind, ids) for text, kind, ids in FACTS]
     brief = Brief(platform="x", format="thread")

@@ -47,6 +47,7 @@ Don't rewrite an accepted decision; add a new one that replaces it. Library comp
 | D-043 | Post-evaluation fixes for v0.1 | In use: quote matching without Markdown and raw judge answers in the private record, finishing with flags, one lengthening; not re-measured on the locked set |
 | D-044 | Emoji placement, niche vocabulary and personal settings kept from the agent | In use (Step 23): emojis placed by code after the run, niche terms only where the passages use them; not evaluated by the owner |
 | D-045 | Contigence interface: sidebar shell and galley review | In use: new interface and name; two read-only endpoints; drawn marks instead of emoji; not tested by the owner |
+| D-046 | Alignment and a fact graph (v1 grounding) | In use: dev replay unchanged (recall 88/89, false flags 10/75, exact 142/164); not run on the locked set |
 
 ## Accepted on 2026-12-13
 
@@ -357,6 +358,18 @@ A-pdf's two changes are both PDF statements: H043 (labelled contradicted) went f
 **Alternatives:** a single-column galley everywhere (the second design shown); keeping the emoji marks (asked, not answered; drawn marks were used because emoji render differently across systems and can't be styled for dark mode).
 **Why:** The single start page had grown to hold sources, voice, niche and the brief; separate pages give each its place, and a list of drafts needs the server, which holds them.
 **Trade-off:** *Not tested by the owner.* The browser tests cover routing, every page and the earlier workflow with a scripted model; no person has used the new interface.
+
+### D-046: Alignment and a fact graph (v1 grounding)
+**Decision (owner's v1 task, after the manual runs R1–R7, app runs 39–46):** checks that only make a verdict stricter, for embellishment the judge accepted ([architecture](ARCHITECTURE.md#verification), steps 11–12):
+1. **Alignment** of every sentence, opinions included, with its passages, using one local embedding model, `BAAI/bge-small-en-v1.5` (MIT; revision `5c38ec7c`, weights SHA-256 checked, added to `scripts/setup-models.ps1`). Findings: certainty (R2 "prevents" for "reduces"; R2–R7 "proved far more effective" for "I think … worked much better"; R6, R7b "often"), links (R4 "to split", "even when"; R7b "to ensure"), added words (R2 "smoothly"; R3 "immediately", "soon"; R7b "quickly"). Without the model, only exact word forms align.
+2. **Fact graph** at ingestion: the 35/38 attendance disagreement is given to the writer and a sentence with one value is conflicting (R3); a value from another occasion is flagged (R3 "7 of 10" from the practice run).
+3. **A named person's quotation** is their voice, not the author's (R6 Riya's quote); **numbers** are found in any shown or cited passage of a cited source (R7b "three-hour").
+
+**Threshold:** 0.62, the highest that kept dev false flags at the baseline in an offline sweep over the development records (0.60–0.62: 10/75, 142/164 exact; 0.63–0.64: 12/75, 140/164; 0.65: 13/75; 0.70: 21/75). *Disclosure:* the R-run drafts were also looked at while sweeping; at 0.62 R7a's "requires careful Python coding skills" aligns ("careful" with "small", 0.638) and isn't flagged.
+**Gate 1 (dev replay, all model answers replayed except the new fact labels):** recall 88/89, false flags 10/75, exact 142/164, the same as before v1, with no statement changing its result. One extra false flag on the way (H184, "Version 4" read as an amount) was fixed by a general rule: a number written right after its one-word label is a name. Test suite: alignment, facts and quotes in `test_alignment.py`.
+**Alternatives:** word lists for each phrase seen (refused by the owner: no word-list patches); a higher threshold (more false flags on dev); a second judge pass (slower, and the judge already accepted these sentences).
+**Why:** The judge reads meaning and accepts paraphrase, so it let small additions and changes of certainty through; alignment checks wording that the judge treats as style.
+**Trade-off:** Closed classes are lists of grammatical words, not of topics, but they still miss stance words outside them. Facts cost one model call per source. Embedding similarity is compressed (unrelated words about 0.54), so near-synonyms of a passage word pass.
 
 ## Unresolved
 

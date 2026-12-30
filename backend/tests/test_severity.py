@@ -26,7 +26,7 @@ def test_every_status_and_cause_has_one_level(status, cause):
         "contradicted": "critical",
         "conflicting": "critical",
         "needs_confirmation": "confirm",
-        "unsupported": "review" if cause in WORDING else "warning",
+        "unsupported": "review" if cause in WORDING | {"added_words"} else "warning",
     }[status]
     assert level(status, cause) == expected
 

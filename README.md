@@ -49,7 +49,7 @@ Python and FastAPI, with React, TypeScript and Vite for the interface. Open-sour
 
 ## Run it
 
-Recordings also need the faster-whisper `base` model in the local Hugging Face cache. The independent verifier needs MiniCheck-Flan-T5-Large (`lytang/MiniCheck-Flan-T5-Large`, revision `96eafd01`, about 3.1 GB) in the same cache and about 3.4 GB of free RAM; its weights are checked against a pinned SHA-256. Adding sources needs the injection classifier `protectai/deberta-v3-base-prompt-injection-v2` (revision `89b085cd`, about 750 MB with its tokenizer) in the same cache and about 1.1 GB of free RAM while sources are stored; MiniCheck is released meanwhile. Contigence itself never downloads any of these models; `scripts/setup-models.ps1` downloads the two pinned ones, below. Without MiniCheck, sentences are checked by Qwen and code alone; `GROUNDWORK_VERIFIER_MODE=qwen` skips loading it. Without the classifier, sources can't be added; `GROUNDWORK_INJECTION_CLASSIFIER=false` switches it off.
+Recordings also need the faster-whisper `base` model in the local Hugging Face cache. The independent verifier needs MiniCheck-Flan-T5-Large (`lytang/MiniCheck-Flan-T5-Large`, revision `96eafd01`, about 3.1 GB) in the same cache and about 3.4 GB of free RAM; its weights are checked against a pinned SHA-256. Adding sources needs the injection classifier `protectai/deberta-v3-base-prompt-injection-v2` (revision `89b085cd`, about 750 MB with its tokenizer) in the same cache and about 1.1 GB of free RAM while sources are stored; MiniCheck is released meanwhile. Alignment uses `BAAI/bge-small-en-v1.5` (revision `5c38ec7c`, about 130 MB) from the same cache; without it only exact word forms align. Contigence itself never downloads any of these models; `scripts/setup-models.ps1` downloads the three pinned ones, below. Without MiniCheck, sentences are checked by Qwen and code alone; `GROUNDWORK_VERIFIER_MODE=qwen` skips loading it. Without the classifier, sources can't be added; `GROUNDWORK_INJECTION_CLASSIFIER=false` switches it off.
 
 Needs Windows, [uv](https://docs.astral.sh/uv/), Node.js, and an NVIDIA GPU with Ollama and `qwen3.5:4b`. `start-ollama.ps1` expects the Ollama standalone zip extracted to `%LOCALAPPDATA%\Groundwork\ollama`.
 
@@ -57,7 +57,7 @@ On a fresh computer, in Windows PowerShell from the project folder:
 
 ```powershell
 uv sync --project backend                                           # Python packages, once
-powershell -ExecutionPolicy Bypass -File scripts/setup-models.ps1   # MiniCheck and the classifier, about 3.9 GB
+powershell -ExecutionPolicy Bypass -File scripts/setup-models.ps1   # MiniCheck, the classifier and bge-small, about 4 GB
 cd frontend
 npm install
 npm run build
